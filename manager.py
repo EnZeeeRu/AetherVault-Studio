@@ -368,8 +368,9 @@ def export_workspace_zip(log_fn=print) -> Path:
     targets = [
         "memory_core.db", "workspace_config.json", "user_profile_card.json",
         "glossary_index.json", "pseudo_memory_index.json", "partner_evolution.json",
+        "telegram_stickers.json", "custom_skills.json", "custom_requirements.txt",
         "priority_pdfs", "memory_vault", "chat_logs", "custom_assets",
-        "generated_images", "generated_audio"
+        "generated_images", "generated_audio", "custom_tools", "vault_files"
     ]
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         for rel in targets:
@@ -783,7 +784,9 @@ REQUIRED_RUNTIME_FILES = (
     "avs/dlna_server.py",
     "avs/fs_ops.py",
     "avs/introspect.py",
+    "avs/web_explorer.py",
     "avs/ui/studio.css",
+    "avs/ui/search.js",
     "avs/ui/media.js",
     "avs/ui/composer.js",
     "avs/ui/cloud.js",

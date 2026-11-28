@@ -8,6 +8,7 @@
     const chatBox = document.getElementById("chat-box");
     const leoWrap = document.getElementById("leo-composer-wrap");
     const spellBar = document.getElementById("spellcheck-bar");
+    const searchView = document.getElementById("view-search");
     const cloudView = document.getElementById("view-cloud");
     const tgView = document.getElementById("view-telegram");
 
@@ -15,6 +16,7 @@
     if (chatBox) chatBox.style.display = isChat ? "flex" : "none";
     if (leoWrap) leoWrap.style.display = isChat ? "flex" : "none";
     if (spellBar && !isChat) spellBar.style.display = "none";
+    if (searchView) searchView.classList.toggle("active", viewName === "search");
     if (cloudView) cloudView.classList.toggle("active", viewName === "cloud");
     if (tgView) tgView.classList.toggle("active", viewName === "telegram");
 
@@ -170,6 +172,12 @@
     }
     if (modePill) {
       modePill.innerText = (window.currentWorkspaceMode === "roleplay") ? "🎭 Roleplay" : "🛠️ Assistant";
+    }
+    const sPill = document.getElementById("leo-stream-pill");
+    if (sPill) {
+      const isStr = Boolean(window.workspaceConfig && window.workspaceConfig.stream_tokens === true);
+      sPill.innerText = isStr ? "🌊 Stream" : "📋 Status";
+      sPill.style.borderColor = isStr ? "#38bdf8" : "var(--accent-soft)";
     }
   }, 1500);
 

@@ -43,6 +43,7 @@ def main() -> int:
         dlna_server,
         fs_ops,
         introspect,
+        web_explorer,
         hardware_monitor,
         language_tools,
         manual_assets,
@@ -120,7 +121,8 @@ def main() -> int:
     assert "BrowseResponse" in dlna_test.handle_soap_action("Browse", "<ObjectID>0</ObjectID>", "http://127.0.0.1:8000")
     assert "INSPECT: json" in introspect.inspect_target("json")
     assert "avs" in fs_ops.tree(str(ROOT), depth=1)
-    for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js"):
+    assert "Quick Web Summary" in web_explorer.build_extractive_overview("test", [{"index": 1, "title": "Demo", "snippet": "Snippet"}])
+    for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js", "search.js"):
         assert (ROOT / "avs" / "ui" / ui_asset).exists(), f"Missing modular UI asset: avs/ui/{ui_asset}"
     print("[PASS 3/7] All 17 modular avs/ components, avs/ui/* assets, locales, SVG manual diagrams & PDF verified.")
 
@@ -157,7 +159,8 @@ def main() -> int:
         "tab-commands", "commands-search-input", "commands-sheet-container", "about-release-emblem", "cfg-cs-provider", "cs-quick-url-input",
         "leo-composer", "composer-media-tray", "leo-skills-popover", "leo-attach-popover",
         "view-cloud", "view-telegram", "avs-lightbox", "global-drop-overlay",
-        "cfg-tg-typing-mode", "tg-sticker-pack-input", "av-orig-btn", "wall-orig-btn"
+        "cfg-tg-typing-mode", "tg-sticker-pack-input", "av-orig-btn", "wall-orig-btn",
+        "view-search", "web-search-input", "mini-browser-frame", "studio-config-search", "leo-stream-pill", "stream-toggle-pill"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")

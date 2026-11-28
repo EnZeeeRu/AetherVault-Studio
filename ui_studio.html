@@ -1188,6 +1188,7 @@
 
   <div class="avs-view-nav" id="avs-view-nav">
     <button class="avs-view-btn active" data-view="chat" onclick="switchMainView('chat')" title="Interactive AI Chat"><span>💬</span><span>Chat</span></button>
+    <button class="avs-view-btn" data-view="search" onclick="switchMainView('search')" title="Leo-Style Online Search + AI Overview + Contained Mini-Browser"><span>🔍</span><span>Search</span></button>
     <button class="avs-view-btn" data-view="cloud" onclick="switchMainView('cloud')" title="Nextcloud-style Vault Cloud &amp; Roku/VLC DLNA"><span>☁️</span><span>Cloud</span></button>
     <button class="avs-view-btn" data-view="telegram" onclick="switchMainView('telegram')" title="Read-Only Telegram Mirror (+ Fork to Web Chat)"><span>✈️</span><span>Telegram</span></button>
   </div>
@@ -1244,6 +1245,62 @@
   </div>
 
   <div id="chat-box"></div>
+
+  <!-- LEO-STYLE ONLINE SEARCH + AI OVERVIEW + CONTAINED MINI-BROWSER -->
+  <div id="view-search" class="avs-main-view">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px;">
+        <h2 style="margin:0;font-size:1.05rem;color:#fff;white-space:nowrap;">🔍 Online Search</h2>
+        <input id="web-search-input" placeholder="Search the live web with AI Overview &amp; mini-browser..." style="flex:1;min-width:160px;padding:7px 11px;" onkeydown="if(event.key==='Enter') runOnlineWebSearch()">
+        <select id="web-search-mode" style="padding:7px 8px;font-size:0.78rem;">
+          <option value="web">🌐 Web</option>
+          <option value="news">📰 News</option>
+        </select>
+        <button class="small-btn" onclick="runOnlineWebSearch()">🔍 Search</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:0.76rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="web-search-ai-toggle" checked> ✨ AI Overview</label>
+        <button class="secondary small-btn" onclick="switchMainView('chat')">💬 Back to Chat</button>
+      </div>
+    </div>
+
+    <div id="web-ai-overview-card" class="card" style="display:none;margin-bottom:10px;border-color:#38bdf8;background:linear-gradient(135deg, rgba(2,132,199,0.12), rgba(124,58,237,0.12));">
+      <div class="card-header" style="margin-bottom:6px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="color:#7dd3fc;">✨ AI Overview</h3>
+          <span id="web-ai-overview-meta" style="font-size:0.71rem;color:#9ca3af;"></span>
+        </div>
+        <button class="secondary small-btn" onclick="continueSearchOverviewInChat()">💬 Continue in Chat</button>
+      </div>
+      <div id="web-ai-overview-body" style="font-size:0.84rem;line-height:1.55;color:#e5e7eb;"></div>
+    </div>
+
+    <div class="web-search-shell">
+      <div class="web-results-pane" id="web-results-list">
+        <div style="padding:18px 10px;color:#9ca3af;font-size:0.8rem;line-height:1.5;">
+          <b>🔎 AI-Assisted Online Search</b><br>
+          Type a query above to get a cited <b>AI Overview</b> and shuffle through real web pages right inside AetherVault's contained mini-browser — or open any page in your default browser in 1 click!
+        </div>
+      </div>
+
+      <div class="mini-browser-pane">
+        <div class="mini-browser-toolbar">
+          <button class="secondary small-btn" onclick="shuffleSearchResult(-1)" title="Previous search result">◀ Prev</button>
+          <span id="mini-browser-counter" class="gear-pill" style="font-size:0.7rem;">0 / 0</span>
+          <button class="secondary small-btn" onclick="shuffleSearchResult(1)" title="Next search result">Next ▶</button>
+          <button class="secondary small-btn" onclick="miniBrowserNavHistory(-1)" title="Back">←</button>
+          <button class="secondary small-btn" onclick="miniBrowserNavHistory(1)" title="Forward">→</button>
+          <input id="mini-browser-url" placeholder="https://..." style="flex:1;min-width:140px;padding:4px 8px;font-size:0.75rem;font-family:monospace;color:#38bdf8;" onkeydown="if(event.key==='Enter') loadMiniBrowserUrl(this.value, true)">
+          <button class="secondary small-btn mb-mode-btn active" id="mb-mode-clean" onclick="setMiniBrowserViewMode('clean')" title="Clean Interactive Reader (works on 100% of websites)">📖 Clean</button>
+          <button class="secondary small-btn mb-mode-btn" id="mb-mode-frame" onclick="setMiniBrowserViewMode('frame')" title="Raw Live Iframe (for embeddable sites)">🌐 Frame</button>
+          <button class="secondary small-btn" onclick="sendMiniBrowserPageToChat()" title="Attach this page to AI Chat">💬 To Chat</button>
+          <button class="small-btn" onclick="openUrlInDefaultBrowser()" title="Open current page in your default browser">↗️ Default Browser</button>
+        </div>
+        <div id="mini-browser-status" style="padding:4px 10px;font-size:0.71rem;color:#9ca3af;background:var(--bg);border-bottom:1px solid var(--border);">Ready — search above or paste any URL to browse inside AetherVault.</div>
+        <iframe id="mini-browser-frame" sandbox="allow-scripts allow-popups allow-forms"></iframe>
+      </div>
+    </div>
+  </div>
 
   <div id="view-cloud" class="avs-main-view">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
@@ -1361,10 +1418,12 @@
           <button class="leo-icon-btn" id="leo-slash-btn" onclick="toggleLeoPopover('leo-skills-popover', event)" title="Quick Actions &amp; Custom /Skills (Brave Leo style)">/</button>
           <button class="leo-icon-btn" id="leo-attach-btn" onclick="toggleLeoPopover('leo-attach-popover', event)" title="Attach Media, Vault Cloud, Screenshot, Art &amp; Voice">📎</button>
           <button class="leo-icon-btn" onclick="document.getElementById('attach-input').click()" title="Quick Upload Files or Full-Res Images">+</button>
+          <button class="leo-icon-btn" id="leo-search-btn" onclick="quickSearchFromComposer()" title="Online Search Mode (AI Overview + Contained Mini-Browser)">🔍</button>
         </div>
         <div class="leo-right-actions">
           <button class="leo-pill-btn" id="leo-model-pill" onclick="openStudioModal('tab-smartapi')" title="Switch Brain / Smart API / Local Model">Automatic ▾</button>
           <button class="leo-pill-btn" id="leo-mode-pill" onclick="toggleWorkspaceMode()" title="Click to toggle Assistant &amp; Workbench vs. Roleplay &amp; Lore">🛠️ Assistant</button>
+          <button class="leo-pill-btn" id="leo-stream-pill" onclick="const c=document.getElementById('stream-tokens-toggle'); if(c){c.checked=!c.checked; toggleStreamTokens();}" title="Toggle clean Status Updates (default) vs Live Token Streaming">📋 Status</button>
           <button id="stop-btn" class="stop-btn" data-i18n="btn_stop" onclick="stopGeneration()" title="Immediately Stop Generation">⏹️ Stop</button>
           <button id="send-btn" data-i18n="btn_send" onclick="sendMessage()" title="Send Message">↑</button>
         </div>
@@ -1433,7 +1492,7 @@
     <div class="card-header">
       <h3>⚡ Two-Gear Governor & Mode</h3>
       <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-        <label style="font-size:0.72rem; cursor:pointer; color:#e9d5ff;" title="Checked = Live token streaming; Unchecked = Show real-time status & tok/s, then display the finished reply cleanly once done!"><input type="checkbox" id="stream-tokens-toggle" checked onchange="toggleStreamTokens()"> 🌊 Stream</label>
+        <label id="stream-toggle-pill" style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; cursor:pointer; font-size:0.73rem; font-weight:700; background:rgba(124,58,237,0.2); border:1.5px solid var(--accent-soft); color:#e9d5ff;" title="Unchecked (Default) = Clean Status Updates ('Thinking...' / 'Generating response...') then crisp final drop. Checked = Live token-by-token streaming."><input type="checkbox" id="stream-tokens-toggle" onchange="toggleStreamTokens()"> <span id="stream-toggle-label">📋 Status Mode (Default)</span></label>
         <label style="font-size:0.72rem; cursor:pointer; color:#a7f3d0;" title="Uncapped Deep-Run Mode: expands context headroom, allows up to 8 chained Workbench steps, and auto-continues seamlessly if a reply hits the per-pass token limit"><input type="checkbox" id="uncapped-toggle" checked onchange="toggleUnrestrictedTokens()"> ♾️ Uncapped</label>
         <label style="font-size:0.72rem; cursor:pointer; color:#bae6fd;" title="Auto-search the web whenever a small local model hits its training cutoff or a Workbench script needs online docs"><input type="checkbox" id="autoweb-toggle" checked onchange="toggleAutoWeb()"> 🌐 Web</label>
         <label style="font-size:0.72rem; cursor:pointer;"><input type="checkbox" id="offline-toggle" onchange="toggleOffline()"> Offline</label>
@@ -1595,6 +1654,11 @@
     <div class="modal-top">
       <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.1 Lamppost — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
+    </div>
+
+    <div class="cfg-search-bar-wrap">
+      <input id="studio-config-search" type="search" placeholder="🔍 Find a setting (e.g. Stream, DLNA, Roku, Telegram, Stickers, Theme, Avatar, .ZIP, Spotify, API, Map, OTA)..." oninput="filterStudioConfigSearch(this.value)" onkeydown="handleConfigSearchKeydown(event)" autocomplete="off">
+      <div id="cfg-search-results"></div>
     </div>
 
     <div class="modal-tabs">
@@ -1789,7 +1853,7 @@
         <div class="card" style="margin-bottom:12px;">
           <h3>📤 1. Export Entire Workspace to a Single Portable .ZIP</h3>
           <p style="font-size:0.76rem; color:#9ca3af; margin:6px 0;">
-            Packs your SQLite database (<code>memory_core.db</code>), <code>workspace_config.json</code>, all <code>/priority_pdfs</code>, <code>/memory_vault</code>, <code>/chat_logs</code>, and custom cropped avatars/wallpapers into one portable <code>.zip</code> file.
+            Packs <b>all</b> your custom data into one portable <code>.zip</code>: <code>memory_core.db</code>, <code>workspace_config.json</code>, <code>user_profile_card.json</code>, <code>telegram_stickers.json</code>, <code>custom_skills.json</code>, <code>custom_tools/</code> plugins, <code>vault_files/</code>, <code>/priority_pdfs</code>, <code>/memory_vault</code>, <code>/chat_logs</code>, full-res <code>/custom_assets</code> (avatars, wallpapers &amp; chat media), and generated art/audio.
           </p>
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button onclick="exportWorkspaceZipWithOptions()" style="padding:9px 14px;">⬇️ Download Portable Workspace .ZIP</button>
@@ -2558,6 +2622,13 @@ function upsertPersistentToast(id, stateClass, titleHtml, bodyHtml, showSpinner 
     </div>
     <button class="p-toast-close" onclick="dismissPersistentToast('${id}')" title="Close notification">✖</button>
   `;
+}
+
+function showToast(msg) {
+  const tid = 'quick_toast';
+  upsertPersistentToast(tid, 'toast-done', '⚡ AetherVault', escapeHtml(String(msg || '')), false);
+  clearTimeout(window._quickToastHideT);
+  window._quickToastHideT = setTimeout(() => dismissPersistentToast(tid), 3600);
 }
 
 function dismissPersistentToast(id) {
@@ -4229,8 +4300,16 @@ async function refreshStatus() {
     if (awChk && data.auto_web_search !== undefined) awChk.checked = Boolean(data.auto_web_search);
     const uncChk = document.getElementById('uncapped-toggle');
     if (uncChk && data.unrestricted_tokens !== undefined) uncChk.checked = Boolean(data.unrestricted_tokens);
+    const streamOnCfg = Boolean(data.config && data.config.stream_tokens === true);
     const stChk = document.getElementById('stream-tokens-toggle');
-    if (stChk && data.config && data.config.stream_tokens !== undefined) stChk.checked = Boolean(data.config.stream_tokens);
+    if (stChk && document.activeElement !== stChk) stChk.checked = streamOnCfg;
+    const stLbl = document.getElementById('stream-toggle-label');
+    if (stLbl) stLbl.innerText = streamOnCfg ? '🌊 Live Stream: ON' : '📋 Status Mode (Default)';
+    const stPill = document.getElementById('stream-toggle-pill');
+    if (stPill) {
+      stPill.style.borderColor = streamOnCfg ? '#38bdf8' : 'var(--accent-soft)';
+      stPill.style.background = streamOnCfg ? 'rgba(2,132,199,0.24)' : 'rgba(124,58,237,0.20)';
+    }
     const perfSel = document.getElementById('perf-select');
     if (document.activeElement !== perfSel && data.performance_mode) {
       perfSel.value = data.performance_mode;
@@ -5405,6 +5484,10 @@ async function sendMessage() {
   const replyTextDiv = document.createElement('div');
   replyTextDiv.className = 'msg-reply-text';
   replyTextDiv.style.whiteSpace = 'pre-wrap';
+  const _initStreamOn = Boolean(window.workspaceConfig && window.workspaceConfig.stream_tokens === true);
+  if (!_initStreamOn) {
+    replyTextDiv.innerHTML = `<div class="status-generating-card"><div class="dot-wave"><span></span><span></span><span></span></div><span class="status-live-msg">🧠 ${escapeHtml(aiName)} is thinking...</span></div>`;
+  }
   botBubble.appendChild(replyTextDiv);
 
   row.appendChild(botBubble);
@@ -5429,6 +5512,8 @@ async function sendMessage() {
   const timerId = setInterval(() => {
     const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
     summaryLabel.innerText = `${latestStepShort} (${elapsed}s)`;
+    const liveCardMsg = replyTextDiv.querySelector('.status-live-msg');
+    if (liveCardMsg) liveCardMsg.innerText = `${latestStepShort} (${elapsed}s)`;
   }, 180);
 
   // 60-FPS rAF token batcher so streaming never triggers synchronous layout reflow per token!
@@ -5526,17 +5611,19 @@ async function sendMessage() {
               </div>`;
           } else if (evt.type === 'token') {
             window._activeGenTokens = (window._activeGenTokens || 0) + 1;
-            const streamOn = !(window.workspaceConfig && window.workspaceConfig.stream_tokens === false);
+            const streamOn = Boolean(window.workspaceConfig && window.workspaceConfig.stream_tokens === true);
+            const secNow = Math.max(0.1, (Date.now() - t0) / 1000);
+            const tps = (window._activeGenTokens / secNow).toFixed(1);
             if (streamOn) {
+              if (replyTextDiv.querySelector('.status-generating-card')) replyTextDiv.innerHTML = '';
+              latestStepShort = `🌊 Streaming response (${window._activeGenTokens} tok • ${tps} tok/s)`;
               pendingTokenText += evt.text;
               if (!rafScheduled) {
                 rafScheduled = true;
                 requestAnimationFrame(flushPendingTokens);
               }
             } else {
-              const secNow = Math.max(0.1, (Date.now() - t0) / 1000);
-              const tps = (window._activeGenTokens / secNow).toFixed(1);
-              latestStepShort = `✍️ Generating reply (${window._activeGenTokens} tokens • ${tps} tok/s)`;
+              latestStepShort = `✍️ Generating response... (${window._activeGenTokens} tok • ${tps} tok/s)`;
             }
           } else if (evt.type === 'done') {
             clearInterval(timerId);
@@ -5813,14 +5900,18 @@ async function toggleAutoWeb() {
 
 async function toggleStreamTokens() {
   const chk = document.getElementById('stream-tokens-toggle');
-  const enabled = chk ? chk.checked : true;
+  const enabled = chk ? chk.checked : false;
   if (window.workspaceConfig) window.workspaceConfig.stream_tokens = enabled;
+  const stLbl = document.getElementById('stream-toggle-label');
+  if (stLbl) stLbl.innerText = enabled ? '🌊 Live Stream: ON' : '📋 Status Mode (Default)';
+  const sPill = document.getElementById('leo-stream-pill');
+  if (sPill) sPill.innerText = enabled ? '🌊 Stream' : '📋 Status';
   await fetch('/config/update', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ stream_tokens: enabled })
   });
-  showToast(enabled ? '🌊 Live Token Streaming ON' : '✅ Send-When-Finished Mode ON (real-time tok/s status bar)');
+  showToast(enabled ? '🌊 Live Token Streaming ON' : '📋 Status Updates Mode ON (clean Thinking/Generating card until finished)');
 }
 
 async function toggleUnrestrictedTokens() {
@@ -6331,5 +6422,6 @@ function closeSpecPulseModal() {
 <script src="/avs_ui/composer.js"></script>
 <script src="/avs_ui/cloud.js"></script>
 <script src="/avs_ui/telegram.js"></script>
+<script src="/avs_ui/search.js"></script>
 </body>
 </html>

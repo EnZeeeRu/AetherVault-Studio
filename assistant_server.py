@@ -143,6 +143,7 @@ from avs import cloud_files as avs_cloud_files
 from avs import dlna_server as avs_dlna_server
 from avs import fs_ops as avs_fs_ops
 from avs import introspect as avs_introspect
+from avs import web_explorer as avs_web_explorer
 BASE_DIR = Path(__file__).parent.resolve()
 LOCALES_DIR = BASE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
@@ -357,7 +358,7 @@ DEFAULT_CONFIG = {
     "speech_locale": "en-US",
     "spellcheck_enabled": True,
     "translate_bridge_mode": "native",
-    "stream_tokens": True,
+    "stream_tokens": False,
     "kv_cache_q8": False,
     "flash_attn": False,
     "cloud_sync": {
@@ -6761,6 +6762,7 @@ TELEGRAM_QUEUE_STATE = {
 }
 _TG_OFFSET_FILE = BASE_DIR / ".temp_cache" / "tg_offset.json"
 _TG_WEBHOOK_CLEARED_TOKENS = set()
+_TG_TURN_EXEC_LOCK = threading.Lock()
 
 def _load_tg_offset() -> int:
     try:
@@ -6813,6 +6815,7 @@ TELEGRAM_BOT_COMMANDS = [
     {"command": "queue", "description": "📥 Check Telegram worker queue"},
     {"command": "unload", "description": "💤 Unload model to free RAM/VRAM"},
     {"command": "wake", "description": "⚡ Wake sleeping GGUF model"},
+    {"command": "cancel", "description": "⏹️ Cancel active generation immediately"},
     {"command": "stop", "description": "⏹️ Stop active generation"},
     {"command": "files", "description": "📄 List Knowledge Tree (/priority_pdfs) files"},
     {"command": "getfile", "description": "📤 Download a lore/PDF file to Telegram"},
@@ -7498,9 +7501,9 @@ def telegram_polling_worker():
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": (pr.get("message") or pr.get("error") or "Done")[:3900]}, timeout=15)
                     continue
 
-                if low_t == "/stop":
+                if low_t in ("/cancel", "/stop"):
                     STATE["stop_requested"] = True
-                    _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "⏹️ Stop signal sent to active generation."}, timeout=10)
+                    _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "⏹️ Stop signal sent — cancelling active generation."}, timeout=10)
                     continue
 
                 if low_t in ("/status", "/specs", "/queue", "/update", "/unload", "/wake") or low_t.startswith("/sleep") or low_t.startswith(("/py ", "/toggle ", "/inject ", "/log")):
@@ -7508,78 +7511,89 @@ def telegram_polling_worker():
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": (term_res.get("output") or "Done")[:4000]}, timeout=15)
                     continue
 
-                TELEGRAM_QUEUE_STATE["active"] = True
-                TELEGRAM_QUEUE_STATE["last_user"] = text[:80]
-                typing_mode = (tg_cfg.get("typing_mode") or "native").strip().lower()
-                hb_action = _TelegramChatActionHeartbeat(token, chat_id, action="typing").start()
-                ai_lbl = WORKSPACE_CFG.get("ai_name", "Aether")
-                q_note = f" | Queue: {TELEGRAM_QUEUE_STATE['queued']}" if TELEGRAM_QUEUE_STATE["queued"] > 0 else ""
-                tg_t0 = time.time()
-                tg_steps = ["⏳ Received message — starting turn..."]
-                temp_status_mids = []
-                if typing_mode == "verbose":
-                    first_mid = _tg_edit_or_send_status(token, chat_id, 0, f"⚡ {ai_lbl} • Live Status (0.0s{q_note})\n• {tg_steps[0]}")
-                    if first_mid:
-                        temp_status_mids.append(first_mid)
-                last_edit_ts = [tg_t0]
+                # Run Telegram turn on a background worker thread so getUpdates stays live & receives /cancel mid-generation!
+                def _run_tg_turn_async(_tok=token, _cid=chat_id, _txt=text, _cfg=dict(tg_cfg)):
+                    with _TG_TURN_EXEC_LOCK:
+                        TELEGRAM_QUEUE_STATE["active"] = True
+                        TELEGRAM_QUEUE_STATE["last_user"] = _txt[:80]
+                        typing_mode = (_cfg.get("typing_mode") or "native").strip().lower()
+                        hb_action = _TelegramChatActionHeartbeat(_tok, _cid, action="typing").start()
+                        ai_lbl = WORKSPACE_CFG.get("ai_name", "Aether")
+                        q_note = f" | Queue: {TELEGRAM_QUEUE_STATE['queued']}" if TELEGRAM_QUEUE_STATE["queued"] > 0 else ""
+                        tg_t0 = time.time()
+                        tg_steps = ["⏳ Thinking..."]
+                        temp_status_mids = []
+                        cancel_kb = {"inline_keyboard": [[{"text": "⏹️ Cancel Generation (/cancel)", "callback_data": "avs_cmd:/cancel"}]]}
+                        init_txt = (
+                            f"⚡ {ai_lbl} • Working (0.0s{q_note})\n• {tg_steps[0]}\n💡 Press /cancel to stop generation."
+                            if typing_mode == "verbose"
+                            else f"⚡ {ai_lbl} is thinking... 💡 Press /cancel to stop generation."
+                        )
+                        sent_init = _tg_api_post(_tok, "sendMessage", {"chat_id": _cid, "text": init_txt, "reply_markup": cancel_kb}, timeout=10)
+                        first_mid = (sent_init.get("result") or {}).get("message_id")
+                        if first_mid:
+                            temp_status_mids.append(first_mid)
+                        last_edit_ts = [tg_t0]
 
-                def _on_tg_progress(step_s: str, major: bool = False):
-                    clean_s = str(step_s or "").strip()
-                    low_s = clean_s.lower()
-                    if any(k in low_s for k in ("screenshot", "image", "artwork")):
-                        hb_action.set_action("upload_photo")
-                    elif any(k in low_s for k in ("voice", "audio", "music", "tts")):
-                        hb_action.set_action("record_voice")
-                    elif any(k in low_s for k in ("file", "pdf", "export")):
-                        hb_action.set_action("upload_document")
-                    else:
-                        hb_action.set_action("typing")
-                    if clean_s:
-                        if tg_steps and ("Generating" in clean_s or "generating" in clean_s) and ("Generating" in tg_steps[-1] or "generating" in tg_steps[-1]):
-                            tg_steps[-1] = clean_s
-                        elif not tg_steps or tg_steps[-1] != clean_s:
-                            tg_steps.append(clean_s)
-                    if typing_mode != "verbose":
-                        return
-                    now_t = time.time()
-                    if (now_t - last_edit_ts[0]) >= 1.8:
-                        last_edit_ts[0] = now_t
-                        elapsed = now_t - tg_t0
-                        body = "\n".join(f"• {s}" for s in tg_steps[-5:])
-                        card_txt = f"⚡ {ai_lbl} • Working ({elapsed:.1f}s{q_note})\n{body}"
-                        cur_mid = temp_status_mids[-1] if temp_status_mids else 0
-                        upd_mid = _tg_edit_or_send_status(token, chat_id, cur_mid, card_txt)
-                        if upd_mid and upd_mid not in temp_status_mids:
-                            temp_status_mids.append(upd_mid)
+                        def _on_tg_progress(step_s: str, major: bool = False):
+                            clean_s = str(step_s or "").strip()
+                            low_s = clean_s.lower()
+                            if any(k in low_s for k in ("screenshot", "image", "artwork")):
+                                hb_action.set_action("upload_photo")
+                            elif any(k in low_s for k in ("voice", "audio", "music", "tts")):
+                                hb_action.set_action("record_voice")
+                            elif any(k in low_s for k in ("file", "pdf", "export")):
+                                hb_action.set_action("upload_document")
+                            else:
+                                hb_action.set_action("typing")
+                            if clean_s:
+                                if tg_steps and ("Generating" in clean_s or "generating" in clean_s) and ("Generating" in tg_steps[-1] or "generating" in tg_steps[-1]):
+                                    tg_steps[-1] = clean_s
+                                elif not tg_steps or tg_steps[-1] != clean_s:
+                                    tg_steps.append(clean_s)
+                            if typing_mode != "verbose":
+                                return
+                            now_t = time.time()
+                            if (now_t - last_edit_ts[0]) >= 1.8:
+                                last_edit_ts[0] = now_t
+                                elapsed = now_t - tg_t0
+                                body = "\n".join(f"• {s}" for s in tg_steps[-5:])
+                                card_txt = f"⚡ {ai_lbl} • Working ({elapsed:.1f}s{q_note})\n{body}\n💡 Press /cancel to stop generation."
+                                cur_mid = temp_status_mids[-1] if temp_status_mids else 0
+                                if cur_mid:
+                                    _tg_api_post(_tok, "editMessageText", {"chat_id": _cid, "message_id": cur_mid, "text": card_txt[:3900], "reply_markup": cancel_kb}, timeout=10)
 
-                active_tg_sid = _tg_get_active_session(chat_id)
-                try:
-                    reply, img_url, aud_url, saved_mid, trace_obj = generate_sync_reply_for_telegram(
-                        text, session_id=active_tg_sid, progress_cb=_on_tg_progress, return_trace=True
-                    )
-                    reply, sticker_fid = extract_and_throttle_sticker(reply, chat_id)
-                    chunks_out = avs_bridges.chunk_telegram_message(reply)
-                    has_trace = bool(saved_mid and isinstance(trace_obj, dict) and (trace_obj.get("items") or []))
-                    reply_kb = (
-                        {"inline_keyboard": [[{"text": f"🧠 Show Thought Process ({len(trace_obj['items'])} steps)", "callback_data": f"avs_thought:{saved_mid}"}]]}
-                        if has_trace else None
-                    )
-                    hb_action.stop()
-                    for c_idx, _tg_part in enumerate(chunks_out):
-                        send_pl = {"chat_id": chat_id, "text": _tg_part}
-                        if reply_kb and c_idx == (len(chunks_out) - 1):
-                            send_pl["reply_markup"] = reply_kb
-                        _tg_api_post(token, "sendMessage", send_pl, timeout=15)
-                    for old_m in list(temp_status_mids):
-                        _tg_api_post(token, "deleteMessage", {"chat_id": chat_id, "message_id": old_m}, timeout=6)
-                    if sticker_fid:
-                        _tg_api_post(token, "sendSticker", {"chat_id": chat_id, "sticker": sticker_fid}, timeout=10)
-                    _tg_send_media(token, chat_id, img_url=img_url, audio_url=aud_url)
-                    TELEGRAM_QUEUE_STATE["processed_count"] = int(TELEGRAM_QUEUE_STATE.get("processed_count") or 0) + 1
-                finally:
-                    hb_action.stop()
-                    TELEGRAM_QUEUE_STATE["active"] = False
-                    TELEGRAM_QUEUE_STATE["queued"] = 0
+                        active_tg_sid = _tg_get_active_session(_cid)
+                        try:
+                            reply, img_url, aud_url, saved_mid, trace_obj = generate_sync_reply_for_telegram(
+                                _txt, session_id=active_tg_sid, progress_cb=_on_tg_progress, return_trace=True
+                            )
+                            reply, sticker_fid = extract_and_throttle_sticker(reply, _cid)
+                            chunks_out = avs_bridges.chunk_telegram_message(reply)
+                            has_trace = bool(saved_mid and isinstance(trace_obj, dict) and (trace_obj.get("items") or []))
+                            reply_kb = (
+                                {"inline_keyboard": [[{"text": f"🧠 Show Thought Process ({len(trace_obj['items'])} steps)", "callback_data": f"avs_thought:{saved_mid}"}]]}
+                                if has_trace else None
+                            )
+                            hb_action.stop()
+                            for c_idx, _tg_part in enumerate(chunks_out):
+                                send_pl = {"chat_id": _cid, "text": _tg_part}
+                                if reply_kb and c_idx == (len(chunks_out) - 1):
+                                    send_pl["reply_markup"] = reply_kb
+                                _tg_api_post(_tok, "sendMessage", send_pl, timeout=15)
+                            for old_m in list(temp_status_mids):
+                                _tg_api_post(_tok, "deleteMessage", {"chat_id": _cid, "message_id": old_m}, timeout=6)
+                            if sticker_fid:
+                                _tg_api_post(_tok, "sendSticker", {"chat_id": _cid, "sticker": sticker_fid}, timeout=10)
+                            _tg_send_media(_tok, _cid, img_url=img_url, audio_url=aud_url)
+                            TELEGRAM_QUEUE_STATE["processed_count"] = int(TELEGRAM_QUEUE_STATE.get("processed_count") or 0) + 1
+                        finally:
+                            hb_action.stop()
+                            TELEGRAM_QUEUE_STATE["active"] = False
+                            TELEGRAM_QUEUE_STATE["queued"] = max(0, int(TELEGRAM_QUEUE_STATE.get("queued") or 1) - 1)
+
+                TELEGRAM_QUEUE_STATE["queued"] = int(TELEGRAM_QUEUE_STATE.get("queued") or 0) + 1
+                threading.Thread(target=_run_tg_turn_async, daemon=True).start()
         except Exception as e:
             TELEGRAM_QUEUE_STATE["active"] = False
             TELEGRAM_QUEUE_STATE["last_error"] = f"{type(e).__name__}: {e}"
@@ -8015,7 +8029,8 @@ def api_commands_cheatsheet():
             {"cmd": "/queue", "desc": "Check Telegram worker queue & live step"},
             {"cmd": "/unload", "desc": "Free host PC RAM/VRAM immediately"},
             {"cmd": "/wake", "desc": "Wake sleeping local GGUF model"},
-            {"cmd": "/stop", "desc": "Cancel an in-progress generation"},
+            {"cmd": "/cancel", "desc": "Immediately cancel an active generation mid-reply"},
+            {"cmd": "/stop", "desc": "Alias for /cancel — stops active generation"},
             {"cmd": "Drop .pdf/.md/.txt file", "desc": "Send any lore file directly to Telegram (caption '/core' or subfolder) to save & index!"},
             {"cmd": "/files", "desc": "List indexed files in Knowledge Tree (/priority_pdfs)"},
             {"cmd": "/getfile <name>", "desc": "Download a lore/PDF file from your PC directly to Telegram"},
@@ -8853,7 +8868,15 @@ async def import_workspace_zip(file: UploadFile = File(...)):
         WORKSPACE_CFG = load_workspace_config()
         sync_memory_vault_file()
         sync_priority_files(force=True)
-        return {"ok": True, "message": "Workspace .ZIP imported and indexed successfully!"}
+        sync_pseudo_memory_and_index()
+        reload_custom_tools()
+        vc = WORKSPACE_CFG.get("vault_cloud") or {}
+        if "DLNA_SERVER" in globals():
+            if vc.get("dlna_enabled"):
+                DLNA_SERVER.start(vc.get("dlna_name") or "AetherVault Media")
+            else:
+                DLNA_SERVER.stop()
+        return {"ok": True, "message": "Workspace .ZIP imported (DB, Persona, Stickers, /Skills, Custom Tools, Vault Files, Assets & Lore synced)!"}
     finally:
         if temp_zip.exists():
             temp_zip.unlink()
@@ -12577,6 +12600,121 @@ class _TelegramChatActionHeartbeat:
         while not self._stop.is_set():
             _tg_api_post(self.token, "sendChatAction", {"chat_id": self.chat_id, "action": self.action}, timeout=5)
             self._stop.wait(4.0)
+
+
+
+
+# =====================================================================
+# 16. v7.1 LAMPPOST HOTFIX: LEO-STYLE ONLINE SEARCH, AI OVERVIEW,
+#     CONTAINED MINI-BROWSER & FULL PORTABLE EXPORT MANIFEST
+# =====================================================================
+@app.get("/workspace/export_manifest")
+def api_export_manifest():
+    """Reports every custom file & folder included in portable .ZIP exports so nothing is hidden."""
+    single_files = [
+        ("memory_core.db", DB_PATH),
+        ("workspace_config.json", CONFIG_PATH),
+        ("user_profile_card.json", USER_PROFILE_CARD_PATH),
+        ("glossary_index.json", GLOSSARY_PATH),
+        ("pseudo_memory_index.json", PSEUDO_INDEX_JSON_PATH),
+        ("partner_evolution.json", PARTNER_EVOLUTION_PATH),
+        ("telegram_stickers.json", STICKERS_PATH),
+        ("custom_skills.json", SKILLS_PATH),
+        ("custom_requirements.txt", CUSTOM_REQS_PATH),
+    ]
+    folders = [
+        ("priority_pdfs/", PDF_DIR),
+        ("memory_vault/", MEMORY_DIR),
+        ("chat_logs/", CHAT_LOG_DIR),
+        ("custom_assets/ (Avatars, Wallpapers, Full-Res Chat Media)", ASSETS_DIR),
+        ("generated_images/", GEN_IMG_DIR),
+        ("generated_audio/", GEN_AUDIO_DIR),
+        ("custom_tools/ (Plugins)", CUSTOM_TOOLS_DIR),
+        ("vault_files/ (Vault Cloud)", VAULT_FILES_DIR),
+    ]
+    items = []
+    for lbl, p in single_files:
+        items.append({"name": lbl, "type": "file", "exists": p.exists(), "size_bytes": p.stat().st_size if p.exists() else 0})
+    for lbl, d in folders:
+        cnt = sum(1 for f in d.rglob("*") if f.is_file()) if d.exists() else 0
+        items.append({"name": lbl, "type": "folder", "exists": d.exists(), "file_count": cnt})
+    return {"ok": True, "items": items, "api_keys_optional": API_VAULT_PATH.exists()}
+
+
+@app.post("/api/web_search/query")
+def api_web_search_explore(payload: dict):
+    """Leo-style Online Search: returns structured clickable web results + live AI Overview with [1]..[N] citations."""
+    t0 = time.time()
+    q = str(payload.get("query") or "").strip()
+    mode = str(payload.get("mode") or "web").strip().lower()
+    want_ai = bool(payload.get("ai_overview", True))
+    max_res = max(3, min(12, int(payload.get("max_results") or 8)))
+
+    search_res = avs_web_explorer.search_web_structured(q, max_results=max_res, mode=mode, offline_mode=bool(STATE.get("offline_mode")))
+    if not search_res.get("ok"):
+        return search_res
+
+    results = search_res.get("results") or []
+    overview = ""
+    overview_source = "none"
+
+    if want_ai and results:
+        b_mode = WORKSPACE_CFG.get("brain_mode", "local_only")
+        has_api = bool([s for s in load_api_vault().get("slots", []) if s.get("enabled", True)]) and not STATE.get("offline_mode")
+        can_llm = bool(STATE.get("llm")) or (b_mode in ("smart_api", "hybrid") and has_api)
+        if can_llm and not STATE.get("generating") and not STATE.get("loading_model"):
+            src_lines = [f"[{r['index']}] {r['title']} ({r['domain']}): {r['snippet']}" for r in results[:6]]
+            sys_p = (
+                "You are an AI Search Overview assistant inside AetherVault Studio. "
+                "Synthesize a clear, direct, factual overview answering the user's search query using ONLY the numbered web sources below. "
+                "Include inline citations like [1], [2]. Use short paragraphs or crisp bullet points. Do NOT invent URLs or facts."
+            )
+            usr_p = f"Search Query: {q}\n\nSources:\n" + "\n".join(src_lines) + "\n\nWrite a concise AI Overview:"
+            try:
+                ai_txt = dispatch_brain_sync(
+                    messages=[{"role": "system", "content": sys_p}, {"role": "user", "content": usr_p}],
+                    max_tokens=512,
+                    temperature=0.35,
+                    top_p=0.9,
+                    stop=["<end_of_turn>", "\nUser:"],
+                )
+                ai_txt = strip_reasoning_and_role_echoes(ai_txt)
+                if ai_txt and len(ai_txt) > 20:
+                    overview = ai_txt
+                    overview_source = STATE.get("active_api_label") or STATE.get("current_model") or "AI Model"
+            except Exception:
+                overview = ""
+        if not overview:
+            overview = avs_web_explorer.build_extractive_overview(q, results)
+            overview_source = "Instant Extractive Summary"
+
+    return {
+        "ok": True,
+        "query": q,
+        "mode": mode,
+        "engine": search_res.get("engine", ""),
+        "results": results,
+        "overview": overview,
+        "overview_source": overview_source,
+        "elapsed_sec": round(time.time() - t0, 2),
+    }
+
+
+@app.post("/api/web_search/page")
+def api_web_search_page(payload: dict):
+    """Fetches & sanitizes a webpage for AetherVault's contained mini-browser (works even when X-Frame-Options blocks iframes)."""
+    url = str(payload.get("url") or "").strip()
+    return avs_web_explorer.fetch_clean_page_html(url, offline_mode=bool(STATE.get("offline_mode")))
+
+
+@app.post("/api/web_search/open_external")
+def api_web_search_open_external(payload: dict):
+    """Opens a URL in the host PC's default OS browser."""
+    url = str(payload.get("url") or "").strip()
+    if not url or not re.match(r"^https?://", url, flags=re.IGNORECASE):
+        return {"ok": False, "error": "Provide a valid http:// or https:// URL."}
+    ok, msg = avs_platform.open_path_or_uri(url)
+    return {"ok": ok, "message": msg, "url": url}
 
 
 if __name__ == "__main__":
