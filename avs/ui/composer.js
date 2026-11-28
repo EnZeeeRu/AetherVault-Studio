@@ -181,3 +181,10 @@
     }
   } catch (e) {}
 })();
+  window.applyQuickModelSwitch = function (modeVal) {
+    const bm = document.getElementById("brain-mode-select");
+    if (bm && modeVal) {
+      bm.value = modeVal;
+      if (typeof window.changeBrainMode === "function") window.changeBrainMode();
+    }
+  };

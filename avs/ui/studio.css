@@ -141,3 +141,107 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
 .avs-starter-card { background: color-mix(in srgb, var(--bg) 86%, transparent); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; cursor: pointer; transition: all 0.15s ease; }
 .avs-starter-card:hover { border-color: var(--accent-soft); transform: translateY(-2px); }
 .help-q-btn { width: 20px; height: 20px; border-radius: 50%; padding: 0; font-size: 0.7rem; font-weight: 800; background: color-mix(in srgb, var(--accent) 24%, var(--bg)); border: 1px solid var(--accent-soft); color: var(--accent-soft); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+/* === v7.1.1 LAMPPOST DESKTOP & MOBILE UI QOL POLISH === */
+#top-status {
+  padding: 6px 14px !important;
+  gap: 7px !important;
+  min-height: 40px;
+}
+#top-status .gear-pill,
+#top-status .ctx-meter-wrap {
+  padding: 2px 7px !important;
+  font-size: 0.7rem !important;
+  line-height: 1.25;
+}
+#active-model-label,
+#gpu-status-label,
+#ram-status-label {
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+/* Keep left sidebar compact so chat sessions stay tall and buttons never crowd */
+.sidebar-footer {
+  padding: 8px 9px !important;
+  gap: 5px !important;
+}
+.sidebar-footer .small-btn {
+  padding: 5px 6px !important;
+  font-size: 0.7rem !important;
+  white-space: nowrap;
+}
+
+/* Make message actions easily discoverable without hover on touch/mobile */
+.msg-actions {
+  opacity: 0.55 !important;
+}
+.msg-row:hover .msg-actions,
+.msg-row:focus-within .msg-actions {
+  opacity: 1 !important;
+}
+
+/* Leo composer responsive polish */
+@media (max-width: 960px) {
+  #chat-box {
+    padding: 14px 12px 10px 12px !important;
+    gap: 12px !important;
+  }
+  .msg-row.user-row .msg.user,
+  .msg-row.assistant-row .msg.assistant {
+    max-width: 96% !important;
+    font-size: 0.9rem;
+    padding: 10px 13px;
+  }
+  #leo-composer-wrap {
+    padding: 6px 10px 10px 10px !important;
+  }
+  #leo-composer {
+    border-radius: 16px !important;
+    padding: 8px 10px !important;
+  }
+  .leo-pill-btn {
+    max-width: 132px !important;
+    padding: 0 8px !important;
+    font-size: 0.7rem !important;
+    height: 28px !important;
+  }
+  .leo-icon-btn {
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 0.85rem !important;
+  }
+  #leo-composer #send-btn {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 1rem !important;
+  }
+  .avs-main-view {
+    padding: 12px 12px !important;
+  }
+  .cloud-grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)) !important;
+    gap: 8px !important;
+  }
+  #desktop-drawer-toggle-btn {
+    display: none !important;
+  }
+}
+
+@media (max-width: 540px) {
+  #top-status {
+    padding: 5px 8px !important;
+    gap: 4px !important;
+  }
+  #top-status .ctx-meter-wrap,
+  #gpu-status-label,
+  #ram-status-label {
+    font-size: 0.66rem !important;
+  }
+  .leo-pill-btn {
+    max-width: 104px !important;
+  }
+  .msg-actions {
+    opacity: 0.85 !important;
+    flex-wrap: wrap;
+  }
+}
