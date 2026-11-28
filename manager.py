@@ -757,6 +757,95 @@ def sync_from_github_ota(repo_slug: str = "", log_fn=print, include_bootstrap: b
         log_fn(f"[OTA OK] Sync complete from {slug} (Runtime v{manifest.get('version', '?')} | {updated} file(s) updated).")
     return warn_count == 0
 
+
+
+def _load_avs_updater_module():
+    """Imports avs.updater if hydrated; returns None if running as bare 3-file bootstrapper."""
+    try:
+        if str(ROOT_DIR) not in sys.path:
+            sys.path.insert(0, str(ROOT_DIR))
+        from avs import updater as _avs_upd
+        return _avs_upd
+    except Exception:
+        return None
+
+
+def check_for_github_updates(repo_slug: str = "", log_fn=print, force: bool = True) -> dict:
+    """Checks GitHub Release tag, latest commit & remote manifest.json against local disk (read-only)."""
+    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
+    if not slug or "/" not in slug:
+        log_fn("[OTA CHECK] No GitHub repo configured. Run: /repo <username>/AetherVault-Studio")
+        return {"ok": False, "error": "No GitHub repo configured."}
+    gh_tok = _get_optional_github_token()
+    loc_ver = detect_runtime_version()
+    upd_mod = _load_avs_updater_module()
+    if upd_mod is not None:
+        res = upd_mod.check_github_updates(
+            ROOT_DIR, repo_slug=slug, local_version=loc_ver, github_token=gh_tok, offline_mode=False, force=force
+        )
+    else:
+        # Standalone unhydrated fallback: read raw manifest.json
+        raw_base = os.environ.get("AVS_GITHUB_RAW_BASE", "https://raw.githubusercontent.com").rstrip("/")
+        bust = int(time.time())
+        headers = {"User-Agent": f"AetherVaultStudio-Bootstrapper/{loc_ver}", "Cache-Control": "no-cache"}
+        if gh_tok:
+            headers["Authorization"] = f"Bearer {gh_tok}"
+        try:
+            req = urllib.request.Request(f"{raw_base}/{slug}/main/manifest.json?t={bust}", headers=headers)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                rm = json.loads(resp.read().decode("utf-8"))
+            r_ver = str(rm.get("version") or "?")
+            r_code = str(rm.get("codename") or "")
+            rt_chg, bt_chg = [], []
+            for rp, esha in (rm.get("files") or {}).items():
+                if not _is_managed_ota_path(rp):
+                    continue
+                dp = ROOT_DIR / rp
+                if not (dp.exists() and _matches_sha256_tolerant(dp.read_bytes(), esha, rp)):
+                    (bt_chg if rp in FROZEN_BOOTSTRAP_FILES else rt_chg).append(rp)
+            upd_avail = bool(rt_chg or bt_chg or (r_ver != loc_ver))
+            res = {
+                "ok": True, "repo": slug, "local_version": loc_ver, "remote_version": r_ver, "remote_codename": r_code,
+                "update_available": upd_avail, "runtime_changes": rt_chg, "bootstrap_changes": bt_chg,
+                "summary": f"{'✨ Update available' if upd_avail else '✅ Up to date'}: local v{loc_ver} vs GitHub v{r_ver} {r_code} ({len(rt_chg)} runtime, {len(bt_chg)} bootstrapper).",
+            }
+        except Exception as e:
+            res = {"ok": False, "error": str(e), "summary": f"[OTA CHECK ERROR] {e}"}
+
+    if not res.get("ok"):
+        log_fn(f"[OTA CHECK ERROR] {res.get('error') or 'Unknown error'}")
+        return res
+    log_fn(res.get("summary") or "[OTA CHECK] Complete.")
+    if res.get("release_tag"):
+        log_fn(f"  Latest Release : {res.get('release_name') or res.get('release_tag')} ({res.get('release_date')})")
+    if res.get("commit_msg"):
+        log_fn(f"  Latest Commit  : {res.get('commit_sha')} — {res.get('commit_msg')}")
+    if res.get("runtime_changes"):
+        log_fn(f"  Runtime Diff   : {len(res['runtime_changes'])} file(s) -> {', '.join(res['runtime_changes'][:10])}")
+    if res.get("bootstrap_changes"):
+        log_fn(f"  Bootstrapper   : {len(res['bootstrap_changes'])} file(s) -> {', '.join(res['bootstrap_changes'])}")
+    return res
+
+
+def download_full_github_update(repo_slug: str = "", include_bootstrap: bool = True, log_fn=print) -> bool:
+    """Downloads the entire verified GitHub repo spectrum (with AST/SHA-256 gate), optionally including Bootstrapper."""
+    global APP_VERSION
+    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
+    if not slug or "/" not in slug:
+        log_fn("[FULL OTA] No GitHub repo configured.")
+        return False
+    gh_tok = _get_optional_github_token()
+    upd_mod = _load_avs_updater_module()
+    if upd_mod is not None:
+        res = upd_mod.download_full_update(
+            ROOT_DIR, repo_slug=slug, include_bootstrap=include_bootstrap, github_token=gh_tok, offline_mode=False, log_fn=log_fn
+        )
+        APP_VERSION = detect_runtime_version()
+        log_fn(res.get("output") or res.get("error") or "[FULL OTA] Done.")
+        return bool(res.get("ok"))
+    # Unhydrated fallback: full sync including bootstrapper via existing Tree/Manifest engine
+    return sync_from_github_ota(repo_slug=slug, log_fn=log_fn, include_bootstrap=include_bootstrap)
+
 REQUIRED_RUNTIME_FILES = (
     "assistant_server.py",
     "ui_studio.html",
@@ -785,6 +874,7 @@ REQUIRED_RUNTIME_FILES = (
     "avs/fs_ops.py",
     "avs/introspect.py",
     "avs/web_explorer.py",
+    "avs/updater.py",
     "avs/ui/studio.css",
     "avs/ui/search.js",
     "avs/ui/media.js",
@@ -1018,7 +1108,43 @@ def launch_desktop_gui(snap_info: str) -> bool:
     make_btn("5. Stock Offline Vault (Wheels + Golden + Models)", lambda: run_bg("Stock Offline Vault", lambda: stock_offline_vault(log_fn=ui_log)), bg_c="#1e293b", fg_c=CYAN)
     make_btn("6. Switch Engine (Vulkan GPU vs Safe CPU)", on_switch_engine)
     make_btn("7. Restore Golden Backup", lambda: run_bg("Restore Golden Backup", lambda: restore_golden_backup(log_fn=ui_log)))
-    make_btn("8. Check for GitHub OTA Updates (/update)", lambda: run_bg("GitHub OTA Update", lambda: sync_from_github_ota(log_fn=ui_log)), bg_c="#0f2922", fg_c=GREEN)
+    def on_open_update_center():
+        win = tk.Toplevel(root)
+        win.title("GitHub Update Center (Check / Smart / Full Download)")
+        win.geometry("580x360")
+        win.configure(bg=BG)
+        tk.Label(win, text="GitHub Version Check & Full Update Download", font=("Segoe UI", 11, "bold"), bg=BG, fg=TEXT).pack(anchor="w", padx=14, pady=(12, 4))
+        tk.Label(win, text=f"Linked Repo: {get_configured_github_repo()}  |  Installed Runtime: v{detect_runtime_version()}", font=("Consolas", 9), bg=BG, fg=CYAN).pack(anchor="w", padx=14, pady=(0, 8))
+        status_var = tk.StringVar(value="Click 'Check for Updates' to compare local files against GitHub (read-only).")
+        st_lbl = tk.Label(win, textvariable=status_var, font=("Consolas", 9), bg=PANEL, fg=TEXT, justify="left", anchor="nw", wraplength=540, padx=10, pady=10, height=7)
+        st_lbl.pack(fill="both", expand=True, padx=14, pady=6)
+        inc_boot = tk.BooleanVar(value=True)
+        tk.Checkbutton(win, text="Include Bootstrapper (Launch.bat, Launch.sh, manager.py) on Full Update", variable=inc_boot, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 8)).pack(anchor="w", padx=14, pady=(2, 6))
+        btn_row = tk.Frame(win, bg=BG)
+        btn_row.pack(fill="x", padx=14, pady=(2, 12))
+
+        def _do_check():
+            status_var.set("Checking GitHub releases, commits & manifest.json...")
+            def _w():
+                res = check_for_github_updates(log_fn=ui_log, force=True)
+                lines = [res.get("summary") or res.get("error") or "Done"]
+                if res.get("release_tag"):
+                    lines.append(f"Release: {res.get('release_name') or res.get('release_tag')} ({res.get('release_date')})")
+                if res.get("commit_msg"):
+                    lines.append(f"Commit ({res.get('commit_sha')}): {res.get('commit_msg')}")
+                if res.get("runtime_changes"):
+                    lines.append(f"Runtime ({len(res['runtime_changes'])}): {', '.join(res['runtime_changes'][:8])}")
+                if res.get("bootstrap_changes"):
+                    lines.append(f"Bootstrapper ({len(res['bootstrap_changes'])}): {', '.join(res['bootstrap_changes'])}")
+                root.after(0, lambda: status_var.set("\n".join(lines)))
+            threading.Thread(target=_w, daemon=True).start()
+
+        tk.Button(btn_row, text="Check for Updates", command=_do_check, bg="#1e293b", fg=CYAN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
+        tk.Button(btn_row, text="Smart Delta Update", command=lambda: (win.destroy(), run_bg("Smart GitHub OTA Update", lambda: sync_from_github_ota(log_fn=ui_log))), bg="#0f2922", fg=GREEN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
+        tk.Button(btn_row, text="Full Update Download", command=lambda: (win.destroy(), run_bg("Full GitHub Update Download", lambda: download_full_github_update(include_bootstrap=inc_boot.get(), log_fn=ui_log))), bg=ACCENT, fg="#fff", relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left")
+        _do_check()
+
+    make_btn("8. Check for Updates & Full GitHub Update", on_open_update_center, bg_c="#0f2922", fg_c=GREEN)
     make_btn("9. Run Automated Smoke Suite (tests/smoke.py)", lambda: run_bg("Smoke Suite", lambda: run_streamed_cmd([sys.executable, str(ROOT_DIR / "tests" / "smoke.py")], log_fn=ui_log)))
 
     # Right Live Output Console
@@ -1076,7 +1202,8 @@ def launch_desktop_gui(snap_info: str) -> bool:
                 "  /repo <user/repo>            Link GitHub repo for 1-click OTA updates\n"
                 "  /dlna [on|off]               Toggle DLNA/UPnP Media Server (Roku TV & VLC)\n"
                 "  /cloud [on|off]              Toggle Vault Cloud LAN File Server\n"
-                "  /update                      Pull latest core files from GitHub (preserves user data)\n"
+                "  /checkupdate                 Check GitHub for newer version & changed files (read-only)\n"
+                "  /update [full]               Smart delta update (or /update full for full download + bootstrapper)\n"
                 "  /restart                     Stop & relaunch assistant_server.py"
             )
         elif cmd == "/clear":
@@ -1114,8 +1241,13 @@ def launch_desktop_gui(snap_info: str) -> bool:
             run_bg(f"pip install {arg}", lambda: run_streamed_cmd([str(ensure_venv(log_fn=ui_log)), "-m", "pip", "install", arg], log_fn=ui_log))
         elif cmd == "/repo":
             set_configured_github_repo(arg, log_fn=ui_log)
+        elif cmd in ("/checkupdate", "/checkupdates"):
+            run_bg("GitHub Update Check", lambda: check_for_github_updates(arg, log_fn=ui_log))
         elif cmd == "/update":
-            run_bg("GitHub OTA Update", lambda: sync_from_github_ota(arg, log_fn=ui_log))
+            if arg.strip().lower() in ("full", "all", "--full"):
+                run_bg("Full GitHub Update Download", lambda: download_full_github_update(include_bootstrap=True, log_fn=ui_log))
+            else:
+                run_bg("GitHub OTA Update", lambda: sync_from_github_ota(arg, log_fn=ui_log))
         elif cmd == "/restart":
             on_stop_server()
             root.after(800, on_launch_server)
@@ -1286,7 +1418,12 @@ def run_cli(snap_info: str) -> int:
         elif sel == "7":
             restore_golden_backup()
         elif sel == "8":
-            sync_from_github_ota()
+            res_c = check_for_github_updates()
+            ch = input("[1] Smart Delta Update  [2] Full Update Download (incl. Bootstrapper)  [0] Cancel: ").strip()
+            if ch == "1":
+                sync_from_github_ota()
+            elif ch == "2":
+                download_full_github_update(include_bootstrap=True)
         elif sel == "9":
             subprocess.call([sys.executable, str(ROOT_DIR / "tests" / "smoke.py")])
         elif sel == "0":

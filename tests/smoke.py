@@ -43,6 +43,7 @@ def main() -> int:
         dlna_server,
         fs_ops,
         introspect,
+        updater,
         web_explorer,
         hardware_monitor,
         language_tools,
@@ -121,6 +122,8 @@ def main() -> int:
     assert "BrowseResponse" in dlna_test.handle_soap_action("Browse", "<ObjectID>0</ObjectID>", "http://127.0.0.1:8000")
     assert "INSPECT: json" in introspect.inspect_target("json")
     assert "avs" in fs_ops.tree(str(ROOT), depth=1)
+    assert updater.is_remote_version_newer("7.1", "7.2") and not updater.is_remote_version_newer("7.1", "7.1")
+    assert updater.is_managed_ota_path("avs/updater.py") and not updater.is_managed_ota_path("memory_core.db") and not updater.is_managed_ota_path("custom_tools/my_plugin.py")
     assert "Quick Web Summary" in web_explorer.build_extractive_overview("test", [{"index": 1, "title": "Demo", "snippet": "Snippet"}])
     for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js", "search.js"):
         assert (ROOT / "avs" / "ui" / ui_asset).exists(), f"Missing modular UI asset: avs/ui/{ui_asset}"
@@ -160,7 +163,8 @@ def main() -> int:
         "leo-composer", "composer-media-tray", "leo-skills-popover", "leo-attach-popover",
         "view-cloud", "view-telegram", "avs-lightbox", "global-drop-overlay",
         "cfg-tg-typing-mode", "tg-sticker-pack-input", "av-orig-btn", "wall-orig-btn",
-        "view-search", "web-search-input", "mini-browser-frame", "studio-config-search", "leo-stream-pill", "stream-toggle-pill"
+        "view-search", "web-search-input", "mini-browser-frame", "studio-config-search", "leo-stream-pill", "stream-toggle-pill",
+        "update-avail-pill", "ota-check-box", "ota-include-bootstrap", "cfg-auto-check-updates"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")

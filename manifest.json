@@ -12,9 +12,9 @@
     ".gitattributes": "6f8ec8540011d839259c57087bc12ecd1603c54274b3ff384f7647f7e86d00a6",
     "Launch.bat": "875335adee3f1e1ff5949cc4d926013a7324681f6efc9e0e4190945dff0833a5",
     "Launch.sh": "e1fd0734f10ab4114e6d699056d465cb88cbea78e38a8f434eb6387398bc50c8",
-    "manager.py": "cc910ce3ecc206697e379cbba0353e3883be5d28525e6634db217a0762a572b0",
-    "assistant_server.py": "7331dfdd6d8724afa7cd882fa4be54b9bab5bd1d42b8f6c72d6f98a17d688de6",
-    "ui_studio.html": "d1d75e1caf0b636209c2239854e1ab3ad8896e0079f3d15a33eec18f9677d944",
+    "manager.py": "695ec399d5137abbaa5714c379b3985efc4eccea1605a4cbbd9f64983e3056f7",
+    "assistant_server.py": "d1dd3ba237d040956a5a9bc3880aecd962683b59110de96fa82668b27d504131",
+    "ui_studio.html": "f035b51504d44d2b8edeadd8dad3ec6c4d795c4d1018461969f7fb2cd41e07dc",
     "aethervault_logo.svg": "83252944100dff39d7b1e7a2347c1badbb839d5faf7d6d21c90d895210df322c",
     "release_emblem.svg": "cb649eebc1f330cc0b81236b0dc5e4972e104139180f4840c0a662002ff67df8",
     "AetherVault_Studio_Manual.pdf": "563643f74ee2e927525717dbd4126ca1696c2daa60129bbf8075c176662ccd6c",
@@ -40,13 +40,14 @@
     "avs/fs_ops.py": "f8b81a84cb982b412c7e459c9e824b5c851c262641516d8ee7efdb153cb3a9bc",
     "avs/introspect.py": "9b2278f7b9d8a0db693b117e7474367839e1504d7f047ca462478783affeec25",
     "avs/web_explorer.py": "4915fd64f0368d83f595b49c0ecf7c48e742162c19f0b077a7e58a32effec0c7",
+    "avs/updater.py": "985837cef25e145a65bb9380ca0370af70080811c2da83466a0b5b794cd29fe0",
     "avs/ui/studio.css": "80fd20a8bbcc659fb395da5622b69c28c1a21050cfd61b422baf802557d62d3e",
     "avs/ui/media.js": "9956f00089493daf9e74f339e1b9765803302e4d47c9f166e148b3ff0e448eef",
     "avs/ui/composer.js": "10c2b1760a7574d0986e9fd29955c40e6749fd44aa24a36f56ea00e7586fb949",
     "avs/ui/cloud.js": "b2b3c87e4833ec8000d2e88d9096bd9c559d222934ac2d16bbdd988da6cb0cb8",
     "avs/ui/telegram.js": "87667ffa2e7e82a75dc9b0d1f39ced421f2db4e341a916ec24967531998d851c",
-    "avs/ui/search.js": "011256b35ab448bdcd7adb6f9f5d57889fb327e8cd7891530f65958b204607df",
+    "avs/ui/search.js": "b7b4ce716af2f9c8390ed1e7222fa9d23d8e2991afe45928acfbffaba5849656",
     "custom_tools/README.md": "b42bb5d429635ffd212ee2097f2ba1ae566d3db19b9749a6a751b44893f11291",
-    "tests/smoke.py": "9ca6f6542722711a31fed887697491f9444320f842cf5a219c3fd88cc445050d"
+    "tests/smoke.py": "010a90f56ce493e20a4aab7f8126635f91b00d371e43d8e4f29c2a37df44b8fa"
   }
 }

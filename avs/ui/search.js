@@ -292,7 +292,7 @@
     { tab: "tab-integrations", elId: "cfg-bsky-handle", title: "Bluesky AT Protocol Bridge", keys: "bluesky atproto handle app password mentions post" },
     { tab: "tab-integrations", elId: "cfg-sp-id", title: "Spotify Web API & OAuth Connection", keys: "spotify music oauth client id secret playback" },
     { tab: "tab-integrations", elId: "new-root-input", title: "Indexed Local PC & Drive Directories", keys: "pc roots drives folders steam scan files" },
-    { tab: "tab-terminal", elId: "ota-version-pill", title: "GitHub OTA Updater & Backend Server Restart", keys: "ota update github pull restart reload version" },
+    { tab: "tab-terminal", elId: "ota-version-pill", title: "Check for Updates, Full GitHub Update Download & Restart", keys: "ota update check updates full download github pull restart reload version release bootstrapper" },
     { tab: "tab-terminal", elId: "web-term-input", title: "Live Studio Web Terminal (/status, /dlna, /cloud, /py)", keys: "terminal console command py dlna cloud roku vlc tunnel" },
     { tab: "tab-commands", elId: "commands-search-input", title: "Searchable Commands Cheat Sheet (/help, vault.*, Telegram)", keys: "commands cheat sheet help hotkeys workbench shortcuts vault" },
     { tab: "tab-diagnostics", elId: "gauntlet-modal-badge", title: "Step-by-Step Live Tool Gauntlet & Self-Test", keys: "gauntlet test diagnostics benchmark tools" },

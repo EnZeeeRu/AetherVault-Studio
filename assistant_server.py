@@ -144,6 +144,7 @@ from avs import dlna_server as avs_dlna_server
 from avs import fs_ops as avs_fs_ops
 from avs import introspect as avs_introspect
 from avs import web_explorer as avs_web_explorer
+from avs import updater as avs_updater
 BASE_DIR = Path(__file__).parent.resolve()
 LOCALES_DIR = BASE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
@@ -359,6 +360,7 @@ DEFAULT_CONFIG = {
     "spellcheck_enabled": True,
     "translate_bridge_mode": "native",
     "stream_tokens": False,
+    "auto_check_updates": True,
     "kv_cache_q8": False,
     "flash_attn": False,
     "cloud_sync": {
@@ -452,6 +454,7 @@ STATE = {
     "last_api_hop_notice": "",
     "allowed_pc_roots": get_initial_pc_roots(),
     "telegram_status": "Stopped",
+    "ota_check": None,
     "telegram_last_update_id": 0,
     "boot_time": time.time(),
     "boot_ready": False,
@@ -6821,7 +6824,8 @@ TELEGRAM_BOT_COMMANDS = [
     {"command": "getfile", "description": "📤 Download a lore/PDF file to Telegram"},
     {"command": "sync", "description": "☁️ Sync Nextcloud/WebDAV or Google Drive lore"},
     {"command": "pullurl", "description": "🔗 Pull Google Doc/Drive URL into Knowledge Tree"},
-    {"command": "update", "description": "🔄 Pull GitHub OTA update"},
+    {"command": "checkupdate", "description": "🔍 Check GitHub for newer AetherVault version"},
+    {"command": "update", "description": "🔄 Pull GitHub OTA update (or /update full)"},
     {"command": "help", "description": "📖 Show all commands"},
 ]
 
@@ -7506,7 +7510,7 @@ def telegram_polling_worker():
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "⏹️ Stop signal sent — cancelling active generation."}, timeout=10)
                     continue
 
-                if low_t in ("/status", "/specs", "/queue", "/update", "/unload", "/wake") or low_t.startswith("/sleep") or low_t.startswith(("/py ", "/toggle ", "/inject ", "/log")):
+                if low_t in ("/status", "/specs", "/queue", "/update", "/checkupdate", "/checkupdates", "/unload", "/wake") or low_t.startswith(("/sleep", "/update ", "/py ", "/toggle ", "/inject ", "/log")):
                     term_res = api_terminal_exec({"command": "/telegram" if low_t == "/queue" else text})
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": (term_res.get("output") or "Done")[:4000]}, timeout=15)
                     continue
@@ -7714,6 +7718,24 @@ def _background_boot_sequence():
         threading.Thread(target=idle_sleep_watchdog, daemon=True).start()
         threading.Thread(target=_memory_compactor_watchdog, daemon=True).start()
         threading.Thread(target=bluesky_polling_worker, daemon=True).start()
+        def _quiet_startup_update_check():
+            time.sleep(6.0)
+            if STATE.get("offline_mode") or not bool(WORKSPACE_CFG.get("auto_check_updates", True)):
+                return
+            try:
+                slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
+                gh_tok = (os.environ.get("AVS_GITHUB_TOKEN") or WORKSPACE_CFG.get("github_token") or "").strip()
+                res = avs_updater.check_github_updates(
+                    BASE_DIR, repo_slug=slug, local_version=APP_VERSION, local_codename=APP_CODENAME,
+                    github_token=gh_tok, offline_mode=bool(STATE.get("offline_mode")), force=False
+                )
+                if res.get("ok"):
+                    STATE["ota_check"] = res
+                    if res.get("update_available"):
+                        print(f"[OTA CHECK] {res.get('summary')}", flush=True)
+            except Exception:
+                pass
+        threading.Thread(target=_quiet_startup_update_check, daemon=True).start()
         if bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("dlna_enabled", False)):
             DLNA_SERVER.start((WORKSPACE_CFG.get("vault_cloud") or {}).get("dlna_name") or "AetherVault Media")
 
@@ -7833,6 +7855,7 @@ def get_status():
         "api_vault": get_masked_api_vault(),
         "api_templates": API_PROVIDER_TEMPLATES,
         "telegram_status": STATE["telegram_status"],
+        "ota_check": STATE.get("ota_check"),
         "telegram_detected_chat_id": STATE.get("telegram_detected_chat_id", ""),
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
         "telegram_stickers_count": len(load_telegram_stickers().get("stickers") or []),
@@ -8014,7 +8037,9 @@ def api_commands_cheatsheet():
             {"cmd": "/pip <package>", "desc": "Install any custom PyPI library into .venv", "runnable": False},
             {"cmd": "/log 20", "desc": "Tail recent lines from error_audit.log locally (works offline)", "runnable": True},
             {"cmd": "/telegram", "desc": "Check Telegram bridge connection & active queue status", "runnable": True},
-            {"cmd": "/update", "desc": "Commit-pinned GitHub Tree Sync OTA update (CRLF-safe, syntax-gated)", "runnable": True},
+            {"cmd": "/checkupdate", "desc": "Check GitHub for newer version, release notes & exact changed files (read-only)", "runnable": True},
+            {"cmd": "/update", "desc": "Smart Delta GitHub OTA update (changed runtime files only)", "runnable": True},
+            {"cmd": "/update full", "desc": "Full Update Download from GitHub (all managed files + Bootstrapper, syntax-gated)", "runnable": True},
             {"cmd": "/tunnel", "desc": "Show Wi-Fi LAN, Telegram & Cloudflare/Tailscale remote access guide", "runnable": True},
             {"cmd": "/files", "desc": "List indexed files in Knowledge Tree (/priority_pdfs)", "runnable": True},
             {"cmd": "/sync pull", "desc": "Sync Cloud Lore Vault (Nextcloud/WebDAV, Google Drive, or Local Mirror)", "runnable": True},
@@ -8218,7 +8243,21 @@ def api_terminal_exec(payload: dict):
         n_lines = int(toks[-1]) if (toks and toks[-1].isdigit()) else 25
         kw = " ".join(toks[:-1] if (toks and toks[-1].isdigit()) else toks).strip()
         return {"ok": True, "output": workbench_debug_log(kw, n_lines)}
+    if cmd in ("/checkupdate", "/checkupdates"):
+        chk = api_ota_check(force=1)
+        lines = [chk.get("summary") or chk.get("error") or "Check complete."]
+        if chk.get("release_tag"):
+            lines.append(f"Latest Release: {chk.get('release_name') or chk.get('release_tag')} ({chk.get('release_date')})")
+        if chk.get("commit_msg"):
+            lines.append(f"Latest Commit ({chk.get('commit_sha')}): {chk.get('commit_msg')}")
+        if chk.get("runtime_changes"):
+            lines.append(f"Runtime changes ({len(chk['runtime_changes'])}): {', '.join(chk['runtime_changes'][:12])}")
+        if chk.get("bootstrap_changes"):
+            lines.append(f"Bootstrapper changes ({len(chk['bootstrap_changes'])}): {', '.join(chk['bootstrap_changes'])}")
+        return {"ok": bool(chk.get("ok")), "output": "\n".join(lines), "check": chk}
     if cmd == "/update":
+        if arg.strip().lower() in ("full", "all", "--full"):
+            return api_ota_full_download({"include_bootstrap": True})
         return api_ota_update()
     if cmd == "/tunnel":
         return {"ok": True, "output": (
@@ -8233,7 +8272,7 @@ def api_terminal_exec(payload: dict):
         return {"ok": True, "output": run_silent_shell_command(arg)}
     return {"ok": False, "output": f"Unknown command '{cmd}'. Type /help for available commands."}
 
-OTA_TEXT_EXTS = {".py", ".html", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes"}
+OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes"}
 OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
     "AetherVault_Studio_Manual.pdf", "README.md", "manifest.json",
@@ -8294,6 +8333,52 @@ def _write_bytes_atomic(dest: Path, raw_bytes: bytes):
     tmp = dest.with_name(dest.name + ".ota_tmp")
     tmp.write_bytes(raw_bytes)
     tmp.replace(dest)
+
+
+@app.get("/api/ota/check")
+def api_ota_check(force: int = 0):
+    """Read-only GitHub Version, Release & File-Diff Checker (zero files modified)."""
+    slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
+    gh_tok = (os.environ.get("AVS_GITHUB_TOKEN") or WORKSPACE_CFG.get("github_token") or "").strip()
+    res = avs_updater.check_github_updates(
+        BASE_DIR,
+        repo_slug=slug,
+        local_version=APP_VERSION,
+        local_codename=APP_CODENAME,
+        github_token=gh_tok,
+        offline_mode=bool(STATE.get("offline_mode")),
+        force=bool(force),
+    )
+    if res.get("ok"):
+        STATE["ota_check"] = res
+    return res
+
+
+@app.post("/api/ota/full_download")
+def api_ota_full_download(payload: dict = None):
+    """Full Update Download: pulls full verified GitHub archive, syntax-gates all .py files, and updates cleanly."""
+    pl = payload if isinstance(payload, dict) else {}
+    include_boot = bool(pl.get("include_bootstrap", True))
+    slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
+    gh_tok = (os.environ.get("AVS_GITHUB_TOKEN") or WORKSPACE_CFG.get("github_token") or "").strip()
+    res = avs_updater.download_full_update(
+        BASE_DIR,
+        repo_slug=slug,
+        include_bootstrap=include_boot,
+        github_token=gh_tok,
+        offline_mode=bool(STATE.get("offline_mode")),
+    )
+    if res.get("ok"):
+        # Re-run check cache refresh so top-bar update badge clears immediately!
+        try:
+            STATE["ota_check"] = avs_updater.check_github_updates(
+                BASE_DIR, repo_slug=slug, local_version=str(res.get("version") or APP_VERSION),
+                local_codename=str(res.get("codename") or APP_CODENAME),
+                github_token=gh_tok, offline_mode=bool(STATE.get("offline_mode")), force=True,
+            )
+        except Exception:
+            STATE["ota_check"] = None
+    return res
 
 
 @app.post("/api/ota/update")

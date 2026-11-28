@@ -1220,6 +1220,7 @@
     <span class="gear-pill" id="heartbeat-pill" title="Live Server Heartbeat — Ticks every 2s so you know the PC is working and not frozen!"><span class="hb-dot" id="hb-dot"></span><span id="hb-text">💓 Connecting...</span></span>
     <span id="active-model-label">🧠 Model: Checking...</span>
     <span class="gear-pill" id="lan-url-pill" onclick="copyLanUrl()" style="cursor:pointer;" title="Click to copy Phone / Bedside Wi-Fi URL">📱 LAN: http://127.0.0.1:8000</span>
+    <span class="gear-pill" id="update-avail-pill" onclick="openStudioModal('tab-terminal'); checkForGithubUpdates(true);" style="display:none; cursor:pointer; background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fde68a;" title="A newer AetherVault Studio update is available on GitHub — click to inspect & download!">✨ Update Available</span>
     <span class="gear-pill" id="live-step-pill" style="display:none; background:#4c1d95; color:#ddd6fe; border-color:#8b5cf6;">⏳ Working...</span>
     <span class="gear-pill" id="workspace-mode-pill" onclick="toggleWorkspaceMode()" style="cursor:pointer; border-color:#10b981; color:#a7f3d0;" title="Click to toggle between Assistant & Python Workbench (Lore Locked Out) vs Roleplay & Lore Mode">🛠️ Assistant & Workbench</span>
     <span class="gear-pill" id="gear-status-label">⚡ Gear 1: Reflex Ready</span>
@@ -2315,17 +2316,28 @@
       <div class="tab-pane" id="tab-terminal">
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
-            <h3>🔄 GitHub OTA Updater &amp; Remote Reload (EnZeeeRu/AetherVault-Studio)</h3>
+            <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
             <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.1 Lamppost</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
-            Push an update to GitHub from anywhere, then tap <b>Pull GitHub Update</b> on your phone or PC for commit-pinned GitHub Tree Sync (ETag 304 + Python syntax gate, CRLF-safe, zero API token needed) without touching your memories, models, or chats.
+            Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
           </p>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="small-btn" onclick="triggerWebOtaUpdate()">⬇️ Pull GitHub Update (/update)</button>
-            <button class="secondary small-btn" onclick="location.reload()">🔄 Reload UI Page</button>
-            <button class="secondary small-btn" style="border-color:#f59e0b; color:#fde68a;" onclick="triggerBackendRestart()">⚡ Restart Backend Server</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:7px;">
+            <button class="secondary small-btn" style="border-color:#38bdf8; color:#bae6fd;" onclick="checkForGithubUpdates(true)">🔍 Check for Updates</button>
+            <button class="small-btn" onclick="triggerWebOtaUpdate()">⚡ Smart Update (Changed Files)</button>
+            <button class="small-btn" style="background:linear-gradient(135deg,#059669,#0284c7);" onclick="triggerFullUpdateDownload()">📦 Full Update Download</button>
+            <button class="secondary small-btn" onclick="location.reload()">🔄 Reload UI</button>
+            <button class="secondary small-btn" style="border-color:#f59e0b; color:#fde68a;" onclick="triggerBackendRestart()">⚡ Restart Backend</button>
           </div>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.74rem; color:#cbd5e1; margin-bottom:4px;">
+            <label style="cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+              <input type="checkbox" id="ota-include-bootstrap" checked> Include Bootstrapper (<code>Launch.bat</code>, <code>Launch.sh</code>, <code>manager.py</code>) in Full Download
+            </label>
+            <label style="cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+              <input type="checkbox" id="cfg-auto-check-updates" checked onchange="toggleAutoCheckUpdates(this.checked)"> Quietly check GitHub on startup
+            </label>
+          </div>
+          <div id="ota-check-box" style="display:none; margin-top:8px; padding:9px 11px; background:var(--bg); border-radius:8px; border:1px solid #38bdf8; font-size:0.76rem; color:#e5e7eb; line-height:1.5;"></div>
           <div id="ota-status-box" style="display:none; margin-top:8px; padding:7px 9px; background:var(--bg); border-radius:6px; border:1px solid var(--border); font-size:0.75rem; color:#a7f3d0;"></div>
         </div>
 
@@ -4301,6 +4313,21 @@ async function refreshStatus() {
     const uncChk = document.getElementById('uncapped-toggle');
     if (uncChk && data.unrestricted_tokens !== undefined) uncChk.checked = Boolean(data.unrestricted_tokens);
     const streamOnCfg = Boolean(data.config && data.config.stream_tokens === true);
+    const autoChkUpd = document.getElementById('cfg-auto-check-updates');
+    if (autoChkUpd && document.activeElement !== autoChkUpd && data.config && data.config.auto_check_updates !== undefined) {
+      autoChkUpd.checked = Boolean(data.config.auto_check_updates);
+    }
+    const updPill = document.getElementById('update-avail-pill');
+    if (updPill) {
+      if (data.ota_check && data.ota_check.ok && data.ota_check.update_available) {
+        const rv = data.ota_check.remote_version || '';
+        const cnt = data.ota_check.total_changes || 0;
+        updPill.style.display = 'inline-block';
+        updPill.innerText = rv ? `✨ Update v${rv}${cnt ? ' (' + cnt + ')' : ''}` : `✨ Update (${cnt})`;
+      } else {
+        updPill.style.display = 'none';
+      }
+    }
     const stChk = document.getElementById('stream-tokens-toggle');
     if (stChk && document.activeElement !== stChk) stChk.checked = streamOnCfg;
     const stLbl = document.getElementById('stream-toggle-label');
@@ -6100,6 +6127,90 @@ async function runWebTerminalCmd(presetCmd) {
     if (cmd.startsWith('/toggle') || cmd.startsWith('/inject') || cmd.startsWith('/update')) refreshStatus();
   } catch (e) {
     out.innerText += `\n[ERROR] ${e}\n`;
+  }
+}
+
+async function toggleAutoCheckUpdates(enabled) {
+  if (window.workspaceConfig) window.workspaceConfig.auto_check_updates = Boolean(enabled);
+  await fetch('/config/update', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ auto_check_updates: Boolean(enabled) })
+  });
+  showToast(enabled ? '🔍 Auto-check GitHub on startup: ON' : '🔍 Auto-check GitHub on startup: OFF');
+}
+
+async function checkForGithubUpdates(force = true) {
+  const box = document.getElementById('ota-check-box');
+  const termOut = document.getElementById('web-term-out');
+  if (box) {
+    box.style.display = 'block';
+    box.innerHTML = '⏳ Checking GitHub Releases, latest <code>main</code> commit &amp; file checksums...';
+  }
+  try {
+    const res = await fetch('/api/ota/check?force=' + (force ? '1' : '0'));
+    const d = await res.json();
+    if (!d.ok) {
+      if (box) box.innerHTML = `⚠️ <span style="color:#fca5a5;">${escapeHtml(d.error || 'Could not reach GitHub.')}</span>`;
+      return;
+    }
+    const rtList = d.runtime_changes || [];
+    const btList = d.bootstrap_changes || [];
+    const relLine = d.release_tag
+      ? `<div>🏷️ <b>Latest Release:</b> <a href="${escapeHtml(d.release_url || '#')}" target="_blank" style="color:#38bdf8;">${escapeHtml(d.release_name || d.release_tag)}</a> <span style="color:#9ca3af;">(${escapeHtml(d.release_date || '')})</span></div>`
+      : '';
+    const commitLine = d.commit_msg
+      ? `<div>📌 <b>Latest Commit (<code>${escapeHtml(d.commit_sha || 'main')}</code>):</b> ${escapeHtml(d.commit_msg)}</div>`
+      : '';
+    const rtHtml = rtList.length
+      ? `<div style="margin-top:4px;color:#fde68a;">📄 <b>Runtime Changes (${rtList.length}):</b> <code>${escapeHtml(rtList.slice(0, 12).join(', '))}${rtList.length > 12 ? ' ...' : ''}</code></div>`
+      : `<div style="margin-top:4px;color:#a7f3d0;">✅ All runtime files match GitHub!</div>`;
+    const btHtml = btList.length
+      ? `<div style="margin-top:3px;color:#93c5fd;">🚀 <b>Bootstrapper Changes (${btList.length}):</b> <code>${escapeHtml(btList.join(', '))}</code></div>`
+      : '';
+    const notesHtml = d.release_notes
+      ? `<details style="margin-top:6px;"><summary style="cursor:pointer;color:var(--accent-soft);font-weight:600;">📖 View GitHub Release Notes</summary><pre style="white-space:pre-wrap;font-size:0.72rem;color:#d1d5db;margin:6px 0 0 0;max-height:140px;overflow-y:auto;">${escapeHtml(d.release_notes)}</pre></details>`
+      : '';
+    if (box) {
+      box.style.borderColor = d.update_available ? '#f59e0b' : '#10b981';
+      box.innerHTML = `
+        <div style="font-weight:700;color:${d.update_available ? '#fde68a' : '#a7f3d0'};margin-bottom:4px;">${escapeHtml(d.summary || '')}</div>
+        <div>Installed: <b>v${escapeHtml(d.local_version)} ${escapeHtml(d.local_codename || '')}</b> &nbsp;→&nbsp; GitHub: <b>v${escapeHtml(d.remote_version)} ${escapeHtml(d.remote_codename || '')}</b> (${d.up_to_date_count}/${d.total_tracked} verified)</div>
+        ${relLine}${commitLine}${rtHtml}${btHtml}${notesHtml}`;
+    }
+    if (termOut) {
+      termOut.innerText += `\n> /checkupdate\n${d.summary || ''}\n`;
+      termOut.scrollTop = termOut.scrollHeight;
+    }
+    refreshStatus();
+  } catch (e) {
+    if (box) box.innerHTML = '❌ Update check failed: ' + escapeHtml(String(e));
+  }
+}
+
+async function triggerFullUpdateDownload() {
+  const incBoot = Boolean((document.getElementById('ota-include-bootstrap') || {}).checked);
+  if (!confirm(`📦 Run Full Update Download from GitHub?\n\n• Downloads & verifies the full managed file spectrum${incBoot ? ' (including Launch.bat, Launch.sh, manager.py)' : ' (runtime files only)'}.\n• Every Python file passes AST syntax check BEFORE touching live files.\n• Your memories, DB, models, API keys, stickers & custom tools are NEVER touched.`)) return;
+  const box = document.getElementById('ota-status-box');
+  const termOut = document.getElementById('web-term-out');
+  if (box) { box.style.display = 'block'; box.innerText = '📦 Downloading full verified GitHub archive, checking SHA-256 & Python syntax gate...'; }
+  try {
+    const res = await fetch('/api/ota/full_download', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ include_bootstrap: incBoot })
+    });
+    const data = await res.json();
+    const outTxt = data.output || data.error || 'Full update complete.';
+    if (box) box.innerText = outTxt;
+    if (termOut) {
+      termOut.innerText += `\n> /update full\n${outTxt}\n`;
+      termOut.scrollTop = termOut.scrollHeight;
+    }
+    showToast(data.ok ? '📦 Full Update Download verified & installed!' : '⚠️ Full Update Download stopped — see OTA box.');
+    refreshStatus();
+  } catch (e) {
+    if (box) box.innerText = '❌ Full Update Download failed: ' + e;
   }
 }
 
