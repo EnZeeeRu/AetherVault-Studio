@@ -9694,6 +9694,9 @@ def chat_stream(payload: dict):
                 if os_res.get("image_url"):
                     generated_img_url = os_res["image_url"]
 
+            harvested_notes = harvest_passive_user_notes(user_msg) if (not is_gauntlet_req and any(
+                cue in low_msg for cue in ("my name is", "call me ", "i live in", "i'm from", "i am from", "zip code", "postal code", "remember that", "my favorite", "i prefer")
+            )) else []
             if harvested_notes:
                 yield emit_step(f"📝 Auto-harvested Pseudo-Memory note: {', '.join(harvested_notes)}")
 

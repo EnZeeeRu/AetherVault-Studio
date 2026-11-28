@@ -23,7 +23,105 @@ def main() -> int:
         assert pf.exists(), f"Missing required Python file: {pf}"
         py_compile.compile(str(pf), doraise=True)
         ast.parse(pf.read_text(encoding="utf-8"))
-    print(f"[PASS 1/7] Syntax & AST check passed for {len(py_files)} Python files.")
+    import builtins as _bi
+    _bi_names = set(dir(_bi)) | {"__file__", "__name__", "__doc__", "__package__", "__spec__", "__builtins__"}
+    for pf in py_files:
+        _tree = ast.parse(pf.read_text(encoding="utf-8"), filename=str(pf))
+        _mdefs = set(_bi_names)
+        for _n in _tree.body:
+            if isinstance(_n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                _mdefs.add(_n.name)
+            elif isinstance(_n, ast.Import):
+                for _al in _n.names: _mdefs.add(_al.asname or _al.name.split(".")[0])
+            elif isinstance(_n, ast.ImportFrom):
+                for _al in _n.names:
+                    if _al.name != "*": _mdefs.add(_al.asname or _al.name)
+            else:
+                for _s in ast.walk(_n):
+                    if isinstance(_s, ast.Name) and isinstance(_s.ctx, ast.Store): _mdefs.add(_s.id)
+                    elif isinstance(_s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)): _mdefs.add(_s.name)
+                    elif isinstance(_s, ast.Import):
+                        for _al in _s.names: _mdefs.add(_al.asname or _al.name.split(".")[0])
+                    elif isinstance(_s, ast.ImportFrom):
+                        for _al in _s.names:
+                            if _al.name != "*": _mdefs.add(_al.asname or _al.name)
+                    elif isinstance(_s, ast.ExceptHandler) and _s.name: _mdefs.add(_s.name)
+        def _chk_fn(_fn, _enc):
+            _loc = set(_enc)
+            for _a in list(_fn.args.posonlyargs) + list(_fn.args.args) + list(_fn.args.kwonlyargs): _loc.add(_a.arg)
+            if _fn.args.vararg: _loc.add(_fn.args.vararg.arg)
+            if _fn.args.kwarg: _loc.add(_fn.args.kwarg.arg)
+            def _stores(_stmts):
+                for _st in _stmts:
+                    if isinstance(_st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)): _loc.add(_st.name); continue
+                    if isinstance(_st, ast.Import):
+                        for _al in _st.names: _loc.add(_al.asname or _al.name.split(".")[0])
+                    elif isinstance(_st, ast.ImportFrom):
+                        for _al in _st.names:
+                            if _al.name != "*": _loc.add(_al.asname or _al.name)
+                    elif isinstance(_st, ast.ExceptHandler):
+                        if _st.name: _loc.add(_st.name)
+                        _stores(_st.body)
+                    elif isinstance(_st, ast.If): _stores(_st.body); _stores(_st.orelse)
+                    elif isinstance(_st, (ast.For, ast.AsyncFor)):
+                        for _x in ast.walk(_st.target):
+                            if isinstance(_x, ast.Name): _loc.add(_x.id)
+                        _stores(_st.body); _stores(_st.orelse)
+                    elif isinstance(_st, (ast.With, ast.AsyncWith)):
+                        for _it in _st.items:
+                            if _it.optional_vars:
+                                for _x in ast.walk(_it.optional_vars):
+                                    if isinstance(_x, ast.Name): _loc.add(_x.id)
+                        _stores(_st.body)
+                    elif isinstance(_st, ast.Try):
+                        _stores(_st.body)
+                        for _h in _st.handlers:
+                            if _h.name: _loc.add(_h.name)
+                            _stores(_h.body)
+                        _stores(_st.orelse); _stores(_st.finalbody)
+                    elif isinstance(_st, ast.While): _stores(_st.body); _stores(_st.orelse)
+                    else:
+                        for _x in ast.walk(_st):
+                            if isinstance(_x, ast.Name) and isinstance(_x.ctx, ast.Store): _loc.add(_x.id)
+                            elif isinstance(_x, ast.NamedExpr) and isinstance(_x.target, ast.Name): _loc.add(_x.target.id)
+            _stores(_fn.body)
+            def _walk(_nd, _sc):
+                if isinstance(_nd, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for _d in _nd.decorator_list: _walk(_d, _sc)
+                    for _d in list(_nd.args.defaults) + [_x for _x in _nd.args.kw_defaults if _x is not None]: _walk(_d, _sc)
+                    _chk_fn(_nd, _sc); return
+                if isinstance(_nd, ast.ClassDef):
+                    for _b in _nd.bases: _walk(_b, _sc)
+                    for _it in _nd.body:
+                        if isinstance(_it, (ast.FunctionDef, ast.AsyncFunctionDef)): _chk_fn(_it, _sc)
+                    return
+                if isinstance(_nd, ast.Lambda):
+                    _ls = set(_sc)
+                    for _a in list(_nd.args.posonlyargs) + list(_nd.args.args) + list(_nd.args.kwonlyargs): _ls.add(_a.arg)
+                    if _nd.args.vararg: _ls.add(_nd.args.vararg.arg)
+                    if _nd.args.kwarg: _ls.add(_nd.args.kwarg.arg)
+                    _walk(_nd.body, _ls); return
+                if isinstance(_nd, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+                    _cs = set(_sc)
+                    for _g in _nd.generators:
+                        _walk(_g.iter, _cs)
+                        for _x in ast.walk(_g.target):
+                            if isinstance(_x, ast.Name): _cs.add(_x.id)
+                        for _c in _g.ifs: _walk(_c, _cs)
+                    if isinstance(_nd, ast.DictComp): _walk(_nd.key, _cs); _walk(_nd.value, _cs)
+                    else: _walk(_nd.elt, _cs)
+                    return
+                if isinstance(_nd, ast.Name) and isinstance(_nd.ctx, ast.Load):
+                    assert _nd.id in _sc, f"Undefined name '{_nd.id}' at {pf.name}:{_nd.lineno} in {_fn.name}()"
+                    return
+                for _ch in ast.iter_child_nodes(_nd): _walk(_ch, _sc)
+            for _st in _fn.body: _walk(_st, _loc)
+        for _n in _tree.body:
+            if isinstance(_n, (ast.FunctionDef, ast.AsyncFunctionDef)): _chk_fn(_n, _mdefs)
+            elif isinstance(_n, ast.ClassDef):
+                for _it in _n.body:
+                    if isinstance(_it, (ast.FunctionDef, ast.AsyncFunctionDef)): _chk_fn(_it, _mdefs)
+    print(f"[PASS 1/7] Syntax, AST & Undefined-Name scope check passed for {len(py_files)} Python files.")
 
     # 2. Verify zero deprecated files or stale references
     for dep in ("Manager.ps1", "Windows_Defender_Patch.bat"):

@@ -13,8 +13,8 @@
     "Launch.bat": "875335adee3f1e1ff5949cc4d926013a7324681f6efc9e0e4190945dff0833a5",
     "Launch.sh": "e1fd0734f10ab4114e6d699056d465cb88cbea78e38a8f434eb6387398bc50c8",
     "manager.py": "695ec399d5137abbaa5714c379b3985efc4eccea1605a4cbbd9f64983e3056f7",
-    "assistant_server.py": "d1dd3ba237d040956a5a9bc3880aecd962683b59110de96fa82668b27d504131",
-    "ui_studio.html": "f035b51504d44d2b8edeadd8dad3ec6c4d795c4d1018461969f7fb2cd41e07dc",
+    "assistant_server.py": "352045618755dd8489e59c13b5f1e4f4eb8e6b7c74956f8717b110b73cfb1085",
+    "ui_studio.html": "4205e405da0253d970d98db16c70f3ce1ff985d179bf95882058d66f41b343d5",
     "aethervault_logo.svg": "83252944100dff39d7b1e7a2347c1badbb839d5faf7d6d21c90d895210df322c",
     "release_emblem.svg": "cb649eebc1f330cc0b81236b0dc5e4972e104139180f4840c0a662002ff67df8",
     "AetherVault_Studio_Manual.pdf": "563643f74ee2e927525717dbd4126ca1696c2daa60129bbf8075c176662ccd6c",
@@ -48,6 +48,6 @@
     "avs/ui/telegram.js": "87667ffa2e7e82a75dc9b0d1f39ced421f2db4e341a916ec24967531998d851c",
     "avs/ui/search.js": "b7b4ce716af2f9c8390ed1e7222fa9d23d8e2991afe45928acfbffaba5849656",
     "custom_tools/README.md": "b42bb5d429635ffd212ee2097f2ba1ae566d3db19b9749a6a751b44893f11291",
-    "tests/smoke.py": "010a90f56ce493e20a4aab7f8126635f91b00d371e43d8e4f29c2a37df44b8fa"
+    "tests/smoke.py": "162b95f4df510c32b8a5f2a25f923259577089dc47d1e3f029295c659ea0b8e7"
   }
 }

@@ -1426,7 +1426,7 @@
           <button class="leo-pill-btn" id="leo-mode-pill" onclick="toggleWorkspaceMode()" title="Click to toggle Assistant &amp; Workbench vs. Roleplay &amp; Lore">🛠️ Assistant</button>
           <button class="leo-pill-btn" id="leo-stream-pill" onclick="const c=document.getElementById('stream-tokens-toggle'); if(c){c.checked=!c.checked; toggleStreamTokens();}" title="Toggle clean Status Updates (default) vs Live Token Streaming">📋 Status</button>
           <button id="stop-btn" class="stop-btn" data-i18n="btn_stop" onclick="stopGeneration()" title="Immediately Stop Generation">⏹️ Stop</button>
-          <button id="send-btn" data-i18n="btn_send" onclick="sendMessage()" title="Send Message">↑</button>
+          <button id="send-btn" data-i18n-title="btn_send" onclick="sendMessage()" title="Send" aria-label="Send">↑</button>
         </div>
       </div>
     </div>
@@ -6285,6 +6285,10 @@ async function applyStudioLocale(langCode) {
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const k = el.getAttribute('data-i18n');
       if (k && uiMap[k]) el.textContent = uiMap[k];
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const k = el.getAttribute('data-i18n-title');
+      if (k && uiMap[k]) { el.title = uiMap[k]; el.setAttribute('aria-label', uiMap[k]); }
     });
     const inp = document.getElementById('user-input');
     if (inp) {
