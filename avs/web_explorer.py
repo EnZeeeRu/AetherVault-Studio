@@ -1,6 +1,6 @@
 """
 avs/web_explorer.py — Multi-Engine Web Search (Google, DuckDuckGo, Bing, Yahoo, Brave, Wikipedia),
-AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.6 Lamppost).
+AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.8 Lamppost).
 """
 from __future__ import annotations
 
@@ -200,7 +200,7 @@ def _search_brave_api(api_key: str, query: str, mode: str, max_results: int) -> 
 
 def _search_google_news_rss(query: str, max_results: int = 8) -> List[Dict[str, Any]]:
     url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en"
-    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.6"}, timeout=9)
+    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.8"}, timeout=9)
     if r.status_code != 200 or not r.content:
         return []
     root = ET.fromstring(r.content)
@@ -221,7 +221,7 @@ def _search_wikipedia_api(query: str, max_results: int = 6) -> List[Dict[str, An
     wk = requests.get(
         "https://en.wikipedia.org/w/api.php",
         params={"action": "query", "list": "search", "srsearch": query, "srlimit": max_results, "utf8": 1, "format": "json"},
-        headers={"User-Agent": "AetherVaultStudio/7.6"},
+        headers={"User-Agent": "AetherVaultStudio/7.8"},
         timeout=8,
     )
     if wk.status_code != 200:

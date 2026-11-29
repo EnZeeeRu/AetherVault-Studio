@@ -127,7 +127,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.6"
+APP_VERSION = "7.8"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -150,6 +150,7 @@ from avs import web_explorer as avs_web_explorer
 from avs import updater as avs_updater
 from avs import security as avs_security
 from avs import coder as avs_coder
+from avs import api_gateway as avs_gateway
 BASE_DIR = Path(__file__).parent.resolve()
 LOCALES_DIR = BASE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
@@ -372,6 +373,9 @@ DEFAULT_CONFIG = {
     "auto_check_updates": True,
     "bootstrap_auto_update": True,
     "launch_mode": "app",
+    "client_engine": "portable_chromium",
+    "window_opacity": 100,
+    "window_backdrop": "none",
     "auto_download_portable_chromium": True,
     "background_daemon": True,
     "speed_preset": "balanced",
@@ -811,19 +815,15 @@ def resolve_and_launch_windows_app(app_query: str) -> str:
         try:
             for lnk in sd.rglob("*.lnk"):
                 if stem in lnk.stem.lower():
-                    if hasattr(os, "startfile"):
-                        os.startfile(str(lnk))
-                    else:
-                        subprocess.Popen([str(lnk)], shell=True)
+                    avs_platform.open_path_or_uri(str(lnk))
                     return f"Found Start Menu shortcut '{lnk.name}' and launched it!"
         except Exception:
             pass
 
-    # 5. Final native fallback
-    if hasattr(os, "startfile"):
-        os.startfile(raw)
-    else:
-        subprocess.Popen(raw, shell=True)
+    # 5. Final native fallback (safe OS handler without shell execution)
+    ok_o, msg_o = avs_platform.open_path_or_uri(raw)
+    if not ok_o:
+        return f"Could not launch '{raw}': {msg_o}"
     return f"Launched application/target: '{raw}'."
 
 def execute_osworld_action(action: str, arg: str = "") -> dict:
@@ -1962,7 +1962,10 @@ THEME_PRESETS_BACKEND = {
     "emerald_matrix": {"bg": "#06100b", "sidebar": "#0a1912", "panel": "#11261b", "accent": "#059669", "accent_soft": "#34d399", "text": "#ecfdf5", "border": "#1b4332"},
     "noir_crimson":   {"bg": "#12090b", "sidebar": "#1a0e12", "panel": "#26151b", "accent": "#e11d48", "accent_soft": "#fb7185", "text": "#ffe4e6", "border": "#3f1d28"},
     "synth_sunset":   {"bg": "#140b24", "sidebar": "#1f1135", "panel": "#2b1847", "accent": "#db2777", "accent_soft": "#f472b6", "text": "#fae8ff", "border": "#4a2574"},
-    "daylight_studio":{"bg": "#f3f4f6", "sidebar": "#ffffff", "panel": "#f9fafb", "accent": "#4f46e5", "accent_soft": "#4338ca", "text": "#111827", "border": "#d1d5db"}
+    "daylight_studio":{"bg": "#f3f4f6", "sidebar": "#ffffff", "panel": "#f9fafb", "accent": "#4f46e5", "accent_soft": "#4338ca", "text": "#111827", "border": "#d1d5db"},
+    "vaporwave":      {"bg": "#120428", "sidebar": "#1b083b", "panel": "#240d4a", "accent": "#ff2a85", "accent_soft": "#00f0ff", "text": "#fff1ff", "border": "#5b21b6"},
+    "frutiger_aero":  {"bg": "#cceeff", "sidebar": "#e6f7ff", "panel": "#f2fbff", "accent": "#0099e6", "accent_soft": "#22c55e", "text": "#0b2942", "border": "#7dd3fc"},
+    "crystal_glass":  {"bg": "#080b12", "sidebar": "#0d121d", "panel": "#131a29", "accent": "#38bdf8", "accent_soft": "#818cf8", "text": "#f1f5f9", "border": "#334155"}
 }
 
 def _find_installed_browser(preferred: str = "auto") -> tuple:
@@ -2235,7 +2238,7 @@ def apply_studio_toggle(setting: str, value) -> str:
         if not matched_t:
             alias_t = {"violet": "aether_violet", "purple": "aether_violet", "cyan": "visor_cyan", "blue": "visor_cyan",
                        "green": "emerald_matrix", "matrix": "emerald_matrix", "red": "noir_crimson", "crimson": "noir_crimson",
-                       "synth": "synth_sunset", "pink": "synth_sunset", "80s": "synth_sunset", "light": "daylight_studio", "day": "daylight_studio"}
+                       "synth": "synth_sunset", "pink": "synth_sunset", "80s": "synth_sunset", "light": "daylight_studio", "day": "daylight_studio", "vapor": "vaporwave", "retro": "vaporwave", "aero": "frutiger_aero", "frutiger": "frutiger_aero", "vista": "frutiger_aero", "2007": "frutiger_aero", "glass": "crystal_glass", "crystal": "crystal_glass", "transparent": "crystal_glass"}
             matched_t = next((v for k, v in alias_t.items() if k in val_str), None)
         if not matched_t:
             return f"Unknown theme '{value}'. Available themes: {', '.join(THEME_PRESETS_BACKEND.keys())}."
@@ -2355,6 +2358,28 @@ def apply_studio_toggle(setting: str, value) -> str:
         api_set_speed_preset({"search_config": {"default_engine": eng}})
         STATE["ui_sync_needed"] = True
         return f"Switched Default Search Engine -> '{eng.title()}'."
+
+    if key in ("client_engine", "browser_engine", "app_engine"):
+        if any(k in val_str for k in ("portable", "cft", "clean")):
+            ce = "portable_chromium"
+        elif any(k in val_str for k in ("system", "brave", "chrome", "edge")):
+            ce = "system_chromium"
+        else:
+            ce = "default_browser"
+        WORKSPACE_CFG["client_engine"] = ce
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched Client Engine -> '{ce}'."
+
+    if key in ("window_opacity", "window_transparency", "transparent_window", "opacity"):
+        m_op = re.search(r"(\d+)", val_str)
+        pct = int(m_op.group(1)) if m_op else (88 if _to_bool(value) else 100)
+        pct = max(65, min(100, pct))
+        WORKSPACE_CFG["window_opacity"] = pct
+        save_workspace_config(WORKSPACE_CFG)
+        ok_w, msg_w = avs_platform.apply_studio_window_transparency(pct, str(WORKSPACE_CFG.get("window_backdrop") or "none"))
+        STATE["ui_sync_needed"] = True
+        return f"Window Opacity -> {pct}% ({msg_w})"
 
     if key in ("launch_mode", "chromium_app", "app_mode", "steam_mode", "browser_mode"):
         if key == "browser_mode":
@@ -6630,6 +6655,33 @@ API_VAULT_PATH = BASE_DIR / "api_keys_vault.json"
 API_USAGE_LEDGER_PATH = BASE_DIR / "api_usage_ledger.json"
 
 API_PROVIDER_TEMPLATES = {
+    "nvidia_nim": {
+        "name": "NVIDIA NIM (Free Developer Credits — integrate.api.nvidia.com/v1)",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "auth_type": "bearer",
+        "default_model": "meta/llama-3.3-70b-instruct",
+        "models_hint": [
+            "meta/llama-3.3-70b-instruct",
+            "nvidia/nemotron-3-ultra-550b-a55b",
+            "moonshotai/kimi-k2-instruct",
+            "deepseek-ai/deepseek-r1",
+            "qwen/qwen2.5-coder-32b-instruct"
+        ]
+    },
+    "cerebras": {
+        "name": "Cerebras Inference (Ultra-Fast OpenAI-Compat Free Tier)",
+        "base_url": "https://api.cerebras.ai/v1",
+        "auth_type": "bearer",
+        "default_model": "llama-3.3-70b",
+        "models_hint": ["llama-3.3-70b", "qwen-3-32b", "gpt-oss-120b"]
+    },
+    "sambanova": {
+        "name": "SambaNova Cloud (Fast Free OpenAI-Compat Tier)",
+        "base_url": "https://api.sambanova.ai/v1",
+        "auth_type": "bearer",
+        "default_model": "Meta-Llama-3.3-70B-Instruct",
+        "models_hint": ["Meta-Llama-3.3-70B-Instruct", "DeepSeek-R1", "Qwen3-32B"]
+    },
     "google_gemini": {
         "name": "Google Gemini (AI Studio OpenAI-Compat)",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -6694,6 +6746,13 @@ API_PROVIDER_TEMPLATES = {
         "auth_type": "bearer",
         "default_model": "gpt-4o-mini",
         "models_hint": ["gpt-4o-mini", "gpt-4.1-mini", "o4-mini"]
+    },
+    "fcc_local": {
+        "name": "Local FCC / OpenAI Proxy (http://127.0.0.1:8082/v1)",
+        "base_url": "http://127.0.0.1:8082/v1",
+        "auth_type": "none",
+        "default_model": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+        "models_hint": ["nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b", "open_router/openrouter/free"]
     },
     "custom": {
         "name": "Custom OpenAI-Compatible / LAN Rig (KoboldCpp, Ollama, LM Studio, Proxy)",
@@ -6919,14 +6978,32 @@ def _stream_single_openai_compatible(slot: dict, api_key: str, messages: list, m
     reported_prompt_toks = 0
     reported_comp_toks = 0
 
-    with requests.post(url, headers=headers, json=body, stream=True, timeout=(10, 60)) as resp:
+    def _do_post(req_body: dict):
+        return requests.post(url, headers=headers, json=req_body, stream=True, timeout=(10, 90))
+
+    resp = _do_post(body)
+    try:
+        # Auto-fallback for providers (some NIM endpoints / local proxies) that reject `stream_options` with HTTP 400
+        if resp.status_code == 400 and "stream_options" in body:
+            err_probe = ""
+            try:
+                err_probe = resp.text[:300].lower()
+            except Exception:
+                pass
+            if "stream_options" in err_probe or "extra_forbidden" in err_probe or "unknown field" in err_probe or "unrecognized" in err_probe:
+                resp.close()
+                body.pop("stream_options", None)
+                resp = _do_post(body)
+
         if resp.status_code != 200:
             err_body = ""
             try:
                 err_body = resp.text[:240]
             except Exception:
                 pass
-            raise RuntimeError(f"HTTP {resp.status_code}: {err_body}")
+            retry_after = (resp.headers.get("Retry-After") or resp.headers.get("retry-after") or "").strip()
+            ra_note = f" [retry-after={retry_after}]" if retry_after else ""
+            raise RuntimeError(f"HTTP {resp.status_code}{ra_note}: {err_body}")
 
         resp_headers = dict(resp.headers)
         for raw_line in resp.iter_lines(decode_unicode=True):
@@ -6953,16 +7030,29 @@ def _stream_single_openai_compatible(slot: dict, api_key: str, messages: list, m
                 delta_obj = choices[0].get("delta") or {}
                 fin_reason = choices[0].get("finish_reason")
                 txt = delta_obj.get("content") or ""
+                r_txt = delta_obj.get("reasoning_content") or delta_obj.get("reasoning") or ""
                 tc_deltas = delta_obj.get("tool_calls") or None
-                if txt or tc_deltas or fin_reason:
+                if txt or r_txt or tc_deltas or fin_reason:
                     if txt:
                         reply_chars += len(txt)
+                    if r_txt:
+                        reply_chars += len(r_txt)
                     out_delta = {}
+                    if r_txt:
+                        out_delta["reasoning_content"] = r_txt
                     if txt:
                         out_delta["content"] = txt
                     if tc_deltas:
                         out_delta["tool_calls"] = tc_deltas
-                    yield {"choices": [{"delta": out_delta, "finish_reason": fin_reason}]}
+                    chunk_out = {"choices": [{"delta": out_delta, "finish_reason": fin_reason}]}
+                    if reported_prompt_toks or reported_comp_toks:
+                        chunk_out["usage"] = {"prompt_tokens": reported_prompt_toks, "completion_tokens": reported_comp_toks}
+                    yield chunk_out
+    finally:
+        try:
+            resp.close()
+        except Exception:
+            pass
 
     final_p_toks = reported_prompt_toks if reported_prompt_toks > 0 else max(1, prompt_chars // 4)
     final_c_toks = reported_comp_toks if reported_comp_toks > 0 else max(1, reply_chars // 4)
@@ -7025,7 +7115,11 @@ def dispatch_brain_stream(messages: list, max_tokens: int = 1024, temperature: f
                     return
                 except Exception as api_err:
                     err_s = str(api_err)
-                    cd_sec = 90 if ("429" in err_s or "402" in err_s or "quota" in err_s.lower()) else 30
+                    ra_m = re.search(r"\[retry-after=(\d+)\]", err_s)
+                    if ra_m:
+                        cd_sec = max(5, min(300, int(ra_m.group(1))))
+                    else:
+                        cd_sec = 90 if ("429" in err_s or "402" in err_s or "quota" in err_s.lower()) else 30
                     API_COOLDOWNS[fp] = time.time() + cd_sec
                     hop_notes.append(f"{slot.get('label', 'Slot')} Key#{k_idx+1} dry ({err_s[:45]})")
                     print(f"[SMART API HOP] {hop_notes[-1]} -> trying next key/provider...", flush=True)
@@ -8252,7 +8346,7 @@ def get_status():
         "api_templates": API_PROVIDER_TEMPLATES,
         "telegram_status": STATE["telegram_status"],
         "ota_check": STATE.get("ota_check"),
-        "chromium_browser": (lambda _p, _c: {"portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_c[0]), "name": _c[1], "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
+        "chromium_browser": (lambda _p, _c: {"portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_c[0]), "name": _c[1], "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "client_engine": WORKSPACE_CFG.get("client_engine", "portable_chromium"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
         "telegram_detected_chat_id": STATE.get("telegram_detected_chat_id", ""),
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
         "telegram_stickers_count": len(load_telegram_stickers().get("stickers") or []),
@@ -8975,15 +9069,42 @@ def api_ota_update(payload: Optional[dict] = Body(default=None)):
 
 @app.post("/api/system/restart")
 def api_system_restart():
-    """Cleanly spawns a fresh instance of assistant_server.py on the same port and exits."""
+    """Race-free detached backend restart: stops DLNA, releases port first via delayed helper, writes server.pid/port & server.log."""
     def _delayed_restart():
-        time.sleep(0.8)
+        time.sleep(0.6)
+        try:
+            if "DLNA_SERVER" in globals():
+                DLNA_SERVER.stop()
+            with get_db() as conn:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
         env = os.environ.copy()
         env["AVS_PORT"] = str(SERVER_PORT)
-        subprocess.Popen([sys.executable, "-u", str(BASE_DIR / "assistant_server.py")], cwd=str(BASE_DIR), env=env)
+        env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONUTF8"] = "1"
+        sv = BASE_DIR / "stock_vault"
+        sv.mkdir(parents=True, exist_ok=True)
+        respawn_code = (
+            "import os, subprocess, sys, time; from pathlib import Path; "
+            "time.sleep(1.3); "
+            f"root = Path({str(BASE_DIR)!r}); sv = root / 'stock_vault'; sv.mkdir(exist_ok=True); "
+            "lf = open(sv / 'server.log', 'a', encoding='utf-8', errors='replace'); "
+            "kw = {'stdout': lf, 'stderr': subprocess.STDOUT, 'stdin': subprocess.DEVNULL, 'cwd': str(root), 'env': os.environ.copy()}; "
+            "kw.update({'creationflags': 0x08000208} if os.name == 'nt' else {'start_new_session': True}); "
+            "p = subprocess.Popen([sys.executable, '-u', str(root / 'assistant_server.py')], **kw); "
+            "lf.close(); (sv / 'server.pid').write_text(str(p.pid), encoding='utf-8'); "
+            f"(sv / 'server.port').write_text({str(SERVER_PORT)!r}, encoding='utf-8')"
+        )
+        kw_h = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": env, "cwd": str(BASE_DIR)}
+        if os.name == "nt":
+            kw_h["creationflags"] = 0x08000208
+        else:
+            kw_h["start_new_session"] = True
+        subprocess.Popen([sys.executable, "-c", respawn_code], **kw_h)
         os._exit(0)
     threading.Thread(target=_delayed_restart, daemon=True).start()
-    return {"ok": True, "message": "Restarting AetherVault Studio backend... Page will reconnect in ~3 seconds."}
+    return {"ok": True, "message": "Restarting AetherVault Studio daemon cleanly... Reconnecting in ~3 seconds."}
 
 @app.get("/specpulse", response_class=HTMLResponse)
 def serve_specpulse_dashboard():
@@ -9026,30 +9147,84 @@ def api_create_custom_tool(payload: dict):
 
 @app.get("/v1/models")
 def openai_v1_models():
-    """OpenAI-compatible /v1/models endpoint for external tools (VS Code, Continue, scripts)."""
-    models = [{"id": m, "object": "model", "owned_by": "aethervault-local"} for m in list_local_models()]
-    if STATE.get("active_api_label"):
-        models.insert(0, {"id": STATE["active_api_label"], "object": "model", "owned_by": "aethervault-api"})
+    """OpenAI & Anthropic-client model catalog exposing AVS Smart API slots + local GGUFs."""
+    models = [{"id": "aethervault-auto", "object": "model", "owned_by": "aethervault-waterfall"}]
+    for s in (load_api_vault().get("slots") or []):
+        if s.get("enabled", True) and s.get("model"):
+            models.append({"id": str(s["model"]), "object": "model", "owned_by": str(s.get("provider") or "aethervault-api")})
+    for m in list_local_models():
+        models.append({"id": m, "object": "model", "owned_by": "aethervault-local"})
     return {"object": "list", "data": models}
+
 
 @app.post("/v1/chat/completions")
 def openai_v1_chat_completions(payload: dict):
-    """OpenAI-compatible /v1/chat/completions endpoint routing through AetherVault's Zero-Drop Brain."""
+    """Full OpenAI-compatible /v1/chat/completions gateway (SSE streaming + tools + multi-key BYOK waterfall + local GGUF fallback)."""
     msgs = payload.get("messages") or [{"role": "user", "content": "Hello"}]
     try:
-        max_t = max(16, min(32768, int(payload.get("max_tokens") or 1024)))
+        max_t = max(16, min(32768, int(payload.get("max_tokens") or 2048)))
     except Exception:
-        max_t = 1024
-    temp = float(payload.get("temperature") or 0.7)
-    top_p = float(payload.get("top_p") or 0.95)
-    reply_text = dispatch_brain_sync(messages=msgs, max_tokens=max_t, temperature=temp, top_p=top_p)
-    return {
-        "id": f"chatcmpl-avs-{int(time.time())}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": STATE.get("current_model") or STATE.get("active_api_label") or "aethervault-v5",
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": reply_text}, "finish_reason": "stop"}],
-    }
+        max_t = 2048
+    temp = float(payload.get("temperature") if payload.get("temperature") is not None else 0.7)
+    top_p = float(payload.get("top_p") if payload.get("top_p") is not None else 0.95)
+    stop_raw = payload.get("stop")
+    stop_list = [stop_raw] if isinstance(stop_raw, str) else (list(stop_raw)[:4] if isinstance(stop_raw, list) else None)
+    tools = payload.get("tools") if isinstance(payload.get("tools"), list) else None
+    tool_choice = payload.get("tool_choice")
+    req_model = str(payload.get("model") or STATE.get("active_api_label") or STATE.get("current_model") or "aethervault-auto")
+
+    stream_iter = dispatch_brain_stream(
+        messages=msgs, max_tokens=max_t, temperature=temp, top_p=top_p,
+        stop=stop_list, tools=tools, tool_choice=tool_choice
+    )
+    if bool(payload.get("stream", False)):
+        return StreamingResponse(
+            avs_gateway.iter_openai_sse_events(stream_iter, model_name=req_model),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+    est_in = max(1, sum(len(str(m.get("content") or "")) for m in msgs) // 4)
+    collected = avs_gateway.collect_openai_stream_to_result(stream_iter, est_input_tokens=est_in)
+    return avs_gateway.build_openai_completion_response(collected, model_name=req_model)
+
+
+@app.post("/v1/messages")
+def anthropic_v1_messages(payload: dict):
+    """
+    Clean-Room Anthropic Messages API Gateway (`/v1/messages`):
+    Allows Claude Code, Cline, OpenCode, Aider & Anthropic SDK clients to route through
+    AetherVault Studio's Zero-Drop BYOK Waterfall (NVIDIA NIM, Groq, OpenRouter, Gemini, Cerebras,
+    SambaNova) with automatic local GGUF fallback (Nemotron 3.5 Bolt E4B / Gemma 4)!
+    Supports streaming Anthropic SSE, thinking deltas, and full tool_use / tool_result round-trips.
+    """
+    tr = avs_gateway.anthropic_to_openai_request(payload if isinstance(payload, dict) else {})
+    req_model = tr["requested_model"]
+    stream_iter = dispatch_brain_stream(
+        messages=tr["messages"],
+        max_tokens=tr["max_tokens"],
+        temperature=tr["temperature"],
+        top_p=tr["top_p"],
+        stop=tr["stop"] or None,
+        tools=tr["tools"],
+        tool_choice=tr["tool_choice"],
+    )
+    if tr["stream"]:
+        return StreamingResponse(
+            avs_gateway.iter_anthropic_sse_events(stream_iter, model_name=req_model, input_tokens=tr["est_input_tokens"]),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+    collected = avs_gateway.collect_openai_stream_to_result(stream_iter, est_input_tokens=tr["est_input_tokens"])
+    return avs_gateway.build_anthropic_message_response(collected, model_name=req_model)
+
+
+@app.post("/api/gateway/conformance_test")
+def api_gateway_conformance_test():
+    """Runs live protocol conformance checks on AVS's Anthropic /v1/messages & OpenAI /v1/chat/completions translators."""
+    res = avs_gateway.run_protocol_self_test()
+    res["providers"] = list(API_PROVIDER_TEMPLATES.keys())
+    res["nvidia_nim_ready"] = "nvidia_nim" in API_PROVIDER_TEMPLATES
+    return res
 
 @app.get("/toolbox/manifest")
 def api_toolbox_manifest():
@@ -12563,6 +12738,18 @@ def api_safe_save_and_shutdown():
 
     def _delayed_kill():
         time.sleep(0.55)
+        try:
+            if "DLNA_SERVER" in globals():
+                DLNA_SERVER.stop()
+            with get_db() as conn:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        for _pf in (BASE_DIR / "stock_vault" / "server.pid", BASE_DIR / "stock_vault" / "server.port"):
+            try:
+                _pf.unlink(missing_ok=True)
+            except Exception:
+                pass
         cleanup_session_temp_cache()
         os._exit(0)
 
@@ -13586,8 +13773,25 @@ def api_launch_chromium_app_window(request: Request):
     if not _is_local_request(request):
         return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
     url = f"http://127.0.0.1:{SERVER_PORT}"
-    ok, msg = avs_platform.launch_chromium_app_window(url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR)
+    ce = str(WORKSPACE_CFG.get("client_engine") or "portable_chromium")
+    ok, msg = avs_platform.launch_chromium_app_window(url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR, client_engine=ce)
     return {"ok": ok, "message": msg}
+
+
+@app.post("/api/system/window_transparency")
+def api_set_window_transparency(request: Request, payload: dict):
+    """Applies live OS-level window opacity (65%-100%) & Windows 11 DWM Mica/Acrylic titlebar backdrop."""
+    if not _is_local_request(request):
+        return {"ok": False, "error": "Window transparency can only be adjusted on the host PC."}
+    pct = max(65, min(100, int(payload.get("window_opacity") or 100)))
+    bd = str(payload.get("window_backdrop") or "none").strip().lower()
+    if bd not in ("none", "mica", "acrylic", "tabbed"):
+        bd = "none"
+    WORKSPACE_CFG["window_opacity"] = pct
+    WORKSPACE_CFG["window_backdrop"] = bd
+    save_workspace_config(WORKSPACE_CFG)
+    ok, msg = avs_platform.apply_studio_window_transparency(pct, bd)
+    return {"ok": True, "applied_live": ok, "window_opacity": pct, "window_backdrop": bd, "message": msg}
 
 
 
@@ -13690,6 +13894,13 @@ def api_diagnostics_health_check(request: Request):
         "status": "PASS" if c_exe else "WARN",
         "detail": f"Client={c_lbl or 'Default Browser'} · Launch={WORKSPACE_CFG.get('launch_mode', 'app')} · PID={pid_s}",
     })
+
+    # 8. Dual API Gateway Conformance (/v1/messages + /v1/chat/completions)
+    try:
+        _gw_ok = bool(avs_gateway.run_protocol_self_test().get("ok"))
+        checks.append({"name": "Dual API Gateway (/v1/messages + /v1/chat/completions)", "status": "PASS" if _gw_ok else "FAIL", "detail": f"Anthropic & OpenAI SSE + Tools OK · {len(API_PROVIDER_TEMPLATES)} BYOK templates (incl. NVIDIA NIM)"})
+    except Exception as _ge:
+        checks.append({"name": "Dual API Gateway (/v1/messages + /v1/chat/completions)", "status": "FAIL", "detail": str(_ge)})
 
     fails = sum(1 for c in checks if c["status"] == "FAIL")
     warns = sum(1 for c in checks if c["status"] == "WARN")

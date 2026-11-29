@@ -136,7 +136,12 @@ def main() -> int:
                             _dv = ast.unparse(_defs[_i - _off])
                             assert not ("Request" in _ann), f"FastAPI route {_nd.name}() has Request with default (= {_dv})!"
                             assert not (_ann == "dict" and _dv == "None"), f"FastAPI route {_nd.name}() has untyped 'dict = None' (use Optional[dict] = Body(default=None))!"
-    print(f"[PASS 1/7] Syntax, AST, Undefined-Name & FastAPI Route Signature checks passed for {len(py_files)} Python files.")
+    # Permanent Zero shell=True Security Guard across all runtime Python files
+    for _pf in py_files:
+        if _pf.name == "smoke.py":
+            continue
+        assert "shell=True" not in _pf.read_text(encoding="utf-8"), f"Unsafe shell=True found in {_pf.name}!"
+    print(f"[PASS 1/7] Syntax, AST, Undefined-Name, Zero-shell=True & FastAPI Route Signature checks passed for {len(py_files)} Python files.")
 
     # 2. Verify zero deprecated files or stale references
     for dep in ("Manager.ps1", "Windows_Defender_Patch.bat"):
@@ -153,6 +158,7 @@ def main() -> int:
         cloud_files,
         cloud_sync,
         coder,
+        api_gateway,
         contracts,
         dlna_server,
         fs_ops,
@@ -244,6 +250,7 @@ def main() -> int:
     assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="https://evil.com")[0] is False
     assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="http://127.0.0.1:8000", avs_token_header=security.BOOT_SESSION_TOKEN)[0] is True
     assert coder.sanitize_project_name("../bad proj!!") == "bad_proj"
+    assert api_gateway.run_protocol_self_test()["ok"]
     assert model_polish.classify_model_family("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf") == "nemotron_bolt"
     _bolt_h = model_polish.provider_profile_hints("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", "roleplay")
     assert _bolt_h["temperature"] == 1.0 and _bolt_h["top_p"] == 0.95
@@ -314,7 +321,7 @@ def main() -> int:
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
         "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
-        "diag-health-card", "diag-health-results"
+        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")

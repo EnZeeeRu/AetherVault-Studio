@@ -253,7 +253,7 @@ def download_portable_chromium(
 
     try:
         log(f"[CHROMIUM] Checking latest official Google Chrome for Testing ({plat_key})...")
-        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.6"})
+        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.8"})
         with _ureq.urlopen(req, timeout=20) as resp:
             payload = _json.loads(resp.read().decode("utf-8"))
         stable = ((payload.get("channels") or {}).get("Stable")) or {}
@@ -285,7 +285,7 @@ def download_portable_chromium(
 
         zip_tmp = cdir / f"cft_{plat_key}_{ver}.zip"
         log(f"[CHROMIUM] Downloading Portable Chromium v{ver} ({plat_key}) from Google CDN...")
-        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.6"})
+        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.8"})
         with _ureq.urlopen(dreq, timeout=180) as r, open(zip_tmp, "wb") as out_f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
@@ -420,40 +420,145 @@ def detect_chromium_browser(base_dir: Optional[Path] = None) -> Tuple[Optional[s
     return None, ""
 
 
+def _seed_quiet_chromium_profile(profile_dir: Path):
+    """Pre-seeds First Run sentinel & quiet preferences so Brave/Chrome skip onboarding popups."""
+    try:
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        fr = profile_dir / "First Run"
+        if not fr.exists():
+            fr.write_text("", encoding="utf-8")
+        def_dir = profile_dir / "Default"
+        def_dir.mkdir(parents=True, exist_ok=True)
+        prefs_p = def_dir / "Preferences"
+        if not prefs_p.exists():
+            import json as _json
+            prefs_p.write_text(_json.dumps({
+                "browser": {"has_seen_welcome_page": True, "check_default_browser": False},
+                "brave": {"welcome_page_shown": True, "p3a": {"enabled": False}, "today": {"opted_in": False}},
+                "distribution": {"skip_first_run_ui": True, "suppress_first_run_bubble": True},
+            }), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def apply_studio_window_transparency(opacity_pct: int = 100, backdrop: str = "none", title_match: str = "AetherVault Studio") -> Tuple[bool, str]:
+    """
+    Applies true OS-level window translucency (SetLayeredWindowAttributes, 65%-100%) and optional
+    Windows 11 DWM Titlebar Backdrop (Mica=2 / Acrylic=3) to the standalone AetherVault Studio desktop window.
+    Safe, non-destructive no-op on macOS/Linux.
+    """
+    pct = max(65, min(100, int(opacity_pct or 100)))
+    bd = (backdrop or "none").strip().lower()
+    if not IS_WINDOWS or not hasattr(ctypes, "windll"):
+        return True, f"Saved window opacity ({pct}%) — native OS window alpha is applied on Windows 10/11 desktop."
+
+    try:
+        user32 = ctypes.windll.user32
+        dwmapi = getattr(ctypes.windll, "dwmapi", None)
+        GWL_EXSTYLE = -20
+        WS_EX_LAYERED = 0x00080000
+        LWA_ALPHA = 0x00000002
+        DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+        DWMWA_SYSTEMBACKDROP_TYPE = 38
+        bd_map = {"none": 1, "mica": 2, "acrylic": 3, "tabbed": 4}
+        bd_val = bd_map.get(bd, 1)
+        alpha_byte = int(round((pct / 100.0) * 255))
+
+        matched_hwnds: List[int] = []
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def _enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                if title_match.lower() in buf.value.lower():
+                    matched_hwnds.append(int(hwnd))
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_enum_cb), 0)
+        if not matched_hwnds:
+            return False, "No open AetherVault Studio desktop window found yet (will auto-apply on launch)."
+
+        for hwnd in matched_hwnds:
+            ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            if pct < 100:
+                user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED)
+                user32.SetLayeredWindowAttributes(hwnd, 0, alpha_byte, LWA_ALPHA)
+            else:
+                if ex_style & WS_EX_LAYERED:
+                    user32.SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA)
+                    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style & (~WS_EX_LAYERED))
+            if dwmapi is not None:
+                try:
+                    dark_v = ctypes.c_int(1)
+                    dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ctypes.byref(dark_v), ctypes.sizeof(dark_v))
+                    b_v = ctypes.c_int(bd_val)
+                    dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ctypes.byref(b_v), ctypes.sizeof(b_v))
+                except Exception:
+                    pass
+        return True, f"Applied {pct}% window opacity & '{bd}' DWM backdrop to {len(matched_hwnds)} AetherVault window(s)!"
+    except Exception as e:
+        return False, f"Window transparency error: {type(e).__name__}: {e}"
+
+
 def launch_chromium_app_window(
     url: str,
     profile_dir: Path,
     prefer_app_mode: bool = True,
     base_dir: Optional[Path] = None,
     prefer_portable_only: bool = False,
+    client_engine: str = "portable_chromium",
 ) -> Tuple[bool, str]:
     import webbrowser
     target_url = (url or "").strip()
     if not target_url:
         return False, "Missing URL."
-    if prefer_app_mode:
-        exe, label = (find_portable_chromium(base_dir) if (prefer_portable_only and base_dir) else detect_chromium_browser(base_dir))
-        if exe:
-            try:
-                p_dir = Path(profile_dir).resolve()
-                p_dir.mkdir(parents=True, exist_ok=True)
-                args = [
-                    exe,
-                    f"--app={target_url}",
-                    f"--user-data-dir={str(p_dir)}",
-                    "--window-size=1360,860",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                ]
-                kwargs: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-                if IS_WINDOWS:
-                    kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-                else:
-                    kwargs["start_new_session"] = True
-                subprocess.Popen(args, **kwargs)
-                return True, f"Launched standalone App Window via {label}."
-            except Exception:
-                pass
+    eng = (client_engine or "portable_chromium").strip().lower()
+    if not prefer_app_mode or eng == "default_browser":
+        try:
+            webbrowser.open(target_url)
+            return True, "Opened in default system browser."
+        except Exception as e:
+            return False, f"Could not launch browser: {e}"
+
+    exe, label = (None, "")
+    if eng == "portable_chromium" or prefer_portable_only:
+        if base_dir is not None:
+            exe, label = find_portable_chromium(base_dir)
+        if not exe and not prefer_portable_only:
+            exe, label = detect_chromium_browser(base_dir)
+    else:
+        exe, label = detect_chromium_browser(base_dir)
+
+    if exe:
+        try:
+            p_dir = Path(profile_dir).resolve()
+            _seed_quiet_chromium_profile(p_dir)
+            args = [
+                exe,
+                f"--app={target_url}",
+                f"--user-data-dir={str(p_dir)}",
+                "--window-size=1360,860",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-default-apps",
+                "--disable-sync",
+                "--disable-component-update",
+                "--disable-session-crashed-bubble",
+                "--disable-features=BraveNews,BraveRewards,BraveWallet,BraveVPN,BraveAIChat",
+            ]
+            kwargs: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+            if IS_WINDOWS:
+                kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            else:
+                kwargs["start_new_session"] = True
+            subprocess.Popen(args, **kwargs)
+            return True, f"Launched standalone App Window via {label}."
+        except Exception:
+            pass
     try:
         webbrowser.open(target_url)
         return True, "Opened in default system browser."

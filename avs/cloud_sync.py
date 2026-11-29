@@ -1,5 +1,5 @@
 """
-avs/cloud_sync.py — Portable Cloud Lore Vault & File Sync Bridge (v7.6 Lamppost).
+avs/cloud_sync.py — Portable Cloud Lore Vault & File Sync Bridge (v7.8 Lamppost).
 Supports swapping & syncing lore/knowledge files (.pdf, .md, .txt) into `priority_pdfs/` from anywhere
 to complement the Telegram bot, with ZERO extra pip dependencies (stdlib + `requests`):
   1. Nextcloud / OwnCloud / Generic WebDAV (PROPFIND / GET / PUT / MKCOL)
@@ -86,7 +86,7 @@ def pull_url_to_knowledge_tree(
         return {"ok": False, "error": "Provide a valid http:// or https:// Google Drive, Google Docs, or raw file URL."}
 
     kind, ident = parse_gdrive_or_doc_url(raw_u)
-    headers = {"User-Agent": "AetherVaultStudio/7.6 (Cloud Lore Sync)"}
+    headers = {"User-Agent": "AetherVaultStudio/7.8 (Cloud Lore Sync)"}
     dl_url = raw_u
     default_ext = ".md"
 
@@ -163,7 +163,7 @@ def _webdav_propfind_files(base_url: str, auth: Optional[Tuple[str, str]], timeo
             "PROPFIND",
             url,
             data=prop_body.encode("utf-8"),
-            headers={"Depth": "1", "Content-Type": "application/xml", "User-Agent": "AetherVaultStudio/7.6"},
+            headers={"Depth": "1", "Content-Type": "application/xml", "User-Agent": "AetherVaultStudio/7.8"},
             auth=auth,
             timeout=timeout,
         )
@@ -232,7 +232,7 @@ def sync_webdav_vault(
             if not dest:
                 continue
             try:
-                r_get = requests.get(rf["url"], auth=auth, headers={"User-Agent": "AetherVaultStudio/7.6"}, timeout=25)
+                r_get = requests.get(rf["url"], auth=auth, headers={"User-Agent": "AetherVaultStudio/7.8"}, timeout=25)
                 r_get.raise_for_status()
                 dest.write_bytes(r_get.content)
                 pulled.append(dest.relative_to(pdf_dir.resolve()).as_posix())
@@ -251,7 +251,7 @@ def sync_webdav_vault(
                     put_url,
                     data=lf.read_bytes(),
                     auth=auth,
-                    headers={"User-Agent": "AetherVaultStudio/7.6"},
+                    headers={"User-Agent": "AetherVaultStudio/7.8"},
                     timeout=25,
                 )
                 if r_put.status_code in (200, 201, 204):
@@ -296,7 +296,7 @@ def sync_gdrive_api_folder(
     if not ak and not bt:
         return {"ok": False, "error": "Provide either a Google API Key (for shared folders) or an OAuth Bearer Token (for private pull/push)."}
 
-    headers = {"User-Agent": "AetherVaultStudio/7.6"}
+    headers = {"User-Agent": "AetherVaultStudio/7.8"}
     if bt:
         headers["Authorization"] = f"Bearer {bt}"
     params = {

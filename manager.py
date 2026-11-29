@@ -182,7 +182,19 @@ def find_available_port(preferred: int, max_tries: int = 20) -> int:
 
 
 PID_FILE = STOCK_VAULT / "server.pid"
+PORT_FILE = STOCK_VAULT / "server.port"
 SERVER_LOG_FILE = STOCK_VAULT / "server.log"
+
+
+def _get_active_daemon_port(default_port: int = SERVER_PORT) -> int:
+    if PORT_FILE.exists():
+        try:
+            p = int(PORT_FILE.read_text(encoding="utf-8").strip())
+            if 1024 <= p <= 65535 and _is_server_alive(p):
+                return p
+        except Exception:
+            pass
+    return int(default_port)
 
 
 def _read_workspace_cfg_safe() -> dict:
@@ -228,28 +240,37 @@ def _stop_background_daemon(port: int, log_fn=print) -> bool:
                 log_fn(f"[DAEMON] Stopped background server PID {pid}.")
         except Exception:
             pass
-        try:
-            PID_FILE.unlink()
-        except Exception:
-            pass
+        for _pf in (PID_FILE, PORT_FILE):
+            try:
+                _pf.unlink(missing_ok=True)
+            except Exception:
+                pass
     return stopped
 
 
 def _ensure_portable_chromium_if_needed(log_fn=print):
     cfg = _read_workspace_cfg_safe()
     prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
+    client_eng = str(cfg.get("client_engine") or "portable_chromium").strip().lower()
     auto_dl = bool(cfg.get("auto_download_portable_chromium", True))
-    if not prefer_app:
+    if not prefer_app or client_eng == "default_browser":
         return
     try:
         if str(ROOT_DIR) not in sys.path:
             sys.path.insert(0, str(ROOT_DIR))
         from avs import platform_bridge as _pb
-        exe, lbl = _pb.detect_chromium_browser(ROOT_DIR)
-        if exe:
+        # When client_engine == 'portable_chromium', check ONLY stock_vault/chromium/ (don't settle for Brave/system browser!)
+        if client_eng == "portable_chromium":
+            p_exe, _ = _pb.find_portable_chromium(ROOT_DIR)
+            if p_exe:
+                return
+            if auto_dl:
+                log_fn("[CLIENT] Downloading clean Official Portable Google Chrome for Testing (avoids Brave popups & keeps Firefox untouched)...")
+                _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
             return
-        if auto_dl:
-            log_fn("[CLIENT] No Chromium runtime found — downloading Official Portable Google Chrome for Testing (Firefox stays untouched)...")
+        exe, _ = _pb.detect_chromium_browser(ROOT_DIR)
+        if not exe and auto_dl:
+            log_fn("[CLIENT] No Chromium runtime found — downloading Official Portable Google Chrome for Testing...")
             _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
     except Exception as e:
         log_fn(f"[CLIENT] Portable Chromium check skipped: {e}")
@@ -258,13 +279,26 @@ def _ensure_portable_chromium_if_needed(log_fn=print):
 def _open_studio_client(url: str, log_fn=print):
     cfg = _read_workspace_cfg_safe()
     prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
+    client_eng = str(cfg.get("client_engine") or "portable_chromium").strip().lower()
+    win_op = int(cfg.get("window_opacity") or 100)
+    win_bd = str(cfg.get("window_backdrop") or "none")
     try:
         if str(ROOT_DIR) not in sys.path:
             sys.path.insert(0, str(ROOT_DIR))
         from avs import platform_bridge as _pb
-        ok, msg = _pb.launch_chromium_app_window(url, STOCK_VAULT / "app_profile", prefer_app_mode=prefer_app, base_dir=ROOT_DIR)
+        ok, msg = _pb.launch_chromium_app_window(
+            url, STOCK_VAULT / "app_profile", prefer_app_mode=prefer_app, base_dir=ROOT_DIR, client_engine=client_eng
+        )
         if ok:
             log_fn(f"[CLIENT] {msg}")
+            if IS_WINDOWS and prefer_app and (win_op < 100 or win_bd != "none"):
+                def _apply_win_fx():
+                    for _ in range(12):
+                        time.sleep(0.5)
+                        w_ok, _ = _pb.apply_studio_window_transparency(win_op, win_bd)
+                        if w_ok:
+                            break
+                threading.Thread(target=_apply_win_fx, daemon=True).start()
             return
     except Exception:
         pass
@@ -284,7 +318,7 @@ def _auto_open_browser_when_ready(port: int, timeout_sec: float = 35.0, log_fn=p
 
 def maybe_auto_update_before_launch(log_fn=print) -> bool:
     cfg = _read_workspace_cfg_safe()
-    if not bool(cfg.get("bootstrap_auto_update", True)):
+    if not bool(cfg.get("bootstrap_auto_update", True)) or bool(cfg.get("offline_mode", False)):
         return False
     if os.environ.get("AVS_SKIP_AUTO_UPDATE", "").strip() in ("1", "true", "yes"):
         return False
@@ -313,6 +347,11 @@ def start_server_detached_daemon(vpy: Path, srv: Path, active_port: int, log_fn=
     env["PYTHONUTF8"] = "1"
     env["AVS_PORT"] = str(active_port)
 
+    try:
+        if SERVER_LOG_FILE.exists() and SERVER_LOG_FILE.stat().st_size > 2 * 1024 * 1024:
+            SERVER_LOG_FILE.replace(SERVER_LOG_FILE.with_suffix(".log.old"))
+    except Exception:
+        pass
     log_f = open(SERVER_LOG_FILE, "a", encoding="utf-8", errors="replace")
     log_f.write(f"\n=== [AVS DAEMON BOOT {time.strftime('%Y-%m-%d %H:%M:%S')} | port={active_port}] ===\n")
     log_f.flush()
@@ -331,6 +370,7 @@ def start_server_detached_daemon(vpy: Path, srv: Path, active_port: int, log_fn=
     except Exception:
         pass
     PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+    PORT_FILE.write_text(str(active_port), encoding="utf-8")
     log_fn(f"[DAEMON] Started detached background server (PID {proc.pid}) at http://127.0.0.1:{active_port} — you can safely close this window anytime!")
     return proc.pid
 
@@ -1042,6 +1082,7 @@ REQUIRED_RUNTIME_FILES = (
     "avs/updater.py",
     "avs/security.py",
     "avs/coder.py",
+    "avs/api_gateway.py",
     "avs/ui/studio.css",
     "avs/ui/search.js",
     "avs/ui/media.js",
@@ -1177,6 +1218,7 @@ def launch_desktop_gui(snap_info: str) -> bool:
         return b
 
     def on_launch_server():
+        active_port_box["port"] = _get_active_daemon_port(active_port_box["port"])
         if _is_server_alive(active_port_box["port"]):
             ui_log(f"[CLIENT] AetherVault Daemon is already running at http://127.0.0.1:{active_port_box['port']} — reopening app window...")
             _open_studio_client(f"http://127.0.0.1:{active_port_box['port']}", log_fn=ui_log)
@@ -1224,7 +1266,7 @@ def launch_desktop_gui(snap_info: str) -> bool:
         if p and p.poll() is None:
             p.terminate()
             ui_log("[SERVER] Sent terminate signal to AetherVault Server.")
-        elif _stop_background_daemon(active_port_box["port"], log_fn=ui_log):
+        elif _stop_background_daemon(_get_active_daemon_port(active_port_box["port"]), log_fn=ui_log):
             pass
         else:
             ui_log("[INFO] No active server process running from this window.")
@@ -1615,8 +1657,9 @@ def run_cli(snap_info: str) -> int:
 
 def run_direct_steam_launch():
     ensure_dirs()
-    if _is_server_alive(SERVER_PORT):
-        _open_studio_client(f"http://127.0.0.1:{SERVER_PORT}", log_fn=print)
+    live_p = _get_active_daemon_port(SERVER_PORT)
+    if _is_server_alive(live_p):
+        _open_studio_client(f"http://127.0.0.1:{live_p}", log_fn=print)
         return 0
     if not ensure_runtime_hydrated(log_fn=print):
         return 1
@@ -1662,6 +1705,9 @@ def main():
     snap_info = boot_stock_check()
     if "--boot-check-only" in sys.argv:
         return 0
+    if "--backup" in sys.argv:
+        z_out = export_workspace_zip(log_fn=print)
+        return 0 if (z_out and z_out.exists()) else 1
     if "--direct" in sys.argv or "--app" in sys.argv:
         return run_direct_steam_launch()
     has_tty = (sys.stdin is not None) and hasattr(sys.stdin, "isatty") and bool(sys.stdin.isatty())

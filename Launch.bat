@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title AetherVault Studio v7.6 Lamppost - Portable Launcher
+title AetherVault Studio v7.8 Lamppost - Portable Launcher
 cd /d "%~dp0"
 
 set "PY_CMD="

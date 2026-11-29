@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.6 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.8 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.6 — Lamppost</h1>
+  <h1>AetherVault Studio v7.8 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.6%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.6 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.8%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.8 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.6 Lamppost`)
+## ✨ Key Features (`v7.8 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.6 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.8 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.6_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.8_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,16 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.6 — Lamppost` (Current Release — Coding Agent Studio, Sandbox Tester, .ZIP Project Packager & Bug Sweep)
+### 🏮 `v7.8 — Lamppost` (Current Release — NVIDIA NIM / Cerebras / SambaNova BYOK + Clean-Room Anthropic `/v1/messages` & OpenAI SSE Gateway)
+* **⚡ NVIDIA NIM, Cerebras, SambaNova & FCC Local Proxy in BYOK Vault (`assistant_server.py`, `ui_studio.html`):** 1-click provider templates for **NVIDIA NIM** (`https://integrate.api.nvidia.com/v1`), **Cerebras** (`https://api.cerebras.ai/v1`), **SambaNova** (`https://api.sambanova.ai/v1`), and **Local FCC Proxy** (`127.0.0.1:8082/v1`) directly in AVS's Smart API Waterfall & Key Ring.
+* **🔌 Clean-Room Dual API Gateway (`avs/api_gateway.py` — `POST /v1/messages` & upgraded `POST /v1/chat/completions`):** 100% original stdlib protocol translator enabling **Claude Code, Cline, OpenCode, Aider, and VS Code** to route through AVS's Zero-Drop Waterfall & Local GGUFs with full Anthropic SSE (`message_start` → `thinking_delta` / `text_delta` / `input_json_delta` → `message_delta` → `message_stop`), OpenAI SSE, and full `tool_use` / `tool_result` round-trips.
+* **🛡️ Waterfall Reliability Hardening (3 Real Bugs Caught & Fixed):** Auto-retries without `stream_options` if an upstream rejects it with HTTP 400, preserves `reasoning_content` / `reasoning` deltas from Nemotron/DeepSeek/Kimi models, honors `Retry-After` headers during multi-key rotation, and adds a 1-click **🧪 Test Gateway** conformance verifier (`POST /api/gateway/conformance_test`) plus Health Diagnostics Check #9.
+
+#### Included from `v7.7 — Lamppost`
+* **🔧 Launcher & Backend Deep Audit (6 Fixes):** Added `client_engine` (`portable_chromium` default) so Brave being installed no longer hijacks standalone app launches or pops up Brave welcome dialogs (plus pre-seeded `First Run` profile & quiet flags); fixed `/api/system/restart` port-bind race & console flash with a detached respawn helper updating `server.pid`/`server.port` & `server.log`; updated `/system/shutdown` to stop `DLNA_SERVER`, checkpoint SQLite WAL & clean PID/port files; persisted auto-recovered daemon ports in `stock_vault/server.port`; added 2 MB `server.log` rotation; and removed the final 2 `shell=True` subprocess calls from `assistant_server.py` (enforced permanently by `tests/smoke.py`).
+* **🎨 Special Themes (`🌴 Vaporwave`, `🫧 Frutiger Aero`, `🧊 Crystal Glass`) & Native OS Window Transparency:** Added full atmospheric CSS themes (retro sunset scanlines/neon glow for Vaporwave; 2007 glossy translucent sky-to-grass specular glass for Frutiger Aero; smoked frosted glass for Crystal Glass) plus a live **Windows Desktop Window Opacity slider (65%–100%)** & **Windows 11 DWM Mica/Acrylic Titlebar** selector via Win32 `ctypes` (`POST /api/system/window_transparency`).
+
+#### Included from `v7.6 — Lamppost`
 * **💻 Coding Agent Workspace, Isolated Sandbox Tester & `.ZIP` Packager (`avs/coder.py`, `vault.coder.*`, `coder_project` tool):** Ask your companion to write single or multi-file code projects (Python, HTML/CSS/JS, CLI tools, utilities) in `coded_projects/<name>/`, automatically run AST + `py_compile` + JSON/HTML checks + isolated `unittest`/script execution (`shell=False` with hard timeout), pack into CRC/SHA-256-verified `.zip` archives, and render sleek inline **📦 Project Artifact Cards** right in chat (**⬇️ Download .ZIP** · **▶️ Test** · **✨ Live Preview** · **📂 Explorer**) — plus auto-sending packed `.zip` projects on Telegram and adding **📦 Save & .ZIP** to every fenced code block in chat!
 * **⚡ Native NVIDIA Nemotron 3.5 Bolt E4B Support (`nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB`):** Added 1-click download for `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` (6.18 GB / ~4 GB active VRAM, 64K ctx) in both Studio `MODEL_BAG` and `manager.py` `QUICK_MODELS`, plus single-file 1-click download for its 992 MB `Nemotron-3.5-Bolt-E4B-mmproj-BF16.gguf` vision/audio projector, Gemma-4 KV-cache & system-prompt template recognition, and NVIDIA's official recommended sampling (`temperature=1.0`, `top_p=0.95`).
 * **🐛 Known-Bug & Security Sweep:** Fixed instant chat-bubble avatar refresh targeting wrong class (`.msg-avatar` → `.avatar-circle`), fixed HTML/SVG auto-preview detection on escaped `&lt;html`/`&lt;svg` code blocks, upgraded `BOOT_SESSION_TOKEN` & `WORKBENCH_TOKEN` checks to constant-time `secrets.compare_digest()`, exposed `coded_projects/` in Explorer + Web & `manager.py` `.ZIP` backups, and added `vault.coder.*` + `vault.toggles()` to the isolated subprocess RPC shim.

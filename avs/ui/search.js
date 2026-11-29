@@ -410,6 +410,8 @@
     { tab: "tab-backup", elId: "export-include-keys", title: "Export & Import Portable Workspace .ZIP (All Custom Data)", keys: "zip export import backup migrate stickers skills custom tools vault files api keys" },
     { tab: "tab-backup", elId: "legacy-folder-input", title: "Import Legacy Workspace Folder", keys: "folder import migrate legacy prototype" },
     { tab: "tab-advanced", elId: "adv-speed-presets", title: "Speed Presets (Balanced / Evergreen Raw / Full) & 4K/8K Context", keys: "speed fast slow evergreen raw balanced guardrails context vram 4096 8192 kv prefix delirium referee" },
+    { tab: "tab-smartapi", elId: "smartapi-gateway-card", title: "NVIDIA NIM BYOK, Cerebras, SambaNova & Anthropic /v1/messages Gateway", keys: "nvidia nim cerebras sambanova claude code anthropic messages gateway proxy byok fcc" },
+    { tab: "tab-appearance", elId: "appearance-special-themes", title: "Special Themes (Vaporwave, Frutiger Aero, Crystal Glass) & Transparent Window", keys: "vaporwave frutiger aero crystal glass transparent window opacity mica acrylic dwm theme" },
     { tab: "tab-advanced", elId: "adv-client-runtime", title: "Standalone Portable Chromium Client, Firefox Tab Mode & Background Daemon", keys: "chromium portable firefox steam app window daemon background terminal close auto update" },
     { tab: "tab-advanced", elId: "adv-search-engine", title: "Search Engine Defaults (Google, DDG, Bing, Yahoo, Brave, SearXNG)", keys: "search engine google duckduckgo bing yahoo brave wikipedia searxng mini browser ddgs" },
     { tab: "tab-smartapi", elId: "modal-brain-mode", title: "Brain Mode (Local GGUF / Hybrid / Smart API) & Failsafe", keys: "brain mode local gguf hybrid smart api failsafe quota gemma" },

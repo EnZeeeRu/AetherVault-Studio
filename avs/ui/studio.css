@@ -1,4 +1,4 @@
-/* avs/ui/studio.css — AetherVault Studio v7.6 Lamppost Modern UI Layer */
+/* avs/ui/studio.css — AetherVault Studio v7.8 Lamppost Modern UI Layer */
 #chat-box { padding: 22px 24px 12px 24px !important; gap: 16px !important; }
 #chat-box > .msg-row, #chat-box > .avs-welcome-stage { width: 100%; max-width: 840px; margin-left: auto; margin-right: auto; }
 .msg-row { max-width: 840px !important; }
@@ -398,7 +398,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   animation: cfgPulseRing 1.4s ease-out 2;
 }
 /* ============================================================================
- * v7.6 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
+ * v7.8 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
  * Unified glass surfaces, 48px single-row topbar, crisp SVG iconography,
  * inline AI source chips, Guardrails Toggle Wall & Multi-Engine SERP.
  * 100% token-driven so custom wallpapers, portraits & themes wrap seamlessly!
@@ -693,7 +693,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   #top-status { padding: 0 8px !important; gap: 5px !important; }
   .hide-on-mobile { display: none !important; }
 }
-/* === v7.6 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
+/* === v7.8 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
 .cloud-sec-hdr {
   font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
   color: var(--accent-soft); margin: 8px 4px 3px 4px; opacity: 0.9;
@@ -715,7 +715,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   cursor: pointer; padding: 1px 6px; border-radius: 5px;
 }
 #steam-client-footer button:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: #fff; }
-/* === v7.6 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
+/* === v7.8 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
 .modal-top {
   gap: 12px !important;
   flex-wrap: nowrap !important;
@@ -752,7 +752,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   font-size: 0.74rem !important;
   border-radius: 999px !important;
 }
-/* === v7.6 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
+/* === v7.8 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
 body.avs-view-wide #control-sidebar { display: none !important; }
 #top-status .topbar-group { flex-wrap: nowrap; }
 #top-status .topbar-chip { flex-shrink: 0; max-width: none; }
@@ -772,7 +772,7 @@ body.avs-view-wide #control-sidebar { display: none !important; }
   gap: 5px;
   flex-wrap: wrap;
 }
-/* === v7.6 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
+/* === v7.8 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
 .avs-artifacts-strip {
   display: flex;
   flex-direction: column;
@@ -822,3 +822,127 @@ body.avs-view-wide #control-sidebar { display: none !important; }
   max-height: 180px;
   overflow-y: auto;
 }
+/* ============================================================================
+ * v7.8 LAMPPOST SPECIAL THEMES: VAPORWAVE, FRUTIGER AERO & CRYSTAL GLASS
+ * Applied via `body[data-theme-fx="..."]` — rich atmospheric glass & gloss
+ * while keeping custom wallpapers, avatars & readability crisp!
+ * ============================================================================ */
+
+/* 1. 🌴 VAPORWAVE (Sunset Synth Gradient, Retro Grid Glow & Neon Chrome Accents) */
+body[data-theme-fx="vaporwave"] {
+  background: radial-gradient(circle at 80% 15%, rgba(255, 42, 133, 0.24), transparent 45%),
+              radial-gradient(circle at 18% 85%, rgba(0, 240, 255, 0.2), transparent 48%),
+              linear-gradient(160deg, #120428 0%, #1d083d 52%, #0c0320 100%) !important;
+}
+body[data-theme-fx="vaporwave"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 3px),
+    linear-gradient(to top, rgba(0, 240, 255, 0.09) 0%, transparent 24%);
+}
+body[data-theme-fx="vaporwave"] #top-status,
+body[data-theme-fx="vaporwave"] #steam-client-footer {
+  border-color: rgba(0, 240, 255, 0.35) !important;
+  box-shadow: 0 0 18px rgba(255, 42, 133, 0.22);
+}
+body[data-theme-fx="vaporwave"] .card,
+body[data-theme-fx="vaporwave"] .msg.assistant {
+  background: linear-gradient(145deg, rgba(36, 13, 74, 0.82), rgba(20, 6, 46, 0.86)) !important;
+  border-color: rgba(0, 240, 255, 0.32) !important;
+  box-shadow: 0 0 16px rgba(255, 42, 133, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+body[data-theme-fx="vaporwave"] button:not(.secondary):not(.mobile-nav-btn):not(.topbar-chip):not(.avs-view-btn) {
+  background: linear-gradient(135deg, #ff2a85, #9333ea 65%, #00c2ff) !important;
+  box-shadow: 0 0 14px rgba(255, 42, 133, 0.38);
+}
+
+/* 2. 🫧 FRUTIGER AERO (2007 Glossy Translucent Aqua Glass, Specular Shine & Sky-Grass Aura) */
+body[data-theme-fx="frutiger_aero"] {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.85), transparent 36%),
+    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.55), transparent 44%),
+    radial-gradient(circle at 75% 88%, rgba(74, 222, 128, 0.45), transparent 46%),
+    linear-gradient(180deg, #9ce0ff 0%, #d8f4ff 48%, #c7f6d4 100%) !important;
+  color: #0b2942 !important;
+}
+body[data-theme-fx="frutiger_aero"] #history-sidebar,
+body[data-theme-fx="frutiger_aero"] #control-sidebar,
+body[data-theme-fx="frutiger_aero"] #top-status,
+body[data-theme-fx="frutiger_aero"] #steam-client-footer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(214, 242, 255, 0.68) 100%) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  border-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 6px 24px rgba(2, 132, 199, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: #0b2942 !important;
+}
+body[data-theme-fx="frutiger_aero"] .card,
+body[data-theme-fx="frutiger_aero"] .msg.assistant,
+body[data-theme-fx="frutiger_aero"] .modal-window {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(226, 247, 255, 0.78) 52%, rgba(210, 242, 255, 0.84) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 10px 28px rgba(14, 116, 144, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.96) !important;
+  color: #0b2942 !important;
+}
+body[data-theme-fx="frutiger_aero"] .msg.user {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 52%, #0369a1 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+body[data-theme-fx="frutiger_aero"] button:not(.secondary):not(.mobile-nav-btn):not(.topbar-chip):not(.avs-view-btn) {
+  background: linear-gradient(180deg, #6ee7b7 0%, #10b981 49%, #059669 51%, #34d399 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+}
+body[data-theme-fx="frutiger_aero"] .topbar-chip,
+body[data-theme-fx="frutiger_aero"] .topbar-select,
+body[data-theme-fx="frutiger_aero"] .session-item,
+body[data-theme-fx="frutiger_aero"] input,
+body[data-theme-fx="frutiger_aero"] textarea,
+body[data-theme-fx="frutiger_aero"] select {
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: #0b2942 !important;
+  border-color: rgba(14, 165, 233, 0.38) !important;
+}
+body[data-theme-fx="frutiger_aero"] h2,
+body[data-theme-fx="frutiger_aero"] h3,
+body[data-theme-fx="frutiger_aero"] strong,
+body[data-theme-fx="frutiger_aero"] #steam-client-footer button {
+  color: #075985 !important;
+}
+
+/* 3. 🧊 CRYSTAL GLASS (Translucent Smoked Glass Optimized for Transparent Windows & Wallpapers) */
+body[data-theme-fx="crystal_glass"] #history-sidebar,
+body[data-theme-fx="crystal_glass"] #control-sidebar,
+body[data-theme-fx="crystal_glass"] #top-status,
+body[data-theme-fx="crystal_glass"] .card,
+body[data-theme-fx="crystal_glass"] .msg.assistant {
+  background: rgba(12, 18, 30, 0.56) !important;
+  backdrop-filter: blur(24px) saturate(145%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+.special-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+  margin: 8px 0 12px 0;
+}
+.special-theme-btn {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--hairline);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.special-theme-btn:hover { transform: translateY(-2px); border-color: #fff; }
