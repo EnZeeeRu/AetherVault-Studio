@@ -159,6 +159,8 @@ def main() -> int:
         cloud_sync,
         coder,
         api_gateway,
+        context_crusher,
+        desktop_client,
         contracts,
         dlna_server,
         fs_ops,
@@ -251,6 +253,9 @@ def main() -> int:
     assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="http://127.0.0.1:8000", avs_token_header=security.BOOT_SESSION_TOKEN)[0] is True
     assert coder.sanitize_project_name("../bad proj!!") == "bad_proj"
     assert api_gateway.run_protocol_self_test()["ok"]
+    _sq, _cm = context_crusher.compress_tool_output("INFO ok\n" * 120 + "ERROR boom line\n" + "INFO ok\n" * 120, source="smoke", threshold_chars=600, target_chars=500)
+    assert _cm and _cm["saved_pct"] > 50 and "ERROR boom line" in _sq
+    assert context_crusher.retrieve_raw(_cm["ref_id"], query="boom")["matches"] >= 1
     assert model_polish.classify_model_family("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf") == "nemotron_bolt"
     _bolt_h = model_polish.provider_profile_hints("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", "roleplay")
     assert _bolt_h["temperature"] == 1.0 and _bolt_h["top_p"] == 0.95
@@ -321,7 +326,7 @@ def main() -> int:
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
         "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
-        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out"
+        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")

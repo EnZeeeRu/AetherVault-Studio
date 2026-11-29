@@ -94,7 +94,7 @@ CPU_WHEEL_URL = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
 
 CORE_PACKAGES = [
     "fastapi", "uvicorn", "python-multipart", "pymupdf", "huggingface_hub",
-    "ddgs", "spotipy", "requests", "pillow", "psutil", "beautifulsoup4", "pyautogui"
+    "ddgs", "spotipy", "requests", "pillow", "psutil", "beautifulsoup4", "pyautogui", "pywebview"
 ]
 
 QUICK_MODELS = [
@@ -249,49 +249,54 @@ def _stop_background_daemon(port: int, log_fn=print) -> bool:
 
 
 def _ensure_portable_chromium_if_needed(log_fn=print):
+    """Ensures lightweight `pywebview` (~0.2 MB) is ready for Native Desktop Windows, or optional Ungoogled Chromium if selected."""
     cfg = _read_workspace_cfg_safe()
     prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
-    client_eng = str(cfg.get("client_engine") or "portable_chromium").strip().lower()
-    auto_dl = bool(cfg.get("auto_download_portable_chromium", True))
+    client_eng = str(cfg.get("client_engine") or "native_webview").strip().lower()
+    if client_eng == "portable_chromium":
+        client_eng = "native_webview"
     if not prefer_app or client_eng == "default_browser":
         return
     try:
         if str(ROOT_DIR) not in sys.path:
             sys.path.insert(0, str(ROOT_DIR))
         from avs import platform_bridge as _pb
-        # When client_engine == 'portable_chromium', check ONLY stock_vault/chromium/ (don't settle for Brave/system browser!)
-        if client_eng == "portable_chromium":
-            p_exe, _ = _pb.find_portable_chromium(ROOT_DIR)
-            if p_exe:
-                return
-            if auto_dl:
-                log_fn("[CLIENT] Downloading clean Official Portable Google Chrome for Testing (avoids Brave popups & keeps Firefox untouched)...")
-                _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
+        if client_eng == "native_webview":
+            vpy = get_venv_python()
+            if vpy.exists() and not _pb.is_pywebview_installed(str(vpy)):
+                log_fn("[CLIENT] Installing lightweight native pywebview (~0.2 MB, zero Chromium download)...")
+                run_streamed_cmd([str(vpy), "-m", "pip", "install", "-q", "pywebview"], log_fn=log_fn)
             return
-        exe, _ = _pb.detect_chromium_browser(ROOT_DIR)
-        if not exe and auto_dl:
-            log_fn("[CLIENT] No Chromium runtime found — downloading Official Portable Google Chrome for Testing...")
-            _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
+        if client_eng == "ungoogled_chromium" and bool(cfg.get("auto_download_portable_chromium", False)):
+            p_exe, _ = _pb.find_portable_chromium(ROOT_DIR)
+            if not p_exe:
+                log_fn("[CLIENT] Downloading optional open-source Ungoogled Chromium...")
+                _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
     except Exception as e:
-        log_fn(f"[CLIENT] Portable Chromium check skipped: {e}")
+        log_fn(f"[CLIENT] Desktop runtime check skipped: {e}")
 
 
 def _open_studio_client(url: str, log_fn=print):
     cfg = _read_workspace_cfg_safe()
     prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
-    client_eng = str(cfg.get("client_engine") or "portable_chromium").strip().lower()
+    client_eng = str(cfg.get("client_engine") or "native_webview").strip().lower()
+    if client_eng == "portable_chromium":
+        client_eng = "native_webview"
     win_op = int(cfg.get("window_opacity") or 100)
     win_bd = str(cfg.get("window_backdrop") or "none")
     try:
         if str(ROOT_DIR) not in sys.path:
             sys.path.insert(0, str(ROOT_DIR))
         from avs import platform_bridge as _pb
+        vpy = get_venv_python()
         ok, msg = _pb.launch_chromium_app_window(
-            url, STOCK_VAULT / "app_profile", prefer_app_mode=prefer_app, base_dir=ROOT_DIR, client_engine=client_eng
+            url, STOCK_VAULT / "app_profile", prefer_app_mode=prefer_app, base_dir=ROOT_DIR,
+            client_engine=client_eng, python_exe=str(vpy) if vpy.exists() else sys.executable,
+            opacity_pct=win_op, backdrop=win_bd,
         )
         if ok:
             log_fn(f"[CLIENT] {msg}")
-            if IS_WINDOWS and prefer_app and (win_op < 100 or win_bd != "none"):
+            if IS_WINDOWS and prefer_app and client_eng != "native_webview" and (win_op < 100 or win_bd != "none"):
                 def _apply_win_fx():
                     for _ in range(12):
                         time.sleep(0.5)
@@ -1083,6 +1088,8 @@ REQUIRED_RUNTIME_FILES = (
     "avs/security.py",
     "avs/coder.py",
     "avs/api_gateway.py",
+    "avs/desktop_client.py",
+    "avs/context_crusher.py",
     "avs/ui/studio.css",
     "avs/ui/search.js",
     "avs/ui/media.js",

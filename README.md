@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.8 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.9 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.8 — Lamppost</h1>
+  <h1>AetherVault Studio v7.9 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.8%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.8 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.9%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.9 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.8 Lamppost`)
+## ✨ Key Features (`v7.9 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.8 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.9 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.8_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.9_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,12 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.8 — Lamppost` (Current Release — NVIDIA NIM / Cerebras / SambaNova BYOK + Clean-Room Anthropic `/v1/messages` & OpenAI SSE Gateway)
+### 🏮 `v7.9 — Lamppost` (Current Release — Native `pywebview` Desktop Client, Headroom-Style Context Crusher CCR & Project Memory)
+* **🪟 Native `pywebview` Standalone Window + Optional Ungoogled Chromium & Firefox (`avs/desktop_client.py`, `avs/platform_bridge.py`, `manager.py`):** Replaced Google's Chrome for Testing (eliminating the 160 MB download, testing warning banner, and Windows 11 blank grey window bug permanently) with a native **BSD-3-Clause `pywebview`** desktop window (~0.2 MB, uses OS WebView2/WebKit, persistent localStorage, and native Win32 opacity + Win11 Mica/Acrylic). Also supports **Firefox** (zero Chromium) and optional open-source **Ungoogled Chromium** (`ungoogled-software/ungoogled-chromium-windows`).
+* **🗜️ Built-In Headroom-Style Context Crusher Guardrail & Reversible CCR (`avs/context_crusher.py`):** Content-aware live-zone compression for noisy logs, tracebacks, and JSON payloads (50–80% smaller without touching AVS's locked KV-cache prefix!), storing exact untouched raw outputs under short 6-char IDs (`[CCR #a4f2]`) retrievable anytime via `vault.retrieve(ref_id, query='...')`. Toggleable in the **Guardrails Wall** (`context_crusher`).
+* **🧠 Project-Scoped Memory (`vault.coder.remember` / `recall`) & Frontend Design Craft (`avs/coder.py`):** Scoped per-project architecture/decision memory (`coded_projects/<slug>/.avs_project_memory.json`, automatically excluded from `.zip` exports) plus a toggleable high-craft UI engineering prompt (`frontend_design_craft`) for HTML/CSS/JS builds.
+
+#### Included from `v7.8 — Lamppost`
 * **⚡ NVIDIA NIM, Cerebras, SambaNova & FCC Local Proxy in BYOK Vault (`assistant_server.py`, `ui_studio.html`):** 1-click provider templates for **NVIDIA NIM** (`https://integrate.api.nvidia.com/v1`), **Cerebras** (`https://api.cerebras.ai/v1`), **SambaNova** (`https://api.sambanova.ai/v1`), and **Local FCC Proxy** (`127.0.0.1:8082/v1`) directly in AVS's Smart API Waterfall & Key Ring.
 * **🔌 Clean-Room Dual API Gateway (`avs/api_gateway.py` — `POST /v1/messages` & upgraded `POST /v1/chat/completions`):** 100% original stdlib protocol translator enabling **Claude Code, Cline, OpenCode, Aider, and VS Code** to route through AVS's Zero-Drop Waterfall & Local GGUFs with full Anthropic SSE (`message_start` → `thinking_delta` / `text_delta` / `input_json_delta` → `message_delta` → `message_stop`), OpenAI SSE, and full `tool_use` / `tool_result` round-trips.
 * **🛡️ Waterfall Reliability Hardening (3 Real Bugs Caught & Fixed):** Auto-retries without `stream_options` if an upstream rejects it with HTTP 400, preserves `reasoning_content` / `reasoning` deltas from Nemotron/DeepSeek/Kimi models, honors `Retry-After` headers during multi-key rotation, and adds a 1-click **🧪 Test Gateway** conformance verifier (`POST /api/gateway/conformance_test`) plus Health Diagnostics Check #9.

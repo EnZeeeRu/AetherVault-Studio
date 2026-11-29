@@ -1,5 +1,5 @@
 """
-avs/coder.py — AetherVault Studio Coding Agent Workspace, Isolated Sandbox Test Runner & .ZIP Packager (v7.8 Lamppost).
+avs/coder.py — AetherVault Studio Coding Agent Workspace, Isolated Sandbox Test Runner & .ZIP Packager (v7.9 Lamppost).
 100% Python Standard Library (`ast`, `py_compile`, `subprocess`, `zipfile`, `hashlib`, `json`).
 Provides:
   - Sandboxed project directory `coded_projects/<project>/` with strict path-traversal guards.
@@ -29,6 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 MAX_PROJECT_FILE_BYTES = 2 * 1024 * 1024  # 2 MB per source file
 SKIP_PACK_DIRS = {"__pycache__", ".git", ".venv", "node_modules", ".pytest_cache", ".mypy_cache"}
 SKIP_PACK_EXTS = {".pyc", ".pyo"}
+PROJECT_MEMORY_FILENAME = ".avs_project_memory.json"
 
 
 def sanitize_project_name(raw_name: str) -> str:
@@ -147,7 +148,7 @@ def list_project_files(base_dir: Path, project_name: str) -> Dict[str, Any]:
             if not f.is_file():
                 continue
             rel_parts = f.relative_to(pdir).parts
-            if any(pt in SKIP_PACK_DIRS for pt in rel_parts) or f.suffix.lower() in SKIP_PACK_EXTS:
+            if any(pt in SKIP_PACK_DIRS for pt in rel_parts) or f.suffix.lower() in SKIP_PACK_EXTS or f.name == PROJECT_MEMORY_FILENAME:
                 continue
             rel = f.relative_to(pdir).as_posix()
             items.append({"rel_path": rel, "size": int(f.stat().st_size), "ext": f.suffix.lower()})
@@ -408,3 +409,59 @@ def pack_project_zip(base_dir: Path, project_name: str, zip_name: str = "") -> D
         except Exception:
             pass
         return {"ok": False, "error": f"Could not pack ZIP: {e}"}
+FRONTEND_DESIGN_CRAFT_PROMPT = (
+    "=== FRONTEND DESIGN CRAFT (HIGH-CRAFT UI STANDARD) ===\n"
+    "When writing HTML/CSS/JS/React apps or interactive prototypes:\n"
+    "1. Commit to an intentional visual direction & cohesive palette (1 dominant base, 1 crisp surface, 1 bold accent, high text contrast) — avoid generic unstyled gray boxes or clichéd purple-on-white boilerplate.\n"
+    "2. Build clear typographic hierarchy (distinct display title scale, crisp body rhythm, monospace for metrics/code) and generous spacing/alignment.\n"
+    "3. Include responsive layout (flexbox/grid), real interactive states (hover, active, keyboard shortcuts, empty/loading states), and smooth CSS transitions without external heavy CDN bloat.\n"
+)
+
+
+def get_design_craft_guide() -> str:
+    return FRONTEND_DESIGN_CRAFT_PROMPT
+
+
+def remember_project_note(base_dir: Path, project_name: str, note: str, category: str = "architecture") -> Dict[str, Any]:
+    """Saves a persistent project-scoped memory note inside `coded_projects/<slug>/.avs_project_memory.json`."""
+    txt = (note or "").strip()
+    if not txt:
+        return {"ok": False, "error": "Note text is required."}
+    try:
+        slug, pdir = resolve_project_dir(base_dir, project_name, create=True)
+        mp = pdir / PROJECT_MEMORY_FILENAME
+        notes: List[Dict[str, Any]] = []
+        if mp.exists():
+            try:
+                notes = json.loads(mp.read_text(encoding="utf-8"))
+                if not isinstance(notes, list):
+                    notes = []
+            except Exception:
+                notes = []
+        cat = re.sub(r"[^a-zA-Z0-9_-]+", "_", (category or "architecture").strip().lower())[:32] or "architecture"
+        # Avoid exact duplicates
+        if not any(n.get("note") == txt and n.get("category") == cat for n in notes):
+            notes.append({"id": len(notes) + 1, "category": cat, "note": txt[:1200], "ts": time.strftime("%Y-%m-%d %H:%M")})
+            notes = notes[-80:]
+            mp.write_text(json.dumps(notes, indent=2, ensure_ascii=False), encoding="utf-8")
+        return {"ok": True, "project": slug, "category": cat, "count": len(notes), "message": f"Saved project memory [{cat}] for '{slug}' ({len(notes)} total)."}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def recall_project_notes(base_dir: Path, project_name: str, query: str = "") -> Dict[str, Any]:
+    """Recalls persistent project-scoped memory notes for a specific coding project (never leaks across projects)."""
+    try:
+        slug, pdir = resolve_project_dir(base_dir, project_name, create=False)
+        mp = pdir / PROJECT_MEMORY_FILENAME
+        if not mp.exists():
+            return {"ok": True, "project": slug, "notes": [], "count": 0}
+        notes = json.loads(mp.read_text(encoding="utf-8"))
+        if not isinstance(notes, list):
+            notes = []
+        q = (query or "").strip().lower()
+        if q:
+            notes = [n for n in notes if q in str(n.get("note", "")).lower() or q in str(n.get("category", "")).lower()]
+        return {"ok": True, "project": slug, "notes": notes[-25:], "count": len(notes)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}

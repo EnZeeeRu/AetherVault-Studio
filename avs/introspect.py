@@ -1,5 +1,5 @@
 """
-avs/introspect.py — Live Python/API Self-Discovery & Diagnostic Error Hinting (v7.8 Lamppost).
+avs/introspect.py — Live Python/API Self-Discovery & Diagnostic Error Hinting (v7.9 Lamppost).
 """
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def api_probe(base_url: str, headers: Optional[Dict[str, str]] = None, offline_m
     if not re.match(r"^https?://", u, flags=re.IGNORECASE):
         u = "https://" + u
 
-    hdrs = {"User-Agent": "AetherVaultStudio/7.8 (API Probe)"}
+    hdrs = {"User-Agent": "AetherVaultStudio/7.9 (API Probe)"}
     if isinstance(headers, dict):
         hdrs.update({str(k): str(v) for k, v in headers.items()})
 

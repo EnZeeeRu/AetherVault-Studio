@@ -127,7 +127,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.8"
+APP_VERSION = "7.9"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -151,6 +151,7 @@ from avs import updater as avs_updater
 from avs import security as avs_security
 from avs import coder as avs_coder
 from avs import api_gateway as avs_gateway
+from avs import context_crusher as avs_crusher
 BASE_DIR = Path(__file__).parent.resolve()
 LOCALES_DIR = BASE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
@@ -373,10 +374,10 @@ DEFAULT_CONFIG = {
     "auto_check_updates": True,
     "bootstrap_auto_update": True,
     "launch_mode": "app",
-    "client_engine": "portable_chromium",
+    "client_engine": "native_webview",
     "window_opacity": 100,
     "window_backdrop": "none",
-    "auto_download_portable_chromium": True,
+    "auto_download_portable_chromium": False,
     "background_daemon": True,
     "speed_preset": "balanced",
     "local_ctx_size": 4096,
@@ -1685,7 +1686,9 @@ def build_assistant_workbench_system_prompt(ai_name: str, user_name: str, mem_co
         f"- Coding & Packaging: vault.coder.create(proj, {{file: code}}) | vault.coder.write(proj, file, code) | vault.coder.test(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {{files}}) -> writes real tested projects & downloadable .ZIP cards!\n"
         f"- Plugins/More: vault.create_tool(name, code, test_code) | vault.test_all() | vault.help('topic') for all remaining methods.\n"
         f"Example:\n```workbench\nprint(vault.web('latest news topic'))\n```\n\n"
-        f"=== MEMORY VAULT ===\n{mem_context}"
+        f"- Context & Project Memory: vault.retrieve('ref_id', query='') | vault.coder.remember(proj, note) | vault.coder.recall(proj)\n"
+        + (f"\n{avs_coder.FRONTEND_DESIGN_CRAFT_PROMPT}\n" if get_active_guardrails().get("frontend_design_craft", True) else "")
+        + f"=== MEMORY VAULT ===\n{mem_context}"
     )
 def clean_assistant_theatrics(reply_text: str, is_assistant_mode: bool) -> str:
     """Cleans leaked internal prompt headers, echoed PC Reality Anchor lines, and raw workbench/JSON stubs while keeping full companion charm."""
@@ -1782,7 +1785,13 @@ def execute_coder_action(action: str, project: str = "", rel_path: str = "", con
         z_res = avs_coder.pack_project_zip(BASE_DIR, slug, zip_name=zip_name)
         _record_coder_artifact(slug, test_res=t_res, zip_res=z_res)
         return {"ok": bool(t_res.get("ok") and z_res.get("ok")), "project": slug, "written": w_res.get("written"), "test": t_res, "zip": z_res}
-    return {"ok": False, "error": f"Unknown coder action '{action}'. Use create_files, write_file, read_file, list, test, run, pack_zip, or build_test_pack."}
+    if act in ("remember", "save_note", "note"):
+        return avs_coder.remember_project_note(BASE_DIR, project, content, category=(entry or "architecture"))
+    if act in ("recall", "notes", "memory"):
+        return avs_coder.recall_project_notes(BASE_DIR, project, query=entry)
+    if act in ("design_guide", "design"):
+        return {"ok": True, "guide": avs_coder.get_design_craft_guide()}
+    return {"ok": False, "error": f"Unknown coder action '{action}'. Use create_files, write_file, read_file, list, test, run, pack_zip, build_test_pack, remember, recall, or design_guide."}
 
 def execute_workbench_rpc_action(action: str, args: dict) -> dict:
     """Executes a `vault.*` helper call with two-tier safety gating (safe_auto vs full_pc)."""
@@ -1836,6 +1845,17 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
             timeout=float(args.get("timeout") or 20.0),
         )
         return {"ok": bool(res.get("ok")), "result": res, "error": res.get("error", "")}
+    elif act == "retrieve_ccr":
+        r_ccr = avs_crusher.retrieve_raw(
+            str(args.get("ref_id") or ""),
+            query=str(args.get("query") or ""),
+            offset=int(args.get("offset") or 0),
+            limit=int(args.get("limit") or 3200),
+            temp_dir=TEMP_SESSION_DIR,
+        )
+        return {"ok": bool(r_ccr.get("ok")), "result": r_ccr, "error": r_ccr.get("error", "")}
+    elif act == "crusher_stats":
+        return {"ok": True, "result": avs_crusher.get_stats()}
     elif act == "lore":
         txt, lbls = retrieve_relevant_lore(str(args.get("keywords") or ""), top_k=3)
         STATE["last_debug"]["lore_pulled"].extend(lbls)
@@ -2320,6 +2340,8 @@ def apply_studio_toggle(setting: str, value) -> str:
         "output_polisher": ("output_polisher", "polisher", "model_polish", "theatrics_cleaner"),
         "kv_prefix_lock": ("kv_prefix_lock", "kv_lock", "prefix_lock", "static_kv"),
         "show_sources": ("show_sources", "sources", "inline_sources", "source_chips"),
+        "context_crusher": ("context_crusher", "headroom", "crusher", "context_compression", "ccr"),
+        "frontend_design_craft": ("frontend_design_craft", "design_craft", "frontend_design", "ui_craft"),
     }
     for gr_key, aliases in guardrail_aliases.items():
         if key in aliases:
@@ -2360,8 +2382,10 @@ def apply_studio_toggle(setting: str, value) -> str:
         return f"Switched Default Search Engine -> '{eng.title()}'."
 
     if key in ("client_engine", "browser_engine", "app_engine"):
-        if any(k in val_str for k in ("portable", "cft", "clean")):
-            ce = "portable_chromium"
+        if any(k in val_str for k in ("native", "webview", "pywebview")):
+            ce = "native_webview"
+        elif any(k in val_str for k in ("ungoogled", "portable", "chromium")):
+            ce = "ungoogled_chromium"
         elif any(k in val_str for k in ("system", "brave", "chrome", "edge")):
             ce = "system_chromium"
         else:
@@ -3746,9 +3770,15 @@ class _LiveInProcessVault:
             def run(self_c, project, entry="main.py", timeout=20.0): return execute_coder_action("run", project=str(project), entry=str(entry or "main.py"), timeout=float(timeout))
             def pack_zip(self_c, project, zip_name=""): return execute_coder_action("pack_zip", project=str(project), zip_name=str(zip_name or ""))
             def build_test_pack(self_c, project, files, entry="", test_code=""): return execute_coder_action("build_test_pack", project=str(project), files=dict(files), entry=str(entry or ""), test_code=str(test_code or ""))
+            def remember(self_c, project, note, category="architecture"): return execute_coder_action("remember", project=str(project), content=str(note), entry=str(category or "architecture"))
+            def recall(self_c, project, query=""): return execute_coder_action("recall", project=str(project), entry=str(query or ""))
+            def design_guide(self_c): return avs_coder.get_design_craft_guide()
+
         return _CoderBridge()
 
     def toggles(self): return get_current_studio_toggles()
+    def retrieve(self, ref_id, query="", offset=0, limit=3200): return avs_crusher.retrieve_raw(str(ref_id), query=str(query or ""), offset=int(offset or 0), limit=int(limit or 3200), temp_dir=TEMP_SESSION_DIR)
+    def crusher_stats(self): return avs_crusher.get_stats()
 
     @property
     def shortcuts(self):
@@ -3852,6 +3882,10 @@ def execute_workbench_code(code_str: str) -> dict:
             full_out = buf.getvalue().strip() or "(Executed cleanly with no stdout output)"
             WORKBENCH_PERSISTENT_NS["_last_output"] = full_out
             WORKBENCH_PERSISTENT_NS["_last_error"] = ""
+            if get_active_guardrails().get("context_crusher", True) and len(full_out) > 1600:
+                full_out, _ccr_m = avs_crusher.compress_tool_output(
+                    full_out, source="workbench", threshold_chars=1600, target_chars=1350, enabled=True, temp_dir=TEMP_SESSION_DIR
+                )
             if len(full_out) > max_out_chars:
                 try:
                     TEMP_SESSION_DIR.mkdir(parents=True, exist_ok=True)
@@ -4302,7 +4336,7 @@ AETHER_TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["create_files", "write_file", "read_file", "list", "test", "run", "pack_zip", "build_test_pack"]},
+                    "action": {"type": "string", "enum": ["create_files", "write_file", "read_file", "list", "test", "run", "pack_zip", "build_test_pack", "remember", "recall", "design_guide"]},
                     "project": {"type": "string", "description": "Short project folder name (e.g. 'snake_game' or 'budget_cli')."},
                     "files": {"type": "object", "description": "Map of relative filename -> full file source code (for create_files / build_test_pack)."},
                     "rel_path": {"type": "string", "description": "Relative file path (for write_file / read_file)."},
@@ -8346,7 +8380,8 @@ def get_status():
         "api_templates": API_PROVIDER_TEMPLATES,
         "telegram_status": STATE["telegram_status"],
         "ota_check": STATE.get("ota_check"),
-        "chromium_browser": (lambda _p, _c: {"portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_c[0]), "name": _c[1], "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "client_engine": WORKSPACE_CFG.get("client_engine", "portable_chromium"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
+        "chromium_browser": (lambda _wv, _p, _c: {"pywebview_installed": _wv, "portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_wv or _p[0] or _c[0]), "name": ("Native pywebview (WebView2/WebKit)" if _wv else (_p[1] or _c[1] or "Default Browser")), "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "client_engine": WORKSPACE_CFG.get("client_engine", "native_webview"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.is_pywebview_installed(), avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
+        "context_crusher_stats": avs_crusher.get_stats(),
         "telegram_detected_chat_id": STATE.get("telegram_detected_chat_id", ""),
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
         "telegram_stickers_count": len(load_telegram_stickers().get("stickers") or []),
@@ -13507,6 +13542,8 @@ SPEED_PRESET_DEFINITIONS = {
             "output_polisher": False,
             "kv_prefix_lock": True,
             "show_sources": True,
+            "context_crusher": False,
+            "frontend_design_craft": False,
         },
     },
     "balanced": {
@@ -13519,6 +13556,8 @@ SPEED_PRESET_DEFINITIONS = {
             "output_polisher": True,
             "kv_prefix_lock": True,
             "show_sources": True,
+            "context_crusher": True,
+            "frontend_design_craft": True,
         },
     },
     "full_guardrails": {
@@ -13531,6 +13570,8 @@ SPEED_PRESET_DEFINITIONS = {
             "output_polisher": True,
             "kv_prefix_lock": True,
             "show_sources": True,
+            "context_crusher": True,
+            "frontend_design_craft": True,
         },
     },
 }
@@ -13773,9 +13814,35 @@ def api_launch_chromium_app_window(request: Request):
     if not _is_local_request(request):
         return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
     url = f"http://127.0.0.1:{SERVER_PORT}"
-    ce = str(WORKSPACE_CFG.get("client_engine") or "portable_chromium")
-    ok, msg = avs_platform.launch_chromium_app_window(url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR, client_engine=ce)
+    ce = str(WORKSPACE_CFG.get("client_engine") or "native_webview")
+    ok, msg = avs_platform.launch_chromium_app_window(
+        url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR,
+        client_engine=ce, python_exe=sys.executable,
+        opacity_pct=int(WORKSPACE_CFG.get("window_opacity") or 100),
+        backdrop=str(WORKSPACE_CFG.get("window_backdrop") or "none"),
+    )
     return {"ok": ok, "message": msg}
+
+
+@app.post("/api/system/install_pywebview")
+def api_install_pywebview(request: Request):
+    """Installs lightweight BSD-3-Clause `pywebview` (~0.2 MB) into the active Python `.venv` for native desktop windows."""
+    if not _is_local_request(request):
+        return {"ok": False, "error": "Host PC only."}
+    if STATE.get("offline_mode"):
+        return {"ok": False, "error": "Offline Mode is ON."}
+    try:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "pywebview"], capture_output=True, text=True, timeout=120)
+        if r.returncode == 0:
+            return {"ok": True, "message": "Installed native pywebview (~0.2 MB)! Click Launch Standalone App Window to open."}
+        return {"ok": False, "error": (r.stderr or r.stdout or "pip install failed")[-300:]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/crusher/stats")
+def api_crusher_stats():
+    return {"ok": True, "enabled": bool(get_active_guardrails().get("context_crusher", True)), "stats": avs_crusher.get_stats()}
 
 
 @app.post("/api/system/window_transparency")
@@ -13885,14 +13952,16 @@ def api_diagnostics_health_check(request: Request):
         "detail": f"/api/map_tile ready ({tc_cnt} cached tile(s))",
     })
 
-    # 7. Standalone Chromium Client & Daemon
-    c_exe, c_lbl = avs_platform.detect_chromium_browser(BASE_DIR)
+    # 7. Standalone Native Client, Context Crusher & Daemon
+    wv_ok = avs_platform.is_pywebview_installed()
+    c_exe, c_lbl = avs_platform.find_portable_chromium(BASE_DIR)
     pid_p = BASE_DIR / "stock_vault" / "server.pid"
     pid_s = pid_p.read_text(encoding="utf-8").strip() if pid_p.exists() else "foreground"
+    cc_st = avs_crusher.get_stats()
     checks.append({
-        "name": "Standalone Client & Daemon",
-        "status": "PASS" if c_exe else "WARN",
-        "detail": f"Client={c_lbl or 'Default Browser'} · Launch={WORKSPACE_CFG.get('launch_mode', 'app')} · PID={pid_s}",
+        "name": "Standalone Client, Context Crusher & Daemon",
+        "status": "PASS",
+        "detail": f"Client={'Native pywebview' if wv_ok else (c_lbl or 'Default Browser (Firefox/Any)')} · CCR Saved={cc_st['est_tokens_saved']}t · PID={pid_s}",
     })
 
     # 8. Dual API Gateway Conformance (/v1/messages + /v1/chat/completions)

@@ -155,7 +155,8 @@ def open_path_or_uri(target: str) -> Tuple[bool, str]:
         return False, f"No OS file opener found on {platform.system()}."
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
-CHROME_FOR_TESTING_API = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
+UNGOOGLED_CHROMIUM_WIN_API = "https://api.github.com/repos/ungoogled-software/ungoogled-chromium-windows/releases/latest"
+CHROME_FOR_TESTING_API = UNGOOGLED_CHROMIUM_WIN_API
 
 
 def reveal_in_file_explorer(target: str) -> Tuple[bool, str]:
@@ -204,29 +205,90 @@ def get_cft_platform_key() -> str:
     return "linux-arm64" if is_arm else "linux64"
 
 
-def find_portable_chromium(base_dir: Path) -> Tuple[Optional[str], str]:
-    """Locates an installed portable Google Chrome for Testing binary inside `stock_vault/chromium/`."""
-    import json as _json
-    cdir = Path(base_dir) / "stock_vault" / "chromium"
-    meta_p = cdir / "current.json"
-    if meta_p.exists():
+def is_pywebview_installed(python_exe: Optional[str] = None) -> bool:
+    """Checks whether `pywebview` is importable in the active Python or `.venv` runtime."""
+    if python_exe and Path(python_exe).exists() and str(Path(python_exe).resolve()) != str(Path(sys.executable).resolve()):
         try:
-            meta = _json.loads(meta_p.read_text(encoding="utf-8"))
-            exe = Path(meta.get("executable") or "")
-            if exe.exists() and exe.is_file():
-                return str(exe), f"Portable Chromium {meta.get('version', '')}".strip()
+            r = subprocess.run([str(python_exe), "-c", "import webview"], capture_output=True, timeout=6)
+            return r.returncode == 0
         except Exception:
-            pass
-    if cdir.exists():
+            return False
+    try:
+        import importlib.util as _ilu
+        return _ilu.find_spec("webview") is not None
+    except Exception:
+        return False
+
+
+def launch_native_webview_window(
+    url: str,
+    base_dir: Path,
+    python_exe: Optional[str] = None,
+    title: str = "AetherVault Studio v7.9 Lamppost",
+    opacity_pct: int = 100,
+    backdrop: str = "none",
+) -> Tuple[bool, str]:
+    """
+    Launches AetherVault Studio inside a true native OS window via `pywebview`
+    (Windows WebView2 / macOS WebKit / Linux GTK WebKit — zero Chromium download & zero testing banner!).
+    """
+    py_bin = str(python_exe or sys.executable)
+    if IS_WINDOWS and py_bin.lower().endswith("python.exe"):
+        pyw = Path(py_bin).with_name("pythonw.exe")
+        if pyw.exists():
+            py_bin = str(pyw)
+
+    client_script = Path(base_dir).resolve() / "avs" / "desktop_client.py"
+    if not client_script.exists():
+        return False, "avs/desktop_client.py not found."
+    if not is_pywebview_installed(str(python_exe or sys.executable)):
+        return False, "pywebview is not installed in .venv yet."
+
+    try:
+        args = [
+            py_bin,
+            str(client_script),
+            "--url", str(url),
+            "--title", str(title),
+            "--opacity", str(max(65, min(100, int(opacity_pct or 100)))),
+            "--backdrop", str(backdrop or "none"),
+            "--storage", str((Path(base_dir).resolve() / "stock_vault" / "webview_storage")),
+        ]
+        kwargs: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL, "cwd": str(base_dir)}
         if IS_WINDOWS:
-            hits = list(cdir.rglob("chrome.exe"))
-        elif IS_MAC:
-            hits = list(cdir.rglob("Google Chrome for Testing")) + list(cdir.rglob("Chromium"))
+            kwargs["creationflags"] = (
+                getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            )
         else:
-            hits = [p for p in cdir.rglob("chrome") if p.is_file()]
-        for h in hits:
-            if h.is_file():
-                return str(h.resolve()), "Portable Chromium"
+            kwargs["start_new_session"] = True
+        subprocess.Popen(args, **kwargs)
+        return True, "Launched native pywebview desktop window (zero testing banner)."
+    except Exception as e:
+        return False, f"Native pywebview launch failed: {type(e).__name__}: {e}"
+
+
+def find_portable_chromium(base_dir: Path) -> Tuple[Optional[str], str]:
+    """Locates an installed portable Ungoogled Chromium binary inside `stock_vault/ungoogled_chromium/`."""
+    import json as _json
+    for sub in ("ungoogled_chromium", "chromium"):
+        cdir = Path(base_dir) / "stock_vault" / sub
+        meta_p = cdir / "current.json"
+        if meta_p.exists():
+            try:
+                meta = _json.loads(meta_p.read_text(encoding="utf-8"))
+                exe = Path(meta.get("executable") or "")
+                if exe.exists() and exe.is_file():
+                    lbl = meta.get("brand") or ("Ungoogled Chromium" if sub == "ungoogled_chromium" else "Portable Chromium")
+                    return str(exe), f"{lbl} {meta.get('version', '')}".strip()
+            except Exception:
+                pass
+        if cdir.exists():
+            hits = list(cdir.rglob("chrome.exe")) if IS_WINDOWS else [p for p in cdir.rglob("chrome") if p.is_file()]
+            for h in hits:
+                if h.is_file():
+                    return str(h.resolve()), ("Ungoogled Chromium" if sub == "ungoogled_chromium" else "Portable Chromium")
     return None, ""
 
 
@@ -236,9 +298,9 @@ def download_portable_chromium(
     progress_cb: Optional[Callable[[int, float], None]] = None,
 ) -> Dict[str, Any]:
     """
-    Downloads the latest official Stable Google Chrome for Testing portable zip directly from
-    Google's official JSON API (`googlechromelabs.github.io/chrome-for-testing/...`) into `stock_vault/chromium/`.
-    Allows Firefox/Safari users to run AetherVault in a standalone desktop app window with ZERO OS browser installation!
+    Downloads the latest open-source portable Ungoogled Chromium ZIP from
+    `ungoogled-software/ungoogled-chromium-windows` GitHub Releases (BSD-3-Clause, zero Google telemetry,
+    zero Chrome-for-Testing warning banner) into `stock_vault/ungoogled_chromium/`.
     """
     import json as _json
     import urllib.request as _ureq
@@ -246,47 +308,43 @@ def download_portable_chromium(
     import stat as _stat
 
     log = log_fn or (lambda _m: None)
-    plat_key = get_cft_platform_key()
-    api_url = os.environ.get("AVS_CFT_API_URL", CHROME_FOR_TESTING_API).strip()
-    cdir = Path(base_dir).resolve() / "stock_vault" / "chromium"
+    mach = (platform.machine() or "").lower()
+    is_arm = any(k in mach for k in ("arm64", "aarch64"))
+    is_64 = (sys.maxsize > 2**32) or any(k in mach for k in ("64", "amd64", "x86_64", "arm64", "aarch64"))
+    if not IS_WINDOWS and not os.environ.get("AVS_CHROMIUM_API_URL"):
+        return {"ok": False, "error": "Optional Ungoogled Chromium auto-download targets Windows portable ZIPs. On macOS/Linux, use the default Native pywebview Window or Firefox/system browser!"}
+
+    arch_tag = "windows_arm64.zip" if is_arm else ("windows_x64.zip" if is_64 else "windows_x86.zip")
+    api_url = os.environ.get("AVS_CHROMIUM_API_URL", os.environ.get("AVS_CFT_API_URL", UNGOOGLED_CHROMIUM_WIN_API)).strip()
+    cdir = Path(base_dir).resolve() / "stock_vault" / "ungoogled_chromium"
     cdir.mkdir(parents=True, exist_ok=True)
 
     try:
-        log(f"[CHROMIUM] Checking latest official Google Chrome for Testing ({plat_key})...")
-        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.8"})
+        log(f"[UNGOOGLED] Checking latest open-source Ungoogled Chromium ({arch_tag})...")
+        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.9", "Accept": "application/vnd.github+json"})
         with _ureq.urlopen(req, timeout=20) as resp:
             payload = _json.loads(resp.read().decode("utf-8"))
-        stable = ((payload.get("channels") or {}).get("Stable")) or {}
-        ver = str(stable.get("version") or "latest").strip()
-        downloads = ((stable.get("downloads") or {}).get("chrome")) or []
+
+        ver = str(payload.get("tag_name") or payload.get("name") or "latest").strip()
         dl_url = ""
-        for item in downloads:
-            if item.get("platform") == plat_key and item.get("url"):
-                dl_url = str(item["url"])
+        for asset in (payload.get("assets") or []):
+            aname = str(asset.get("name") or "").lower()
+            if aname.endswith(arch_tag) and asset.get("browser_download_url"):
+                dl_url = str(asset["browser_download_url"])
                 break
-        if not dl_url and plat_key == "linux-arm64":
-            for item in downloads:
-                if item.get("platform") == "linux64" and item.get("url"):
-                    dl_url = str(item["url"])
+        if not dl_url:
+            for asset in (payload.get("assets") or []):
+                aname = str(asset.get("name") or "").lower()
+                if aname.endswith(".zip") and "windows" in aname and asset.get("browser_download_url"):
+                    dl_url = str(asset["browser_download_url"])
                     break
         if not dl_url:
-            return {"ok": False, "error": f"No official Chrome for Testing build found for platform '{plat_key}'."}
+            return {"ok": False, "error": f"No portable Ungoogled Chromium ZIP found for '{arch_tag}'."}
 
-        cur_exe, _ = find_portable_chromium(base_dir)
-        meta_p = cdir / "current.json"
-        if cur_exe and meta_p.exists():
-            try:
-                old_m = _json.loads(meta_p.read_text(encoding="utf-8"))
-                if old_m.get("version") == ver and Path(cur_exe).exists():
-                    log(f"[CHROMIUM] Portable Chromium v{ver} is already up to date!")
-                    return {"ok": True, "version": ver, "executable": cur_exe, "platform": plat_key, "already_installed": True}
-            except Exception:
-                pass
-
-        zip_tmp = cdir / f"cft_{plat_key}_{ver}.zip"
-        log(f"[CHROMIUM] Downloading Portable Chromium v{ver} ({plat_key}) from Google CDN...")
-        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.8"})
-        with _ureq.urlopen(dreq, timeout=180) as r, open(zip_tmp, "wb") as out_f:
+        zip_tmp = cdir / f"ungoogled_{ver}.zip"
+        log(f"[UNGOOGLED] Downloading Ungoogled Chromium {ver} from GitHub Releases...")
+        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.9"})
+        with _ureq.urlopen(dreq, timeout=240) as r, open(zip_tmp, "wb") as out_f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
             last_pct = -1
@@ -302,49 +360,37 @@ def download_portable_chromium(
                         progress_cb(pct, done / (1024 * 1024))
                     if pct >= last_pct + 15:
                         last_pct = pct
-                        log(f"[CHROMIUM] Downloading... {pct}% ({done / (1024*1024):.1f} / {total / (1024*1024):.1f} MB)")
+                        log(f"[UNGOOGLED] Downloading... {pct}% ({done / (1024*1024):.1f} MB)")
 
         ver_dir = cdir / ver
         if ver_dir.exists():
             shutil.rmtree(ver_dir, ignore_errors=True)
         ver_dir.mkdir(parents=True, exist_ok=True)
-        log(f"[CHROMIUM] Extracting v{ver} into stock_vault/chromium/{ver} ...")
         with _zf.ZipFile(zip_tmp, "r") as zf:
             for member in zf.infolist():
                 out_m = (ver_dir / member.filename).resolve()
                 if ver_dir.resolve() not in out_m.parents and out_m != ver_dir.resolve():
                     continue
                 zf.extract(member, ver_dir)
-                if not IS_WINDOWS and (member.external_attr >> 16):
-                    try:
-                        os.chmod(out_m, (member.external_attr >> 16) & 0o777)
-                    except Exception:
-                        pass
         try:
             zip_tmp.unlink()
         except Exception:
             pass
 
-        exe_found = None
-        if IS_WINDOWS:
-            cands = list(ver_dir.rglob("chrome.exe"))
-        elif IS_MAC:
-            cands = list(ver_dir.rglob("Google Chrome for Testing"))
-        else:
-            cands = [p for p in ver_dir.rglob("chrome") if p.is_file()]
-        if cands:
-            exe_found = cands[0].resolve()
-            if not IS_WINDOWS:
-                try:
-                    exe_found.chmod(exe_found.stat().st_mode | _stat.S_IXUSR | _stat.S_IXGRP | _stat.S_IXOTH)
-                except Exception:
-                    pass
+        cands = list(ver_dir.rglob("chrome.exe")) if IS_WINDOWS else [p for p in ver_dir.rglob("chrome") if p.is_file()]
+        exe_found = cands[0].resolve() if cands else None
         if not exe_found or not exe_found.exists():
-            return {"ok": False, "error": "Extracted Chrome for Testing archive, but could not locate executable."}
+            return {"ok": False, "error": "Extracted Ungoogled Chromium archive, but could not locate chrome executable."}
+        if not IS_WINDOWS:
+            try:
+                exe_found.chmod(exe_found.stat().st_mode | _stat.S_IXUSR | _stat.S_IXGRP | _stat.S_IXOTH)
+            except Exception:
+                pass
 
-        meta_p.write_text(_json.dumps({
+        (cdir / "current.json").write_text(_json.dumps({
+            "brand": "Ungoogled Chromium",
             "version": ver,
-            "platform": plat_key,
+            "arch": arch_tag,
             "executable": str(exe_found),
             "source": dl_url,
         }, indent=2), encoding="utf-8")
@@ -353,10 +399,10 @@ def download_portable_chromium(
             if sibling.is_dir() and sibling.name != ver:
                 shutil.rmtree(sibling, ignore_errors=True)
 
-        log(f"[CHROMIUM OK] Portable Chromium v{ver} ready at {exe_found}")
-        return {"ok": True, "version": ver, "executable": str(exe_found), "platform": plat_key}
+        log(f"[UNGOOGLED OK] Ungoogled Chromium {ver} ready at {exe_found}")
+        return {"ok": True, "brand": "Ungoogled Chromium", "version": ver, "executable": str(exe_found)}
     except Exception as e:
-        return {"ok": False, "error": f"Portable Chromium download failed: {type(e).__name__}: {e}"}
+        return {"ok": False, "error": f"Ungoogled Chromium download failed: {type(e).__name__}: {e}"}
 
 
 def detect_chromium_browser(base_dir: Optional[Path] = None) -> Tuple[Optional[str], str]:
@@ -510,13 +556,19 @@ def launch_chromium_app_window(
     prefer_app_mode: bool = True,
     base_dir: Optional[Path] = None,
     prefer_portable_only: bool = False,
-    client_engine: str = "portable_chromium",
+    client_engine: str = "native_webview",
+    python_exe: Optional[str] = None,
+    opacity_pct: int = 100,
+    backdrop: str = "none",
 ) -> Tuple[bool, str]:
     import webbrowser
     target_url = (url or "").strip()
     if not target_url:
         return False, "Missing URL."
-    eng = (client_engine or "portable_chromium").strip().lower()
+    eng = (client_engine or "native_webview").strip().lower()
+    # Migrate legacy v7.7/v7.8 `portable_chromium` -> `native_webview` (eliminates Chrome for Testing blank-window bugs!)
+    if eng == "portable_chromium":
+        eng = "native_webview"
     if not prefer_app_mode or eng == "default_browser":
         try:
             webbrowser.open(target_url)
@@ -524,13 +576,20 @@ def launch_chromium_app_window(
         except Exception as e:
             return False, f"Could not launch browser: {e}"
 
+    # 1. Native pywebview Standalone Window (Default — zero 160MB download, zero testing banner!)
+    if eng == "native_webview" and base_dir is not None:
+        w_ok, w_msg = launch_native_webview_window(
+            target_url, base_dir=base_dir, python_exe=python_exe, opacity_pct=opacity_pct, backdrop=backdrop
+        )
+        if w_ok:
+            return True, w_msg
+
+    # 2. Optional Open-Source Ungoogled Chromium OR System Chromium fallback
     exe, label = (None, "")
-    if eng == "portable_chromium" or prefer_portable_only:
+    if eng == "ungoogled_chromium" or prefer_portable_only:
         if base_dir is not None:
             exe, label = find_portable_chromium(base_dir)
-        if not exe and not prefer_portable_only:
-            exe, label = detect_chromium_browser(base_dir)
-    else:
+    elif eng == "system_chromium":
         exe, label = detect_chromium_browser(base_dir)
 
     if exe:

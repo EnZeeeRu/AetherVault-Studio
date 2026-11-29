@@ -70,7 +70,12 @@ def write_dynamic_vault_shim(temp_dir: Path, port: int = 8000, token: str = "") 
         "    def test(self, project, entry='', test_code='', timeout=20.0): return _rpc('coder', {'action': 'test', 'project': project, 'entry': entry, 'test_code': test_code, 'timeout': timeout})",
         "    def run(self, project, entry='main.py', timeout=20.0): return _rpc('coder', {'action': 'test', 'project': project, 'entry': entry, 'timeout': timeout})",
         "    def pack_zip(self, project, zip_name=''): return _rpc('coder', {'action': 'pack_zip', 'project': project, 'zip_name': zip_name})",
+        "    def remember(self, project, note, category='architecture'): return _rpc('coder', {'action': 'remember', 'project': project, 'content': note, 'entry': category})",
+        "    def recall(self, project, query=''): return _rpc('coder', {'action': 'recall', 'project': project, 'entry': query})",
+        "    def design_guide(self): return _rpc('coder', {'action': 'design_guide'})",
         "coder = _CoderRPC()",
+        "def retrieve(ref_id, query='', offset=0, limit=3200): return _rpc('retrieve_ccr', {'ref_id': ref_id, 'query': query, 'offset': offset, 'limit': limit})",
+        "def crusher_stats(): return _rpc('crusher_stats', {})",
     ]
     shim_path.write_text("\n".join(shim_lines) + "\n", encoding="utf-8", newline="\n")
     return shim_path
