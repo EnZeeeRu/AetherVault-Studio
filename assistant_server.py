@@ -13353,4 +13353,11 @@ def api_launch_chromium_app_window(request: Request = None):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=SERVER_PORT)
+    if sys.stdin is None:
+        sys.stdin = open(os.devnull, "r", encoding="utf-8")
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    _has_tty = hasattr(sys.stdout, "isatty") and bool(sys.stdout.isatty())
+    uvicorn.run(app, host="0.0.0.0", port=SERVER_PORT, use_colors=_has_tty)

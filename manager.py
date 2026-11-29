@@ -21,6 +21,25 @@ import webbrowser
 import urllib.error
 import urllib.request
 from pathlib import Path
+import traceback
+
+# Windows pythonw.exe sets sys.stdin/stdout/stderr to None — bind safe fallbacks immediately so nothing can CTD!
+_RUNNING_WINDOWLESS = (sys.stdout is None or sys.stderr is None or sys.stdin is None)
+if sys.stdin is None:
+    try:
+        sys.stdin = open(os.devnull, "r", encoding="utf-8")
+    except Exception:
+        pass
+if sys.stdout is None:
+    try:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    except Exception:
+        pass
+if sys.stderr is None:
+    try:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    except Exception:
+        pass
 
 BOOTSTRAPPER_TAG = "Bootstrapper"
 DEFAULT_GITHUB_REPO = "EnZeeeRu/AetherVault-Studio"
@@ -1598,6 +1617,31 @@ def run_direct_steam_launch():
     return 0
 
 
+def _report_fatal_launcher_error(exc: Exception):
+    tb = traceback.format_exc()
+    log_p = STOCK_VAULT / "launcher_crash.log"
+    try:
+        STOCK_VAULT.mkdir(parents=True, exist_ok=True)
+        log_p.write_text(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Fatal Launcher Error:\n{tb}\n", encoding="utf-8")
+    except Exception:
+        pass
+    if IS_WINDOWS and _RUNNING_WINDOWLESS and hasattr(ctypes, "windll"):
+        try:
+            ctypes.windll.user32.MessageBoxW(
+                0,
+                f"AetherVault Studio Launcher hit an error:\n\n{type(exc).__name__}: {exc}\n\nFull log saved to:\n{log_p}",
+                "AetherVault Studio — Launcher Error",
+                0x10,
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            sys.stderr.write(tb + "\n")
+        except Exception:
+            pass
+
+
 def main():
     os.chdir(ROOT_DIR)
     snap_info = boot_stock_check()
@@ -1605,12 +1649,22 @@ def main():
         return 0
     if "--direct" in sys.argv or "--app" in sys.argv:
         return run_direct_steam_launch()
-    force_cli = ("--cli" in sys.argv) or (not sys.stdin.isatty() and not IS_WINDOWS)
+    has_tty = (sys.stdin is not None) and hasattr(sys.stdin, "isatty") and bool(sys.stdin.isatty())
+    force_cli = ("--cli" in sys.argv) or ((not IS_WINDOWS) and (not has_tty))
     if not force_cli:
         if launch_desktop_gui(snap_info):
             return 0
+        # If Tkinter is unavailable while running windowless (pythonw.exe), launch directly instead of crashing on CLI input()!
+        if _RUNNING_WINDOWLESS:
+            return run_direct_steam_launch()
     return run_cli(snap_info)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except Exception as _fatal_exc:
+        _report_fatal_launcher_error(_fatal_exc)
+        raise SystemExit(1)

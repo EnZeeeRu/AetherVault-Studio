@@ -42,7 +42,12 @@ if not defined PYW_CMD (
     for %%F in ("%PY_CMD%") do if exist "%%~dpFpythonw.exe" set "PYW_CMD=%%~dpFpythonw.exe"
 )
 
-echo %* | findstr /I "--cli" >nul && (
+set "USE_CLI=0"
+for %%A in (%*) do (
+    if /I "%%~A"=="--cli" set "USE_CLI=1"
+)
+
+if "%USE_CLI%"=="1" (
     "%PY_CMD%" "%~dp0manager.py" %*
     exit /b %errorlevel%
 )
