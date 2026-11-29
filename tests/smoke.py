@@ -142,6 +142,8 @@ def main() -> int:
         if _pf.name == "smoke.py":
             continue
         assert "shell=True" not in _pf.read_text(encoding="utf-8"), f"Unsafe shell=True found in {_pf.name}!"
+    _srv_src_chk = (ROOT / "assistant_server.py").read_text(encoding="utf-8")
+    assert 'url = f"/custom_assets/' not in _srv_src_chk, "Broken plural /custom_assets/ URL detected in assistant_server.py!"
     print(f"[PASS 1/7] Syntax, AST, Undefined-Name, Zero-shell=True & FastAPI Route Signature checks passed for {len(py_files)} Python files.")
 
     # 2. Verify zero deprecated files or stale references
@@ -327,7 +329,7 @@ def main() -> int:
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
         "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
-        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn"
+        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn", "avs-asset-crop-modal", "crop-pop-canvas", "crop-pop-zoom", "crop-pop-x", "crop-pop-y", "crop-pop-opacity", "pin-assistant-model", "pin-roleplay-model", "cfg-dual-preload", "dual-pool-pill"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     # Permanent Strict JavaScript Tokenizer & Syntax Gate (catches unclosed try/catch, braces, strings & templates!)

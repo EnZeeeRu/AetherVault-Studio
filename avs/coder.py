@@ -1,5 +1,5 @@
 """
-avs/coder.py — AetherVault Studio Coding Agent Workspace, Isolated Sandbox Test Runner & .ZIP Packager (v7.10 Lamppost).
+avs/coder.py — AetherVault Studio Coding Agent Workspace, Isolated Sandbox Test Runner & .ZIP Packager (v7.13 Lamppost).
 100% Python Standard Library (`ast`, `py_compile`, `subprocess`, `zipfile`, `hashlib`, `json`).
 Provides:
   - Sandboxed project directory `coded_projects/<project>/` with strict path-traversal guards.

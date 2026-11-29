@@ -37,6 +37,7 @@ import re
 import time
 import html
 import json
+import urllib.parse
 import secrets
 import shutil
 import zipfile
@@ -62,7 +63,7 @@ try:
     import pymupdf as fitz  # Modern PyMuPDF API (no deprecation warning)
 except ImportError:
     import fitz
-from PIL import Image, ImageGrab
+from PIL import Image, ImageGrab, ImageOps
 try:
     from bs4 import BeautifulSoup
 except ImportError:
@@ -127,7 +128,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.10"
+APP_VERSION = "7.13"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -361,6 +362,9 @@ DEFAULT_CONFIG = {
     "failsafe_model": "gemma-4-E4B-it-Q4_K_M.gguf",
     "api_daily_soft_cap": 1000000,
     "workspace_mode": "assistant",
+    "assistant_model": "",
+    "roleplay_model": "",
+    "dual_model_preload": False,
     "workbench_trust": "safe_auto",
     "auto_web_search": True,
     "unrestricted_tokens": True,
@@ -423,6 +427,10 @@ def load_workspace_config() -> dict:
             if merged.get("kv_cache_q8") is True and not merged.get("flash_attn", False):
                 merged["kv_cache_q8"] = False
                 print("[CONFIG AUTO-HEAL] Reset legacy kv_cache_q8=True -> False for fast native FP16 KV decode.", flush=True)
+            for _ak in ("avatar_url", "wallpaper_url"):
+                _av = str(merged.get(_ak) or "")
+                if _av.startswith("/custom_assets/"):
+                    merged[_ak] = "/custom_asset/" + _av[len("/custom_assets/"):]
             return merged
         except Exception as e:
             print(f"[CONFIG WARNING] Failed to parse workspace_config.json ({e}), using defaults.")
@@ -469,7 +477,9 @@ PRIORITY_CACHE = {
 
 STATE = {
     "llm": None,
+    "llm_pool": {},
     "current_model": None,
+    "handoff_count_turn": 0,
     "gpu_offload": bool(llama_supports_gpu_offload()),
     "loading_model": False,
     "last_activity_ts": time.time(),
@@ -1854,6 +1864,18 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
             temp_dir=TEMP_SESSION_DIR,
         )
         return {"ok": bool(r_ccr.get("ok")), "result": r_ccr, "error": r_ccr.get("error", "")}
+    elif act == "handoff":
+        return {"ok": True, "result": execute_model_handoff(str(args.get("target_mode") or "assistant"), str(args.get("reason") or ""))}
+    elif act == "models":
+        return {"ok": True, "result": {"active": STATE.get("current_model"), "pool": list((STATE.get("llm_pool") or {}).keys()), "assistant_model": WORKSPACE_CFG.get("assistant_model", ""), "roleplay_model": WORKSPACE_CFG.get("roleplay_model", ""), "dual_preload": bool(WORKSPACE_CFG.get("dual_model_preload", False)), "installed": list_local_models()}}
+    elif act == "load_model":
+        nm = str(args.get("name") or "").strip()
+        avail = list_local_models()
+        hit = next((m for m in avail if m.lower() == nm.lower() or nm.lower() in m.lower()), "")
+        if not hit:
+            return {"ok": False, "error": f"No .gguf matching '{nm}' in /models."}
+        res_lm = load_local_model(hit)
+        return {"ok": bool(res_lm), "result": f"Loaded {res_lm}" if res_lm else "Load failed"}
     elif act == "crusher_stats":
         return {"ok": True, "result": avs_crusher.get_stats()}
     elif act == "lore":
@@ -2185,8 +2207,9 @@ def apply_studio_toggle(setting: str, value) -> str:
         WORKSPACE_CFG["workspace_mode"] = target
         STATE["workspace_mode"] = target
         save_workspace_config(WORKSPACE_CFG)
+        swap_msg = ensure_mode_model_active(target, async_if_cold=False)
         STATE["ui_sync_needed"] = True
-        return f"Switched Workspace Mode -> '{target}' ({'Assistant & Python Workbench' if target == 'assistant' else 'Roleplay & Lore'})."
+        return f"Switched Workspace Mode -> '{target}' ({'Assistant & Python Workbench' if target == 'assistant' else 'Roleplay & Lore'})." + (f" {swap_msg}" if swap_msg else "")
 
     if key in ("workbench_trust", "trust", "trust_mode", "pc_control", "pc_mode", "full_pc", "full_pc_mode", "full_control", "safe_auto", "safe_mode", "workbench_mode"):
         if key in ("full_pc", "full_pc_mode", "full_control", "pc_control", "pc_mode"):
@@ -2212,6 +2235,36 @@ def apply_studio_toggle(setting: str, value) -> str:
         save_workspace_config(WORKSPACE_CFG)
         STATE["ui_sync_needed"] = True
         return f"Switched Workbench Trust -> '{target}' ({'🔓 Full PC Control' if target == 'full_pc' else '🛡️ Safe Auto'})."
+
+    if key in ("dual_model_preload", "dual_preload", "preload_both", "dual_resident"):
+        b = _to_bool(value)
+        WORKSPACE_CFG["dual_model_preload"] = b
+        save_workspace_config(WORKSPACE_CFG)
+        if not b:
+            cur_m = STATE.get("current_model")
+            pool = STATE.get("llm_pool") or {}
+            for k in list(pool.keys()):
+                if k != cur_m:
+                    pool.pop(k, None)
+            gc.collect()
+        STATE["ui_sync_needed"] = True
+        return f"Dual-Resident Preload -> {'ON (0ms mode switching)' if b else 'OFF (Single-Slot Hot-Swap)'}."
+
+    if key in ("assistant_model", "roleplay_model"):
+        val_clean = str(value or "").strip()
+        if val_clean.lower() in ("none", "clear", "auto", ""):
+            WORKSPACE_CFG[key] = ""
+            save_workspace_config(WORKSPACE_CFG)
+            STATE["ui_sync_needed"] = True
+            return f"Cleared pinned {key}."
+        avail = list_local_models()
+        match = next((m for m in avail if m.lower() == val_clean.lower() or val_clean.lower() in m.lower()), "")
+        if not match:
+            return f"⚠️ No local .gguf matching '{val_clean}' found in /models."
+        WORKSPACE_CFG[key] = match
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Pinned {key} -> '{match}'."
 
     if key in ("offline_mode", "offline"):
         b = _to_bool(value)
@@ -3777,6 +3830,9 @@ class _LiveInProcessVault:
         return _CoderBridge()
 
     def toggles(self): return get_current_studio_toggles()
+    def handoff(self, target_mode="assistant", reason=""): return execute_model_handoff(str(target_mode), str(reason or ""))
+    def models(self): return {"active": STATE.get("current_model"), "pool": list((STATE.get("llm_pool") or {}).keys()), "assistant_model": WORKSPACE_CFG.get("assistant_model", ""), "roleplay_model": WORKSPACE_CFG.get("roleplay_model", ""), "dual_preload": bool(WORKSPACE_CFG.get("dual_model_preload", False)), "installed": list_local_models()}
+    def load_model(self, name): return load_local_model(str(name)) or "Model not found"
     def retrieve(self, ref_id, query="", offset=0, limit=3200): return avs_crusher.retrieve_raw(str(ref_id), query=str(query or ""), offset=int(offset or 0), limit=int(limit or 3200), temp_dir=TEMP_SESSION_DIR)
     def crusher_stats(self): return avs_crusher.get_stats()
 
@@ -5879,7 +5935,20 @@ def _is_gemma_family_model(model_name: str) -> bool:
     return any(k in low for k in ("gemma", "gemma4", "bolt-e4b", "nemotron-3.5-bolt", "nemotron_3.5_bolt", "nemotron-bolt"))
 
 
-def load_local_model(filename: str):
+def _can_keep_dual_resident(model_path: Path) -> bool:
+    """Checks whether Dual-Resident Preload is enabled and system has safe RAM headroom."""
+    if not bool(WORKSPACE_CFG.get("dual_model_preload", False)):
+        return False
+    try:
+        import psutil as _psutil
+        need_bytes = int(model_path.stat().st_size * 1.15)
+        avail_bytes = int(_psutil.virtual_memory().available)
+        return avail_bytes >= max(need_bytes, 2 * 1024 * 1024 * 1024)
+    except Exception:
+        return True
+
+
+def load_local_model(filename: str, keep_resident: bool = None):
     if Llama is None:
         format_predetermined_error("ERR_ENGINE_CRASH", "llama-cpp-python is not installed in .venv yet. Click 'Switch Engine Backend' or 'Setup .venv' in the Manager!")
         return None
@@ -5887,15 +5956,40 @@ def load_local_model(filename: str):
     if not model_path.exists() or not model_path.is_file():
         return None
 
+    pool = STATE.setdefault("llm_pool", {})
+    if model_path.name in pool and pool[model_path.name] is not None:
+        with LLM_LOCK:
+            STATE["llm"] = pool[model_path.name]
+            STATE["current_model"] = model_path.name
+            STATE["idle_sleeping"] = False
+            STATE["last_activity_ts"] = time.time()
+            WORKSPACE_CFG["last_loaded_model"] = model_path.name
+            save_workspace_config(WORKSPACE_CFG)
+            STATE["ui_sync_needed"] = True
+        print(f"[MODEL POOL] Instant 0ms switch -> {model_path.name} (resident in pool: {list(pool.keys())})", flush=True)
+        return model_path.name
+
+    dual_ok = _can_keep_dual_resident(model_path) if keep_resident is None else bool(keep_resident)
     STATE["loading_model"] = True
     STATE["gpu_offload"] = bool(llama_supports_gpu_offload())
     accel = "VULKAN GPU (-1 layers)" if STATE["gpu_offload"] else "CPU Multi-Thread"
     set_step(f"Loading {model_path.name} ({accel})...")
     try:
         with LLM_LOCK:
-            if STATE["llm"] is not None:
-                STATE["llm"] = None
-                gc.collect()
+            if not dual_ok:
+                if STATE["llm"] is not None or pool:
+                    STATE["llm"] = None
+                    pool.clear()
+                    gc.collect()
+            else:
+                while len(pool) >= 2:
+                    pinned_set = {
+                        str(WORKSPACE_CFG.get("assistant_model") or "").strip(),
+                        str(WORKSPACE_CFG.get("roleplay_model") or "").strip(),
+                    }
+                    evict_k = next((k for k in list(pool.keys()) if k not in pinned_set), next(iter(pool.keys())))
+                    pool.pop(evict_k, None)
+                    gc.collect()
 
             cfg = get_governor_settings("deep")
             t0 = time.time()
@@ -5945,6 +6039,8 @@ def load_local_model(filename: str):
                     use_mmap=False,
                     verbose=False
                 )
+            if STATE.get("llm") is not None:
+                STATE.setdefault("llm_pool", {})[model_path.name] = STATE["llm"]
             STATE["current_model"] = model_path.name
             STATE["idle_sleeping"] = False
             STATE["last_activity_ts"] = time.time()
@@ -5968,6 +6064,8 @@ def unload_local_model(reason: str = "Manual unload") -> dict:
     with LLM_LOCK:
         if STATE.get("llm") is not None:
             STATE["llm"] = None
+        if STATE.get("llm_pool"):
+            STATE["llm_pool"].clear()
         if prev_name:
             STATE["last_unloaded_model"] = prev_name
         STATE["current_model"] = None
@@ -5981,6 +6079,75 @@ def unload_local_model(reason: str = "Manual unload") -> dict:
     if prev_name:
         print(f"[IDLE SLEEP] Unloaded '{prev_name}' ({reason}) -> RAM/VRAM freed!", flush=True)
     return {"ok": True, "unloaded": prev_name, "reason": reason}
+
+def get_mode_pinned_model(mode: str = None) -> str:
+    m = (mode or WORKSPACE_CFG.get("workspace_mode") or "assistant").strip().lower()
+    key = "roleplay_model" if m == "roleplay" else "assistant_model"
+    return str(WORKSPACE_CFG.get(key) or "").strip()
+
+
+def ensure_mode_model_active(mode: str = None, async_if_cold: bool = False) -> str:
+    """Switches to the pinned specialist GGUF for Assistant or Roleplay mode (0ms if resident in llm_pool!)."""
+    m = (mode or WORKSPACE_CFG.get("workspace_mode") or "assistant").strip().lower()
+    b_mode = WORKSPACE_CFG.get("brain_mode", "local_only")
+    if b_mode == "smart_api":
+        return ""
+    pinned = get_mode_pinned_model(m)
+    if not pinned:
+        return ""
+    if STATE.get("current_model") == pinned and STATE.get("llm") is not None:
+        return f"Already on {m} model ({pinned})."
+    pool = STATE.get("llm_pool") or {}
+    if pinned in pool and pool[pinned] is not None:
+        load_local_model(pinned)
+        return f"⚡ Instant 0ms swap -> {pinned} ({m} mode)"
+    if not resolve_local_model_path(pinned).exists():
+        return f"⚠️ Pinned {m} model '{pinned}' not found in /models."
+    if async_if_cold and not STATE.get("loading_model"):
+        threading.Thread(target=load_local_model, args=(pinned,), daemon=True).start()
+        return f"⏳ Loading {m} model '{pinned}' in background..."
+    res = load_local_model(pinned)
+    return f"🔄 Hot-swapped -> {res} ({m} mode)" if res else f"⚠️ Could not load '{pinned}'."
+
+
+def preload_dual_mode_models() -> dict:
+    """Preloads both pinned Assistant & Roleplay models into `STATE['llm_pool']` so mode switching is 0ms."""
+    a_m = str(WORKSPACE_CFG.get("assistant_model") or "").strip()
+    r_m = str(WORKSPACE_CFG.get("roleplay_model") or "").strip()
+    targets = [m for m in (a_m, r_m) if m]
+    if not targets:
+        return {"ok": False, "error": "Pin at least one Assistant or Roleplay model first."}
+    WORKSPACE_CFG["dual_model_preload"] = True
+    save_workspace_config(WORKSPACE_CFG)
+    loaded = []
+    for m_name in dict.fromkeys(targets):
+        if resolve_local_model_path(m_name).exists():
+            res = load_local_model(m_name, keep_resident=True)
+            if res:
+                loaded.append(res)
+    ensure_mode_model_active(WORKSPACE_CFG.get("workspace_mode", "assistant"), async_if_cold=False)
+    STATE["ui_sync_needed"] = True
+    pool_keys = list((STATE.get("llm_pool") or {}).keys())
+    return {"ok": bool(loaded), "loaded": loaded, "pool": pool_keys, "message": f"Dual-Resident Pool ready ({len(pool_keys)} loaded): {', '.join(pool_keys)}"}
+
+
+def execute_model_handoff(target_mode: str, reason: str = "") -> str:
+    """
+    Model-Initiated Tag-Team Handoff with Anti-Ping-Pong Guardrail (max 1 automatic handoff per turn):
+    Allows Gemma (Roleplay) to hand off tool/coding tasks to Nemotron Bolt (Assistant) and vice versa.
+    """
+    t_mode = "roleplay" if any(k in str(target_mode or "").lower() for k in ("role", "rp", "lore", "story")) else "assistant"
+    if int(STATE.get("handoff_count_turn") or 0) >= 1:
+        return f"🛡️ Anti-Ping-Pong Guard: Already handed off once this turn (staying in {WORKSPACE_CFG.get('workspace_mode', 'assistant')} mode)."
+    STATE["handoff_count_turn"] = int(STATE.get("handoff_count_turn") or 0) + 1
+    WORKSPACE_CFG["workspace_mode"] = t_mode
+    STATE["workspace_mode"] = t_mode
+    save_workspace_config(WORKSPACE_CFG)
+    swap_note = ensure_mode_model_active(t_mode, async_if_cold=False)
+    STATE["ui_sync_needed"] = True
+    rsn = f" (Reason: {reason.strip()[:120]})" if (reason or "").strip() else ""
+    return f"🤝 Handoff -> {t_mode.upper()} mode{rsn}. {swap_note}".strip()
+
 
 def touch_activity(wake_model: bool = False):
     """Marks activity timestamp; optionally auto-reloads the sleeping GGUF model on demand."""
@@ -7284,7 +7451,12 @@ def _tg_edit_or_send_status(token: str, chat_id: str, status_msg_id: int, text: 
 _TG_REGISTERED_TOKENS = set()
 
 TELEGRAM_BOT_COMMANDS = [
-    {"command": "menu", "description": "🎛️ Open AetherVault Quick Control Panel"},
+    {"command": "menu", "description": "🎛️ Open Streamlined Pocket Remote"},
+    {"command": "models", "description": "🧠 Switch models, mode pins & Dual Preload"},
+    {"command": "load", "description": "⚡ Load a local .gguf model by name or #"},
+    {"command": "mode", "description": "🎭 Toggle Assistant ↔ Roleplay mode"},
+    {"command": "toggles", "description": "🎛️ Flip Studio toggles with 1-tap buttons"},
+    {"command": "sendfile", "description": "📤 Send a local Vault/Explorer file to Telegram"},
     {"command": "thought", "description": "🧠 Show thought & tool process of last reply"},
     {"command": "status", "description": "📊 Check active model, RAM & mode"},
     {"command": "specs", "description": "🖥️ Deep hardware & GPU/VRAM specs"},
@@ -7441,7 +7613,7 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
 
     ai_n = WORKSPACE_CFG.get("ai_name", "Aether")
     usr_n = WORKSPACE_CFG.get("user_name", "Creator")
-    STATE["stop_requested"] = False
+    STATE["stop_requested"] = False; STATE["handoff_count_turn"] = 0
     STATE["last_user_msg"] = user_text
 
     with get_db() as conn:
@@ -7748,7 +7920,9 @@ def telegram_polling_worker():
                 if text.startswith("__ARGO_CB__:"):
                     _, mid_s, argo_cmd = text.split(":", 2)
                     mid_i = int(mid_s) if mid_s.isdigit() else 0
+                    view_n = "home"
                     page_n = 1
+                    toast_note = ""
                     if argo_cmd == "argo:new":
                         new_sid = f"telegram_{chat_id}_{int(time.time())}"
                         new_title = f"📱 TG Chat {time.strftime('%m/%d %H:%M')}"
@@ -7756,22 +7930,59 @@ def telegram_polling_worker():
                             conn.execute("INSERT OR IGNORE INTO chat_sessions (id, title) VALUES (?, ?)", (new_sid, new_title))
                             conn.commit()
                         TELEGRAM_ACTIVE_THREADS[chat_id] = new_sid
+                        view_n = "chats"
                     elif argo_cmd.startswith("argo:pick:"):
                         TELEGRAM_ACTIVE_THREADS[chat_id] = argo_cmd.split("argo:pick:", 1)[1].strip()
+                        view_n = "chats"
+                    elif argo_cmd.startswith("argo:view:"):
+                        view_n = argo_cmd.split(":", 2)[2].strip() or "home"
                     elif argo_cmd == "argo:toggle_dlna":
                         apply_studio_toggle("dlna_enabled", not DLNA_SERVER.running)
+                        view_n = "toggles"
                     elif argo_cmd == "argo:toggle_cloud":
                         cur_c = bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True))
                         apply_studio_toggle("cloud_enabled", not cur_c)
+                        view_n = "toggles"
                     elif argo_cmd == "argo:toggle_mode":
                         cur_m = WORKSPACE_CFG.get("workspace_mode", "assistant")
-                        apply_studio_toggle("workspace_mode", "roleplay" if cur_m == "assistant" else "assistant")
+                        toast_note = apply_studio_toggle("workspace_mode", "roleplay" if cur_m == "assistant" else "assistant")
+                        view_n = "home"
+                    elif argo_cmd == "argo:preload_dual":
+                        pd_res = preload_dual_mode_models()
+                        toast_note = pd_res.get("message") or pd_res.get("error") or ""
+                        view_n = "models"
+                    elif argo_cmd.startswith("argo:loadidx:"):
+                        try:
+                            li = int(argo_cmd.rsplit(":", 1)[1])
+                            avail = list_local_models()
+                            if 0 <= li < len(avail):
+                                res_lm = load_local_model(avail[li])
+                                toast_note = f"✅ Loaded {res_lm}" if res_lm else "⚠️ Failed to load model."
+                        except Exception as le:
+                            toast_note = f"⚠️ {le}"
+                        view_n = "models"
+                    elif argo_cmd.startswith("argo:set:"):
+                        parts_s = argo_cmd.split(":", 3)
+                        if len(parts_s) == 4:
+                            sk, sv = parts_s[2], parts_s[3]
+                            if sk == "workbench_trust" and sv == "full_pc":
+                                WORKSPACE_CFG["workbench_trust"] = "full_pc"
+                                STATE["workbench_trust"] = "full_pc"
+                                save_workspace_config(WORKSPACE_CFG)
+                                STATE["ui_sync_needed"] = True
+                                toast_note = "🔓 Workbench Trust -> Full PC"
+                            else:
+                                toast_note = apply_studio_toggle(sk, sv)
+                            view_n = "models" if sk in ("workspace_mode", "brain_mode", "dual_model_preload") else "toggles"
                     elif argo_cmd.startswith("argo:chats:"):
+                        view_n = "chats"
                         try:
                             page_n = int(argo_cmd.rsplit(":", 1)[1])
                         except Exception:
                             page_n = 1
-                    p_txt, p_kb = _tg_build_argo_panel(chat_id, page=page_n)
+                    p_txt, p_kb = _tg_build_argo_panel(chat_id, view=view_n, page=page_n)
+                    if toast_note:
+                        p_txt = f"{p_txt}\n\nℹ️ {toast_note[:220]}"
                     if mid_i:
                         _tg_api_post(token, "editMessageText", {"chat_id": chat_id, "message_id": mid_i, "text": p_txt, "reply_markup": p_kb}, timeout=10)
                     else:
@@ -7819,8 +8030,12 @@ def telegram_polling_worker():
                         text = "[User sent a photo]"
                         low_t = text.lower()
 
+                if low_t in ("/models", "/toggles"):
+                    p_txt, p_kb = _tg_build_argo_panel(chat_id, view=low_t.lstrip("/"), page=1)
+                    _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": p_txt, "reply_markup": p_kb}, timeout=10)
+                    continue
                 if low_t in ("/start", "/help", "/menu", "/panel"):
-                    p_txt, p_kb = _tg_build_argo_panel(chat_id, page=1)
+                    p_txt, p_kb = _tg_build_argo_panel(chat_id, view="home", page=1)
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": p_txt, "reply_markup": p_kb}, timeout=10)
                     continue
 
@@ -7983,7 +8198,44 @@ def telegram_polling_worker():
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "⏹️ Stop signal sent — cancelling active generation."}, timeout=10)
                     continue
 
-                if low_t in ("/status", "/specs", "/queue", "/update", "/checkupdate", "/checkupdates", "/unload", "/wake") or low_t.startswith(("/sleep", "/update ", "/py ", "/toggle ", "/inject ", "/log")):
+                if low_t.startswith("/sendfile "):
+                    want_sf = text.split(None, 1)[1].strip()
+                    sf_hit = None
+                    for r_obj in avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=True):
+                        r_path = Path(r_obj["path"])
+                        if not r_path.exists():
+                            continue
+                        cand = (r_path / want_sf).resolve()
+                        if cand.is_file() and (r_path.resolve() in cand.parents or cand == r_path.resolve()):
+                            sf_hit = cand
+                            break
+                    if not sf_hit:
+                        for base_f in (BASE_DIR / "vault_files", BASE_DIR / "downloaded_media", BASE_DIR / "coded_projects", PDF_DIR):
+                            if base_f.exists():
+                                for cand in base_f.rglob("*"):
+                                    if cand.is_file() and want_sf.lower() in cand.name.lower():
+                                        sf_hit = cand
+                                        break
+                            if sf_hit:
+                                break
+                    if not sf_hit:
+                        _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ Could not find '{want_sf}' in Vault/Explorer folders."}, timeout=10)
+                    elif sf_hit.stat().st_size > 48 * 1024 * 1024:
+                        _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ '{sf_hit.name}' is {sf_hit.stat().st_size // (1024*1024)} MB (Telegram Bot API cap is 50 MB). Download via Wi-Fi LAN instead!"}, timeout=10)
+                    else:
+                        try:
+                            with open(sf_hit, "rb") as fh_sf:
+                                requests.post(
+                                    f"https://api.telegram.org/bot{token}/sendDocument",
+                                    data={"chat_id": chat_id, "caption": f"📤 {sf_hit.name}"},
+                                    files={"document": (sf_hit.name, fh_sf)},
+                                    timeout=35,
+                                )
+                        except Exception as sfe:
+                            _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ Upload failed: {sfe}"}, timeout=10)
+                    continue
+
+                if low_t in ("/status", "/specs", "/queue", "/update", "/checkupdate", "/checkupdates", "/unload", "/wake", "/mode") or low_t.startswith(("/sleep", "/update ", "/py ", "/toggle ", "/inject ", "/log", "/load ", "/mode ")):
                     term_res = api_terminal_exec({"command": "/telegram" if low_t == "/queue" else text})
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": (term_res.get("output") or "Done")[:4000]}, timeout=15)
                     continue
@@ -8321,6 +8573,7 @@ def get_fast_heartbeat():
         "indexing_files": bool(STATE.get("indexing_files", False)),
         "current_step": STATE["current_step"],
         "current_model": STATE["current_model"],
+        "llm_pool": list((STATE.get("llm_pool") or {}).keys()),
         "active_api_label": STATE.get("active_api_label", ""),
         "gpu_offload": bool(STATE["gpu_offload"]),
         "ram": get_system_ram_info(),
@@ -8692,6 +8945,39 @@ def api_terminal_exec(payload: dict):
             "  /tunnel                   Check remote tunnel status & mobile access guide\n"
             "  /sh <shell_cmd>           Run host shell command (requires Full PC trust)"
         )}
+    if cmd == "/models":
+        avail = list_local_models()
+        pool = list((STATE.get("llm_pool") or {}).keys())
+        lines_m = [
+            f"[MODELS] Active: {STATE.get('current_model') or 'None'} | Brain: {WORKSPACE_CFG.get('brain_mode', 'local_only')}",
+            f"  Pins: Assistant={WORKSPACE_CFG.get('assistant_model') or 'Auto'} | Roleplay={WORKSPACE_CFG.get('roleplay_model') or 'Auto'}",
+            f"  Pool ({'Dual-Resident' if WORKSPACE_CFG.get('dual_model_preload') else 'Single-Slot'}): {', '.join(pool) or 'Empty'}",
+            "  Installed (/models):"
+        ]
+        for idx_m, fn_m in enumerate(avail, 1):
+            mk = "▶ " if fn_m == STATE.get("current_model") else ("⚡ " if fn_m in pool else "  ")
+            lines_m.append(f"  {mk}{idx_m}. {fn_m}")
+        if not avail:
+            lines_m.append("  (No .gguf models in /models)")
+        lines_m.append("Tip: /load <name or #> to load, or /toggle assistant_model <name>")
+        return {"ok": True, "output": "\n".join(lines_m)}
+    if cmd == "/load":
+        if not arg:
+            return {"ok": False, "output": "[USAGE] /load <model_name_or_number>  (run /models to list)"}
+        avail = list_local_models()
+        hit = ""
+        if arg.isdigit() and 1 <= int(arg) <= len(avail):
+            hit = avail[int(arg) - 1]
+        else:
+            hit = next((m for m in avail if m.lower() == arg.lower() or arg.lower() in m.lower()), "")
+        if not hit:
+            return {"ok": False, "output": f"[ERR] No model matching '{arg}'. Run /models to see installed files."}
+        res_lm = load_local_model(hit)
+        return {"ok": bool(res_lm), "output": f"[OK] Active model -> {res_lm} (Pool: {list((STATE.get('llm_pool') or {}).keys())})" if res_lm else f"[ERR] Failed to load {hit}."}
+    if cmd == "/mode":
+        cur_m = WORKSPACE_CFG.get("workspace_mode", "assistant")
+        target_m = ("roleplay" if cur_m == "assistant" else "assistant") if not arg else arg
+        return {"ok": True, "output": apply_studio_toggle("workspace_mode", target_m)}
     if cmd == "/unload":
         res_u = unload_local_model("Terminal /unload")
         return {"ok": res_u.get("ok", True), "output": f"[IDLE SLEEP] Unloaded '{res_u.get('unloaded') or 'none'}' — RAM/VRAM freed!"}
@@ -9376,14 +9662,16 @@ def upload_custom_asset(payload: dict):
     if "," in b64_data:
         b64_data = b64_data.split(",", 1)[1]
 
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     raw_bytes = base64.b64decode(b64_data)
     orig_ext = Path(filename).suffix.lower()
-    if use_original and orig_ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}:
-        out_name = f"custom_{asset_type}_{int(time.time())}{orig_ext}"
+    ts_ms = int(time.time() * 1000)
+    if use_original and orig_ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", ".bmp"}:
+        out_name = f"custom_{asset_type}_{ts_ms}{orig_ext}"
         out_path = ASSETS_DIR / out_name
         out_path.write_bytes(raw_bytes)
     else:
-        out_name = f"custom_{asset_type}_{int(time.time())}.png"
+        out_name = f"custom_{asset_type}_{ts_ms}.png"
         out_path = ASSETS_DIR / out_name
         try:
             img = Image.open(io.BytesIO(raw_bytes))
@@ -9402,11 +9690,8 @@ def upload_custom_asset(payload: dict):
                 if right > left and bottom > top:
                     img = img.crop((left, top, right, bottom))
             if asset_type == "avatar":
-                if max(img.size) > 512:
-                    img = img.resize((512, 512), Image.Resampling.LANCZOS)
-                elif img.size[0] != img.size[1]:
-                    side = min(512, max(img.size))
-                    img = img.resize((side, side), Image.Resampling.LANCZOS)
+                side = min(512, max(img.size)) if max(img.size) <= 512 else 512
+                img = ImageOps.fit(img, (side, side), method=Image.Resampling.LANCZOS)
             elif asset_type == "wallpaper":
                 if max(img.size) > 2560:
                     img.thumbnail((2560, 2560), Image.Resampling.LANCZOS)
@@ -9414,20 +9699,30 @@ def upload_custom_asset(payload: dict):
         except Exception:
             out_path.write_bytes(raw_bytes)
 
-    url = f"/custom_asset/{out_name}"
+    url = f"/custom_asset/{out_name}?t={ts_ms}"
     if asset_type == "avatar":
         WORKSPACE_CFG["avatar_url"] = url
     elif asset_type == "wallpaper":
         WORKSPACE_CFG["wallpaper_url"] = url
+        raw_op = payload.get("wallpaper_opacity")
+        if raw_op is not None:
+            try:
+                WORKSPACE_CFG["wallpaper_opacity"] = max(0.05, min(0.95, round(float(raw_op), 2)))
+            except Exception:
+                pass
+        elif float(WORKSPACE_CFG.get("wallpaper_opacity", 0)) < 0.25:
+            WORKSPACE_CFG["wallpaper_opacity"] = 0.38
     save_workspace_config(WORKSPACE_CFG)
-    return {"ok": True, "url": url, "filename": filename, "config": WORKSPACE_CFG}
+    STATE["ui_sync_needed"] = True
+    return {"ok": True, "url": url, "filename": filename, "config": dict(WORKSPACE_CFG)}
 
 @app.get("/custom_asset/{filename}")
+@app.get("/custom_assets/{filename}")
 def serve_custom_asset(filename: str):
     fpath = ASSETS_DIR / Path(filename).name
     if not fpath.exists():
         raise HTTPException(404, "Asset not found")
-    return FileResponse(str(fpath))
+    return FileResponse(str(fpath), media_type=avs_cloud_files.guess_mime(fpath), headers={"Cache-Control": "no-cache"})
 
 @app.get("/chat_media/{filename}")
 def serve_chat_media(filename: str):
@@ -9983,7 +10278,7 @@ def chat_stream(payload: dict):
     def event_generator():
         ai_name = WORKSPACE_CFG.get("ai_name", "Aether")
         user_name = WORKSPACE_CFG.get("user_name", "Creator")
-        STATE["stop_requested"] = False
+        STATE["stop_requested"] = False; STATE["handoff_count_turn"] = 0
         STATE["last_activity_ts"] = time.time()
         STATE["last_debug"] = {
             "timestamp": time.strftime("%H:%M:%S"),
@@ -11219,7 +11514,7 @@ def api_run_tool_gauntlet(payload: dict):
     include_active = bool((payload or {}).get("include_active", False))
     only_tool = str((payload or {}).get("only_tool") or "").strip()
     def _stream():
-        STATE["stop_requested"] = False
+        STATE["stop_requested"] = False; STATE["handoff_count_turn"] = 0
         for evt in run_tool_gauntlet_generator(include_active=include_active, only_tool=only_tool):
             yield json.dumps(evt, ensure_ascii=False) + "\n"
     return StreamingResponse(_stream(), media_type="application/x-ndjson")
@@ -12523,6 +12818,7 @@ def api_set_workspace_mode(payload: dict):
             wm = "assistant"
         WORKSPACE_CFG["workspace_mode"] = wm
         STATE["workspace_mode"] = wm
+        ensure_mode_model_active(wm, async_if_cold=True)
     if "workbench_trust" in payload:
         wt = (payload.get("workbench_trust") or "safe_auto").strip().lower()
         if wt not in ("safe_auto", "full_pc"):
@@ -12533,8 +12829,46 @@ def api_set_workspace_mode(payload: dict):
     return {
         "ok": True,
         "workspace_mode": WORKSPACE_CFG["workspace_mode"],
-        "workbench_trust": WORKSPACE_CFG["workbench_trust"]
+        "workbench_trust": WORKSPACE_CFG["workbench_trust"],
+        "current_model": STATE.get("current_model"),
+        "llm_pool": list((STATE.get("llm_pool") or {}).keys()),
     }
+
+
+@app.post("/api/models/mode_pins")
+def api_set_mode_model_pins(payload: dict):
+    """Configures pinned specialist GGUFs for Assistant & Roleplay modes + Single-Slot vs Dual-Resident Preload."""
+    pl = payload if isinstance(payload, dict) else {}
+    if "assistant_model" in pl:
+        WORKSPACE_CFG["assistant_model"] = str(pl.get("assistant_model") or "").strip()
+    if "roleplay_model" in pl:
+        WORKSPACE_CFG["roleplay_model"] = str(pl.get("roleplay_model") or "").strip()
+    if "dual_model_preload" in pl:
+        dual_on = bool(pl.get("dual_model_preload"))
+        WORKSPACE_CFG["dual_model_preload"] = dual_on
+        if not dual_on:
+            cur_m = STATE.get("current_model")
+            pool = STATE.get("llm_pool") or {}
+            for k in list(pool.keys()):
+                if k != cur_m:
+                    pool.pop(k, None)
+            gc.collect()
+    save_workspace_config(WORKSPACE_CFG)
+    STATE["ui_sync_needed"] = True
+    return {
+        "ok": True,
+        "assistant_model": WORKSPACE_CFG.get("assistant_model", ""),
+        "roleplay_model": WORKSPACE_CFG.get("roleplay_model", ""),
+        "dual_model_preload": bool(WORKSPACE_CFG.get("dual_model_preload", False)),
+        "llm_pool": list((STATE.get("llm_pool") or {}).keys()),
+        "message": "Saved per-mode model pins!",
+    }
+
+
+@app.post("/api/models/preload_dual")
+def api_preload_dual_models():
+    """Preloads both pinned Assistant & Roleplay GGUFs into the 2-slot resident pool for 0ms mode switching."""
+    return preload_dual_mode_models()
 
 @app.post("/profile/update")
 def api_update_user_profile(payload: dict):
@@ -13321,68 +13655,185 @@ def _tg_list_chat_threads(chat_id: str) -> list:
         out = [{"id": prefix, "title": "📱 Telegram Main Chat"}]
     return out
 
-def _tg_build_argo_panel(chat_id: str, view: str = "chats", page: int = 1) -> tuple:
+def _tg_build_argo_panel(chat_id: str, view: str = "home", page: int = 1) -> tuple:
+    """Streamlined 5-Tab In-Place Telegram Pocket Remote (edits the same message cleanly — zero chat spam!)."""
     ai_n = WORKSPACE_CFG.get("ai_name", "Aether")
     lan_u = f"http://{get_local_lan_ip()}:{SERVER_PORT}"
+    miniapp_u = (WORKSPACE_CFG.get("telegram", {}).get("miniapp_url") or "").strip()
+    ws_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
+    b_mode = WORKSPACE_CFG.get("brain_mode", "local_only")
+    cur_m = STATE.get("current_model") or "None (Sleeping)"
+    pool = list((STATE.get("llm_pool") or {}).keys())
+    dual_on = bool(WORKSPACE_CFG.get("dual_model_preload", False))
     dlna_on = DLNA_SERVER.running
     cloud_on = bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True))
-    ws_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
-    active_sid = _tg_get_active_session(chat_id)
+    trust = WORKSPACE_CFG.get("workbench_trust", "safe_auto")
+    speed = WORKSPACE_CFG.get("speed_preset", "balanced")
+    off_on = bool(STATE.get("offline_mode", False))
+    crusher_on = bool(get_active_guardrails().get("context_crusher", True))
+    v = (view or "home").strip().lower()
 
-    icon_row = [
-        {"text": "💬", "callback_data": "argo:chats:1"},
-        {"text": "📺", "callback_data": "argo:toggle_dlna"},
-        {"text": "☁️", "callback_data": "argo:toggle_cloud"},
-        {"text": "🎵", "callback_data": "avs_tool:spotify_current"},
-        {"text": "📸", "callback_data": "avs_tool:screenshot"},
-        {"text": "🎭", "callback_data": "argo:toggle_mode"},
-        {"text": "📊", "callback_data": "avs_cmd:/status"},
+    nav_bar = [
+        {"text": ("• 🏠" if v == "home" else "🏠"), "callback_data": "argo:view:home"},
+        {"text": ("• 🧠" if v == "models" else "🧠 Models"), "callback_data": "argo:view:models"},
+        {"text": ("• 🎛️" if v == "toggles" else "🎛️ Toggles"), "callback_data": "argo:view:toggles"},
+        {"text": ("• 💬" if v == "chats" else "💬 Chats"), "callback_data": "argo:chats:1"},
     ]
 
-    threads = _tg_list_chat_threads(chat_id)
-    per_page = 6
-    total_pages = max(1, (len(threads) + per_page - 1) // per_page)
-    page = max(1, min(total_pages, int(page)))
-    sliced = threads[(page - 1) * per_page : page * per_page]
+    if v == "models":
+        avail = list_local_models()
+        a_pin = WORKSPACE_CFG.get("assistant_model") or "Auto"
+        r_pin = WORKSPACE_CFG.get("roleplay_model") or "Auto"
+        lines = [
+            f"🧠 {ai_n} • Mode & Models",
+            f"• Active Mode: {'🛠️ Assistant' if ws_mode == 'assistant' else '🎭 Roleplay'}",
+            f"• Active GGUF: {cur_m}",
+            f"• Brain: {b_mode} | Pool: {'Dual-Resident' if dual_on else 'Single-Slot'} ({len(pool)} loaded)",
+            f"• Pins → 🛠️ {a_pin[:28]} | 🎭 {r_pin[:28]}",
+            "",
+            "👇 Tap a model to load (or switch mode/brain):",
+        ]
+        kb = [
+            [
+                {"text": f"{'✅ ' if ws_mode == 'assistant' else ''}🛠️ Assistant", "callback_data": "argo:set:workspace_mode:assistant"},
+                {"text": f"{'✅ ' if ws_mode == 'roleplay' else ''}🎭 Roleplay", "callback_data": "argo:set:workspace_mode:roleplay"},
+            ],
+            [
+                {"text": f"{'✅ ' if b_mode == 'local_only' else ''}🧠 Local", "callback_data": "argo:set:brain_mode:local_only"},
+                {"text": f"{'✅ ' if b_mode == 'hybrid' else ''}⚡ Hybrid", "callback_data": "argo:set:brain_mode:hybrid"},
+                {"text": f"{'✅ ' if b_mode == 'smart_api' else ''}☁️ API", "callback_data": "argo:set:brain_mode:smart_api"},
+            ],
+            [
+                {"text": f"🔒 Dual Preload: {'ON' if dual_on else 'OFF'}", "callback_data": f"argo:set:dual_model_preload:{'false' if dual_on else 'true'}"},
+                {"text": "⚡ Preload Both", "callback_data": "argo:preload_dual"},
+            ],
+        ]
+        for idx_m, fn_m in enumerate(avail[:8]):
+            tag = "▶ " if fn_m == cur_m else ("⚡ " if fn_m in pool else "")
+            short_m = fn_m[:-5] if fn_m.lower().endswith(".gguf") else fn_m
+            kb.append([{"text": f"{tag}{short_m[:36]}", "callback_data": f"argo:loadidx:{idx_m}"}])
+        kb.append([
+            {"text": "💤 Unload RAM", "callback_data": "avs_cmd:/unload"},
+            {"text": "⚡ Wake", "callback_data": "avs_cmd:/wake"},
+        ])
+        kb.append(nav_bar)
+        return "\n".join(lines), {"inline_keyboard": kb}
 
+    if v == "toggles":
+        lines = [
+            f"🎛️ {ai_n} • Studio Toggles",
+            f"• Speed: {speed} | Trust: {trust}",
+            f"• Offline: {'ON' if off_on else 'OFF'} | Context Crusher: {'ON' if crusher_on else 'OFF'}",
+            f"• 📺 DLNA: {'ON' if dlna_on else 'OFF'} | ☁️ Cloud: {'ON' if cloud_on else 'OFF'}",
+            "",
+            "👇 Tap any button to flip instantly:",
+        ]
+        kb = [
+            [
+                {"text": f"{'✅ ' if speed == 'evergreen_raw' else ''}🏎️ Raw", "callback_data": "argo:set:speed_preset:evergreen_raw"},
+                {"text": f"{'✅ ' if speed == 'balanced' else ''}⚖️ Balanced", "callback_data": "argo:set:speed_preset:balanced"},
+                {"text": f"{'✅ ' if speed == 'full_guardrails' else ''}🛡️ Full", "callback_data": "argo:set:speed_preset:full_guardrails"},
+            ],
+            [
+                {"text": f"🛡️ Trust: {'🔓 Full PC' if trust == 'full_pc' else 'Safe Auto'}", "callback_data": f"argo:set:workbench_trust:{'safe_auto' if trust == 'full_pc' else 'full_pc'}"},
+                {"text": f"📴 Offline: {'ON' if off_on else 'OFF'}", "callback_data": f"argo:set:offline_mode:{'false' if off_on else 'true'}"},
+            ],
+            [
+                {"text": f"📺 DLNA: {'ON' if dlna_on else 'OFF'}", "callback_data": "argo:toggle_dlna"},
+                {"text": f"☁️ Cloud: {'ON' if cloud_on else 'OFF'}", "callback_data": "argo:toggle_cloud"},
+            ],
+            [
+                {"text": f"🗜️ Crusher CCR: {'ON' if crusher_on else 'OFF'}", "callback_data": f"argo:set:context_crusher:{'false' if crusher_on else 'true'}"},
+                {"text": "🔄 Check Update", "callback_data": "avs_cmd:/checkupdate"},
+            ],
+            nav_bar,
+        ]
+        return "\n".join(lines), {"inline_keyboard": kb}
+
+    if v == "actions":
+        lines = [
+            f"⚡ {ai_n} • Quick Actions & Files",
+            f"• 📱 Wi-Fi LAN: {lan_u}",
+            "• Commands: /files, /getfile <name>, /sendfile <path>, /models, /load <name>",
+        ]
+        kb = [
+            [
+                {"text": "📸 Screenshot", "callback_data": "avs_tool:screenshot"},
+                {"text": "🎵 Now Playing", "callback_data": "avs_tool:spotify_current"},
+            ],
+            [
+                {"text": "📊 Status", "callback_data": "avs_cmd:/status"},
+                {"text": "🖥️ Specs", "callback_data": "avs_cmd:/specs"},
+                {"text": "⏹️ Stop", "callback_data": "avs_cmd:/stop"},
+            ],
+            [
+                {"text": "📄 Files", "callback_data": "avs_cmd:/files"},
+                {"text": "☁️ Sync Lore", "callback_data": "avs_cmd:/sync"},
+                {"text": "🔄 OTA Update", "callback_data": "avs_cmd:/update"},
+            ],
+        ]
+        if miniapp_u.startswith("https://"):
+            kb.append([{"text": "🚀 Open Studio Mini App", "web_app": {"url": miniapp_u}}])
+        else:
+            kb.append([{"text": f"📱 Wi-Fi LAN: {lan_u}", "callback_data": "avs_info:lan"}])
+        kb.append(nav_bar)
+        return "\n".join(lines), {"inline_keyboard": kb}
+
+    if v == "chats":
+        active_sid = _tg_get_active_session(chat_id)
+        threads = _tg_list_chat_threads(chat_id)
+        per_page = 6
+        total_pages = max(1, (len(threads) + per_page - 1) // per_page)
+        page = max(1, min(total_pages, int(page)))
+        sliced = threads[(page - 1) * per_page : page * per_page]
+        lines = [
+            f"💬 {ai_n} • Telegram Threads [Page {page}/{total_pages}]",
+            "Tap a conversation to switch or start a fresh thread:",
+            "",
+        ]
+        kb = []
+        chat_btns = []
+        for idx_t, th in enumerate(sliced, 1):
+            mark = "🟢 " if th["id"] == active_sid else "▫️ "
+            short_t = th["title"].replace("📱 ", "")[:24]
+            lines.append(f"{mark}{idx_t}. {short_t}")
+            chat_btns.append({"text": f"{'✓ ' if th['id'] == active_sid else ''}{idx_t}. {short_t[:14]}", "callback_data": f"argo:pick:{th['id']}"})
+            if len(chat_btns) == 2:
+                kb.append(chat_btns)
+                chat_btns = []
+        if chat_btns:
+            kb.append(chat_btns)
+        p_nav = [{"text": "🆕 New Chat", "callback_data": "argo:new"}]
+        if page > 1:
+            p_nav.append({"text": "◀ Prev", "callback_data": f"argo:chats:{page - 1}"})
+        if page < total_pages:
+            p_nav.append({"text": "Next ▶", "callback_data": f"argo:chats:{page + 1}"})
+        kb.append(p_nav)
+        kb.append(nav_bar)
+        return "\n".join(lines), {"inline_keyboard": kb}
+
+    short_cm = (cur_m[:-5] if cur_m.lower().endswith(".gguf") else cur_m)[:32]
     lines = [
-        f"⚡ {ai_n} • Quick Hub (v{APP_VERSION})",
-        f"• Chat ID: {chat_id} | Mode: {'🛠️ Assistant' if ws_mode == 'assistant' else '🎭 Roleplay'}",
-        f"• 📺 DLNA: {'ON' if dlna_on else 'OFF'} | ☁️ Cloud: {'ON' if cloud_on else 'OFF'}",
-        f"• 📱 Wi-Fi: {lan_u}",
-        "",
-        "💬 Telegram Chats (tap below to switch):",
+        f"⚡ {ai_n} • Pocket Remote (v{APP_VERSION})",
+        f"• Mode: {'🛠️ Assistant' if ws_mode == 'assistant' else '🎭 Roleplay'} | Brain: {b_mode}",
+        f"• Model: {short_cm} | Pool: {'Dual (' + str(len(pool)) + ')' if dual_on else 'Single'}",
+        f"• Speed: {speed} | 📺 DLNA: {'ON' if dlna_on else 'OFF'} | ☁️ Cloud: {'ON' if cloud_on else 'OFF'}",
     ]
-    kb_rows = []
-    chat_btns = []
-    for idx_t, th in enumerate(sliced, 1):
-        mark = "🟢 " if th["id"] == active_sid else "▫️ "
-        short_t = th["title"].replace("📱 ", "")[:24]
-        lines.append(f"{mark}{idx_t}. {short_t}")
-        chat_btns.append({"text": f"{'✓ ' if th['id'] == active_sid else ''}{idx_t}. {short_t[:14]}", "callback_data": f"argo:pick:{th['id']}"})
-        if len(chat_btns) == 2:
-            kb_rows.append(chat_btns)
-            chat_btns = []
-    if chat_btns:
-        kb_rows.append(chat_btns)
-
-    lines.append(f"\n👇 Tap an icon or chat [Page {page}/{total_pages}]")
-    kb_rows.append(icon_row)
-    nav_row = [{"text": "🆕 New", "callback_data": "argo:new"}]
-    if page > 1:
-        nav_row.append({"text": "⬅️ Prev", "callback_data": f"argo:chats:{page-1}"})
-    nav_row.append({"text": "💤 Unload", "callback_data": "avs_cmd:/unload"})
-    if page < total_pages:
-        nav_row.append({"text": "➡️ Next", "callback_data": f"argo:chats:{page+1}"})
-    else:
-        nav_row.append({"text": "🔄 Update", "callback_data": "avs_cmd:/update"})
-    kb_rows.append(nav_row)
-
-    miniapp_url = (WORKSPACE_CFG.get("telegram", {}).get("miniapp_url") or "").strip()
-    if miniapp_url.startswith("https://"):
-        kb_rows.append([{"text": "🚀 Open Studio Mini App", "web_app": {"url": miniapp_url}}])
-    return "\n".join(lines), {"inline_keyboard": kb_rows}
-
+    kb = [
+        [
+            {"text": "🧠 Mode & Models", "callback_data": "argo:view:models"},
+            {"text": "🎛️ Studio Toggles", "callback_data": "argo:view:toggles"},
+        ],
+        [
+            {"text": "⚡ Quick Actions", "callback_data": "argo:view:actions"},
+            {"text": "💬 Chats", "callback_data": "argo:chats:1"},
+        ],
+        [
+            {"text": f"🔄 Flip to {'🎭 Roleplay' if ws_mode == 'assistant' else '🛠️ Assistant'}", "callback_data": "argo:toggle_mode"},
+            {"text": "⏹️ Stop", "callback_data": "avs_cmd:/stop"},
+        ],
+    ]
+    return "\n".join(lines), {"inline_keyboard": kb}
 
 class _TelegramChatActionHeartbeat:
     def __init__(self, token: str, chat_id: str, action: str = "typing"):
@@ -13707,24 +14158,58 @@ def _apply_cloud_file_as_asset(payload: dict, is_local: bool = True) -> dict:
     kind = str(payload.get("kind") or "avatar").strip().lower()
     if kind not in ("avatar", "wallpaper"):
         return {"ok": False, "error": "kind must be 'avatar' or 'wallpaper'."}
+
     root_id = str(payload.get("root_id") or "").strip()
     rel_path = str(payload.get("rel_path") or "").strip()
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=is_local)
+    local_url = str(payload.get("local_url") or "").strip()
+    target = None
+    err = ""
+
+    # Support applying ANY local image URL opened in Lightbox (/chat_media/, /generated_image/, /cloud/stream/, /custom_asset/)
+    if (not root_id or not rel_path) and local_url:
+        clean_u = urllib.parse.urlparse(local_url).path
+        if clean_u.startswith("/cloud/stream/"):
+            rest = clean_u[len("/cloud/stream/"):]
+            if "/" in rest:
+                r_part, p_part = rest.split("/", 1)
+                root_id = urllib.parse.unquote(r_part)
+                rel_path = urllib.parse.unquote(p_part)
+        elif clean_u.startswith("/chat_media/"):
+            cand = (CHAT_MEDIA_DIR / Path(urllib.parse.unquote(clean_u[len("/chat_media/"):])).name).resolve()
+            if CHAT_MEDIA_DIR.resolve() in cand.parents and cand.is_file():
+                target = cand
+        elif clean_u.startswith("/generated_image/"):
+            cand = (GEN_IMG_DIR / Path(urllib.parse.unquote(clean_u[len("/generated_image/"):])).name).resolve()
+            if GEN_IMG_DIR.resolve() in cand.parents and cand.is_file():
+                target = cand
+        elif clean_u.startswith("/custom_asset/") or clean_u.startswith("/custom_assets/"):
+            fname = Path(urllib.parse.unquote(clean_u.split("/", 2)[-1])).name
+            cand = (ASSETS_DIR / fname).resolve()
+            if ASSETS_DIR.resolve() in cand.parents and cand.is_file():
+                target = cand
+
+    if target is None:
+        _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=is_local)
     if err or not target or not target.is_file():
         return {"ok": False, "error": err or "Image file not found."}
     ext = target.suffix.lower()
     if ext not in avs_cloud_files.IMAGE_EXTS:
         return {"ok": False, "error": f"'{target.name}' is not a supported image format."}
-    out_name = f"{kind}{ext if ext in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.svg', '.bmp') else '.png'}"
+
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    safe_ext = ext if ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", ".bmp") else ".png"
+    out_name = f"{kind}{safe_ext}"
     dest = ASSETS_DIR / out_name
-    shutil.copy2(target, dest)
-    url = f"/custom_assets/{out_name}?t={int(time.time())}"
+    if target.resolve() != dest.resolve():
+        shutil.copy2(target, dest)
+    # Canonical SINGULAR `/custom_asset/` route (matches `@app.get("/custom_asset/{filename}")`) + cache-buster!
+    url = f"/custom_asset/{out_name}?t={int(time.time() * 1000)}"
     if kind == "avatar":
         WORKSPACE_CFG["avatar_url"] = url
     else:
         WORKSPACE_CFG["wallpaper_url"] = url
-        if float(WORKSPACE_CFG.get("wallpaper_opacity", 0)) < 0.12:
-            WORKSPACE_CFG["wallpaper_opacity"] = 0.25
+        if float(WORKSPACE_CFG.get("wallpaper_opacity", 0)) < 0.25:
+            WORKSPACE_CFG["wallpaper_opacity"] = 0.38
     save_workspace_config(WORKSPACE_CFG)
     STATE["ui_sync_needed"] = True
     return {"ok": True, "kind": kind, "url": url, "config": dict(WORKSPACE_CFG), "message": f"Applied '{target.name}' as lossless {kind.title()}!"}

@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.10 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.13 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.10 — Lamppost</h1>
+  <h1>AetherVault Studio v7.13 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.10%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.10 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.13%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.13 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.10 Lamppost`)
+## ✨ Key Features (`v7.13 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.10 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.13 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.10_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.13_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,20 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.10 — Lamppost` (Current Release — Modular Multimedia Explorer Revamp, Telegram Mirror Recovery & Installed-Chromium-First Launcher)
+### 🏮 `v7.13 — Lamppost` (Current Release — Dual-Model Mode Pins, Self-Handoff, Streamlined Telegram Pocket Remote & UI Polish)
+* **🧠 Per-Mode Specialist Models & 2-Slot `llm_pool` (`assistant_server.py`, `ui_studio.html`):** Pin separate local GGUFs for **🛠️ Assistant & Tools** (e.g. Nemotron 3.5 Bolt E4B) and **🎭 Roleplay & Lore** (e.g. Gemma 4 E4B). Choose between **Single-Slot Hot-Swap** (default, VRAM-safe) or opt-in **Dual-Resident Preload** (`POST /api/models/preload_dual`, RAM-checked) to keep both models locked in memory for **0 ms** instant mode switching.
+* **🤝 Model-Initiated Tag-Team Handoff (`vault.handoff`, `vault.load_model`, `vault.models`):** Active models can hand off tasks across Assistant ↔ Roleplay modes with a built-in **1-handoff-per-turn Anti-Ping-Pong Guardrail**.
+* **✈️ Streamlined 5-Tab In-Place Telegram Pocket Remote (`/menu`, `/models`, `/load`, `/mode`, `/toggles`, `/sendfile`):** Replaces the flat button wall with an in-place editing (`editMessageText`) Pocket Remote featuring **🏠 Home**, **🧠 Mode & Models**, **🎛️ Studio Toggles**, **⚡ Quick Actions**, and **💬 Chats**, plus `/sendfile <path>` to pull local Vault/Explorer files straight into Telegram.
+* **✨ UI Artifact Cleanup (`avs/ui/studio.css`):** Replaced bright white OS scrollbars with thin theme-matched dark scrollbars, converted Settings `.modal-tabs` into a clean wrapped pill bar (eliminating the horizontal scrollbar artifact), and dark-themed Leaflet map zoom & attribution controls.
+
+#### Included from `v7.12 — Lamppost`
+* **✂️ Universal Interactive Crop & Position Popup (`#avs-asset-crop-modal`, `avs/ui/media.js`, `POST /upload_asset`):** Clicking **👤 Set Avatar** or **🌄 Set Wallpaper** from **Explorer**, **Image Lightbox** (including Chat Media & Generated Images), or **Web Search** now pops open an interactive Crop & Position window with live drag-to-pan canvas preview, **Zoom / Crop Size**, **Horizontal/Vertical Pan (X/Y)**, **Live Wallpaper Opacity** slider, **✂️ Crop & Apply**, and **✨ Use Original (Lossless)** — routing every source cleanly through the battle-tested `POST /upload_asset` pipeline!
+
+#### Included from `v7.11 — Lamppost`
+* **🖼️ Fixed Broken `/custom_assets/` 404 Route on Set-as-Wallpaper & Set-as-PFP (`assistant_server.py`):** `_apply_cloud_file_as_asset()` previously returned plural `/custom_assets/...` while FastAPI served singular `/custom_asset/{filename}` — causing every Explorer, Lightbox, and Search avatar/wallpaper pick to 404. Fixed to emit canonical `/custom_asset/...`, added a plural `/custom_assets/{filename}` compatibility alias + `Cache-Control: no-cache` + MIME headers, and auto-healed any previously broken `/custom_assets/` URLs on config load.
+* **✨ Universal Lightbox & Instant Visual Refresh (`avs/ui/media.js`, `avs/ui/search.js`, `ui_studio.html`):** Setting PFP/Wallpaper now works from **every** image source (Explorer, Search, Chat Media, Generated Images, Cropper), updates ALL chat-bubble avatars (including text-initial bubbles), prevents portrait aspect-ratio squishing via `ImageOps.fit`, raises default wallpaper opacity floor to `0.38` (slider up to `90%`), and syncs Settings Cropper previews immediately.
+
+#### Included from `v7.10 — Lamppost`
 * **💾 Modular Multimedia Explorer Revamp (`avs/ui/explorer_player.js`, `avs/ui/cloud.js`, `avs/cloud_files.py`):** Fixed the unclosed `try {` JS parse bug that disabled `cloud.js` & `telegram.js`, and rebuilt Explorer as a modular multimedia studio: **Docked Persistent Audio Player Bar** (playlist auto-advance, seek, loop, volume), **Video Studio Modal** (HTTP 206 byte-range seeking, 0.75x–2x speed, Picture-in-Picture, Prev/Next video), **Gallery Lightbox** (keyboard `←`/`→` cycling, instant lossless **Set as Avatar** & **Set as Wallpaper** with immediate live UI update, Send to Chat), **Inline Text/Code Editor** (`POST /api/cloud_files/save_text`, Anti-Ouroboros guarded), **Sorting** (`Name`, `Newest`, `Largest`, `Media Type`), **Inline Rename**, **Up/Refresh**, and live media count badges.
 * **✈️ Telegram Mirror Fixed & Enhanced (`avs/ui/telegram.js`):** Fixed JS parsing, added automatic fresh `/status` fetch on open + **🔄 Refresh** button + live **Bot Connected/Configured** status pill, plus inline audio/image playback in mirrored threads.
 * **🌐 Installed Chromium-Based Browser First + Default Browser Failsafe (`avs/platform_bridge.py`, `manager.py`):** Defaults cleanly to `system_chromium` (Chrome → Edge → Chromium → Vivaldi → Brave → Opera in quiet `--app=` mode, zero forced downloads & zero testing banners), automatically falling back to the OS **default browser** (Firefox/any) if no Chromium browser is installed. Optional `native_webview` & `ungoogled_chromium` remain selectable.

@@ -215,6 +215,13 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const cp = document.getElementById("avs-asset-crop-modal");
+      if (cp && cp.style.display === "flex" && typeof window.closeAssetCropPopup === "function") {
+        window.closeAssetCropPopup(false);
+        return;
+      }
+    }
     const lb = document.getElementById("avs-lightbox");
     if (lb && lb.classList.contains("open")) {
       if (e.key === "Escape") { window.closeMediaLightbox(); return; }
@@ -301,16 +308,328 @@
     };
   }
 
+
+  // =========================================================================
+  // v7.12 UNIVERSAL INTERACTIVE CROP & POSITION POPUP (USES KNOWN-WORKING /upload_asset)
+  // =========================================================================
+  window._assetCropPop = {
+    kind: "avatar",
+    img: null,
+    dataUrl: "",
+    filename: "image.png",
+    cropRect: { x: 0, y: 0, w: 1, h: 1 },
+    prevWallOpacity: null,
+    dragging: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragInitPanX: 50,
+    dragInitPanY: 50,
+    dragBound: false,
+  };
+
+  function _encodeCloudPath(rootId, relPath) {
+    const parts = String(relPath || "").replace(/\\/g, "/").split("/").filter(Boolean).map(encodeURIComponent);
+    return `/cloud/stream/${encodeURIComponent(rootId)}/${parts.join("/")}`;
+  }
+
+  function _bindCropCanvasDragOnce() {
+    const st = window._assetCropPop;
+    if (st.dragBound) return;
+    const frame = document.getElementById("crop-pop-frame");
+    if (!frame) return;
+    st.dragBound = true;
+    frame.addEventListener("pointerdown", (e) => {
+      if (!st.img) return;
+      st.dragging = true;
+      st.dragStartX = e.clientX;
+      st.dragStartY = e.clientY;
+      st.dragInitPanX = parseInt((document.getElementById("crop-pop-x") || {}).value || "50", 10);
+      st.dragInitPanY = parseInt((document.getElementById("crop-pop-y") || {}).value || "50", 10);
+      frame.style.cursor = "grabbing";
+      try { frame.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    frame.addEventListener("pointermove", (e) => {
+      if (!st.dragging) return;
+      const dx = e.clientX - st.dragStartX;
+      const dy = e.clientY - st.dragStartY;
+      const nx = Math.max(0, Math.min(100, Math.round(st.dragInitPanX - dx * 0.45)));
+      const ny = Math.max(0, Math.min(100, Math.round(st.dragInitPanY - dy * 0.45)));
+      const xEl = document.getElementById("crop-pop-x");
+      const yEl = document.getElementById("crop-pop-y");
+      if (xEl) xEl.value = String(nx);
+      if (yEl) yEl.value = String(ny);
+      window.renderAssetCropPopup();
+    });
+    const endDrag = () => {
+      st.dragging = false;
+      frame.style.cursor = "grab";
+    };
+    frame.addEventListener("pointerup", endDrag);
+    frame.addEventListener("pointercancel", endDrag);
+  }
+
+  window.resetAssetCropPopup = function () {
+    const zEl = document.getElementById("crop-pop-zoom");
+    const xEl = document.getElementById("crop-pop-x");
+    const yEl = document.getElementById("crop-pop-y");
+    if (zEl) zEl.value = "100";
+    if (xEl) xEl.value = "50";
+    if (yEl) yEl.value = "50";
+    window.renderAssetCropPopup();
+  };
+
+  window.previewAssetCropOpacity = function (val) {
+    const num = Math.max(0.05, Math.min(0.90, parseFloat(val) || 0.38));
+    const lbl = document.getElementById("crop-pop-op-val");
+    if (lbl) lbl.innerText = Math.round(num * 100) + "%";
+    document.documentElement.style.setProperty("--wall-opacity", String(num));
+  };
+
+  window.renderAssetCropPopup = function () {
+    const st = window._assetCropPop;
+    const canvas = document.getElementById("crop-pop-canvas");
+    if (!st.img || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const zoomPct = parseInt((document.getElementById("crop-pop-zoom") || {}).value || "100", 10) || 100;
+    const panX = (parseInt((document.getElementById("crop-pop-x") || {}).value || "50", 10) || 0) / 100;
+    const panY = (parseInt((document.getElementById("crop-pop-y") || {}).value || "50", 10) || 0) / 100;
+
+    const zLbl = document.getElementById("crop-pop-zoom-val");
+    const xLbl = document.getElementById("crop-pop-x-val");
+    const yLbl = document.getElementById("crop-pop-y-val");
+    if (zLbl) zLbl.innerText = zoomPct + "%";
+    if (xLbl) xLbl.innerText = Math.round(panX * 100) + "%";
+    if (yLbl) yLbl.innerText = Math.round(panY * 100) + "%";
+
+    const iw = st.img.naturalWidth || st.img.width;
+    const ih = st.img.naturalHeight || st.img.height;
+    const targetAspect = canvas.width / canvas.height;
+    const scaleFrac = zoomPct / 100;
+
+    let cropW = iw * scaleFrac;
+    let cropH = cropW / targetAspect;
+    if (cropH > ih * scaleFrac) {
+      cropH = ih * scaleFrac;
+      cropW = cropH * targetAspect;
+    }
+
+    const maxLeft = Math.max(0, iw - cropW);
+    const maxTop = Math.max(0, ih - cropH);
+    const left = maxLeft * panX;
+    const top = maxTop * panY;
+
+    st.cropRect = { x: left / iw, y: top / ih, w: cropW / iw, h: cropH / ih };
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(st.img, left, top, cropW, cropH, 0, 0, canvas.width, canvas.height);
+  };
+
+  window.closeAssetCropPopup = function (keepOpacity) {
+    const modal = document.getElementById("avs-asset-crop-modal");
+    const st = window._assetCropPop;
+    if (modal) modal.style.display = "none";
+    if (!keepOpacity && st.kind === "wallpaper" && st.prevWallOpacity !== null) {
+      document.documentElement.style.setProperty("--wall-opacity", String(st.prevWallOpacity));
+    }
+    st.prevWallOpacity = null;
+  };
+
+  window.openAssetCropPopup = async function (kind, sourceObj) {
+    const modal = document.getElementById("avs-asset-crop-modal");
+    const frame = document.getElementById("crop-pop-frame");
+    const canvas = document.getElementById("crop-pop-canvas");
+    const titleEl = document.getElementById("crop-pop-title");
+    const statusEl = document.getElementById("crop-pop-status");
+    const opRow = document.getElementById("crop-pop-opacity-row");
+    const opInp = document.getElementById("crop-pop-opacity");
+    const opLbl = document.getElementById("crop-pop-op-val");
+    const applyBtn = document.getElementById("crop-pop-apply-btn");
+    const origBtn = document.getElementById("crop-pop-orig-btn");
+    if (!modal || !canvas || !frame) return;
+
+    const isAv = (String(kind || "avatar").toLowerCase() !== "wallpaper");
+    const st = window._assetCropPop;
+    st.kind = isAv ? "avatar" : "wallpaper";
+    st.img = null;
+    st.dataUrl = "";
+    st.filename = (sourceObj && sourceObj.filename) || (isAv ? "avatar.png" : "wallpaper.png");
+    st.cropRect = { x: 0, y: 0, w: 1, h: 1 };
+
+    const curOp = Number((window.workspaceConfig || {}).wallpaper_opacity) || 0.38;
+    const initOp = curOp < 0.25 ? 0.38 : curOp;
+    st.prevWallOpacity = curOp;
+
+    if (titleEl) titleEl.innerText = isAv ? "🖼️ Adjust & Crop Companion Profile Pic" : "🌌 Adjust & Crop Background Wallpaper";
+    if (applyBtn) { applyBtn.disabled = true; applyBtn.innerText = isAv ? "✂️ Crop & Apply Profile Pic" : "✂️ Crop & Apply Wallpaper"; }
+    if (origBtn) origBtn.disabled = true;
+
+    if (isAv) {
+      frame.style.width = "220px";
+      frame.style.height = "220px";
+      frame.style.borderRadius = "50%";
+      canvas.width = 220;
+      canvas.height = 220;
+      if (opRow) opRow.style.display = "none";
+    } else {
+      frame.style.width = "360px";
+      frame.style.height = "210px";
+      frame.style.borderRadius = "10px";
+      canvas.width = 360;
+      canvas.height = 210;
+      if (opRow) opRow.style.display = "block";
+      if (opInp) opInp.value = String(initOp);
+      if (opLbl) opLbl.innerText = Math.round(initOp * 100) + "%";
+    }
+
+    const zEl = document.getElementById("crop-pop-zoom");
+    const xEl = document.getElementById("crop-pop-x");
+    const yEl = document.getElementById("crop-pop-y");
+    if (zEl) zEl.value = "100";
+    if (xEl) xEl.value = "50";
+    if (yEl) yEl.value = "50";
+
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (statusEl) statusEl.innerText = "⏳ Loading full-resolution image into cropper...";
+    modal.style.display = "flex";
+    _bindCropCanvasDragOnce();
+
+    try {
+      let dataUrl = (sourceObj && sourceObj.dataUrl) || "";
+      let fetchUrl = "";
+
+      if (!dataUrl) {
+        if (sourceObj && sourceObj.rootId && sourceObj.relPath) {
+          fetchUrl = _encodeCloudPath(sourceObj.rootId, sourceObj.relPath);
+          if (!sourceObj.filename) st.filename = String(sourceObj.relPath).split("/").pop() || st.filename;
+        } else if (sourceObj && sourceObj.url) {
+          const rawU = String(sourceObj.url).trim();
+          const isSameOrigin = rawU.startsWith("/") || rawU.startsWith(window.location.origin + "/");
+          if (isSameOrigin) {
+            fetchUrl = rawU.startsWith("/") ? rawU : rawU.slice(window.location.origin.length);
+          } else if (/^https?:\/\//i.test(rawU)) {
+            if (statusEl) statusEl.innerText = "⏳ Downloading web image into Downloaded Media before cropping...";
+            const dr = await fetch("/api/web_search/download_media", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ url: rawU, filename: st.filename, set_as: "" }),
+            });
+            const dd = await dr.json();
+            if (!dd || !dd.ok || !dd.stream_url) {
+              throw new Error((dd && dd.error) || "Could not download remote image.");
+            }
+            fetchUrl = dd.stream_url;
+            if (dd.filename) st.filename = dd.filename;
+          }
+        }
+
+        if (!fetchUrl) throw new Error("No valid image source provided.");
+        const resp = await fetch(fetchUrl);
+        if (!resp.ok) throw new Error("HTTP " + resp.status + " while loading image.");
+        const blob = await resp.blob();
+        dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Could not read image bytes."));
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error("Unsupported or corrupted image file."));
+        im.src = dataUrl;
+      });
+
+      st.img = img;
+      st.dataUrl = dataUrl;
+      if (statusEl) {
+        statusEl.innerHTML = `✅ Loaded <b style="color:#a7f3d0;">${escapeHtml(st.filename)}</b> (${img.naturalWidth || img.width}×${img.naturalHeight || img.height}px) — drag or use sliders to position:`;
+      }
+      if (applyBtn) applyBtn.disabled = false;
+      if (origBtn) origBtn.disabled = false;
+      window.renderAssetCropPopup();
+    } catch (e) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:#fca5a5;">❌ ${escapeHtml(String(e.message || e))}</span>`;
+    }
+  };
+
+  window.applyAssetCropPopup = async function (useOriginal) {
+    const st = window._assetCropPop;
+    const statusEl = document.getElementById("crop-pop-status");
+    const applyBtn = document.getElementById("crop-pop-apply-btn");
+    const origBtn = document.getElementById("crop-pop-orig-btn");
+    if (!st.dataUrl) return;
+
+    if (applyBtn) applyBtn.disabled = true;
+    if (origBtn) origBtn.disabled = true;
+    if (statusEl) statusEl.innerText = `⏳ Saving ${useOriginal ? "lossless original" : "cropped"} ${st.kind} via /upload_asset...`;
+
+    const payload = {
+      asset_type: st.kind,
+      filename: st.filename,
+      data_base64: st.dataUrl,
+      crop: useOriginal ? undefined : st.cropRect,
+      use_original: Boolean(useOriginal),
+    };
+    if (st.kind === "wallpaper") {
+      const opInp = document.getElementById("crop-pop-opacity");
+      if (opInp) payload.wallpaper_opacity = parseFloat(opInp.value) || 0.38;
+    }
+
+    try {
+      const res = await fetch("/upload_asset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data || !data.ok) throw new Error((data && data.detail) || (data && data.error) || "Upload failed");
+
+      window.workspaceConfig = Object.assign({}, window.workspaceConfig || {}, data.config || {});
+      const cfg = window.workspaceConfig;
+      if (typeof applyThemeObject === "function") {
+        applyThemeObject(cfg.theme_colors, cfg.wallpaper_url, cfg.wallpaper_opacity, cfg.avatar_url, cfg.ai_name);
+      }
+      const cfgOpInp = document.getElementById("cfg-wall-opacity");
+      const cfgOpPct = document.getElementById("wall-opacity-pct");
+      if (st.kind === "wallpaper" && cfg.wallpaper_opacity !== undefined) {
+        if (cfgOpInp) cfgOpInp.value = String(cfg.wallpaper_opacity);
+        if (cfgOpPct) cfgOpPct.innerText = Math.round(Number(cfg.wallpaper_opacity) * 100) + "%";
+      }
+      window.closeAssetCropPopup(true);
+      if (typeof window.closeMediaLightbox === "function") window.closeMediaLightbox();
+      if (typeof refreshStatus === "function") refreshStatus();
+      if (typeof showToast === "function") {
+        showToast(`✨ Applied ${st.filename} as ${st.kind === "avatar" ? "Profile Pic" : "Background Wallpaper"}!`);
+      }
+    } catch (e) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:#fca5a5;">❌ ${escapeHtml(String(e.message || e))}</span>`;
+      if (applyBtn) applyBtn.disabled = false;
+      if (origBtn) origBtn.disabled = false;
+    }
+  };
+
   window.applyLightboxImageAsAsset = async function (kind) {
     const info = window._lbActiveMeta || {};
-    if (info.rootId && info.relPath && typeof window.setCloudImageAsAsset === "function") {
-      await window.setCloudImageAsAsset(info.rootId, info.relPath, kind);
+    if (info.rootId && info.relPath) {
+      await window.openAssetCropPopup(kind, {
+        rootId: info.rootId,
+        relPath: info.relPath,
+        filename: info.title || String(info.relPath).split("/").pop() || "image.png",
+      });
       return;
     }
-    if (info.src && /^https?:\/\//i.test(info.src) && typeof window.downloadSearchMedia === "function") {
-      await window.downloadSearchMedia(info.src, info.title || "image", kind);
+    const rawSrc = String(info.src || "").trim();
+    if (rawSrc) {
+      await window.openAssetCropPopup(kind, { url: rawSrc, filename: info.title || "image.png" });
       return;
     }
-    if (typeof showToast === "function") showToast("ℹ️ Open Explorer or Search to apply external images directly.");
+    if (typeof showToast === "function") showToast("⚠️ Could not resolve image source to crop.");
   };
 })();

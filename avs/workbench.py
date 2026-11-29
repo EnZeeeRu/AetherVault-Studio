@@ -76,6 +76,9 @@ def write_dynamic_vault_shim(temp_dir: Path, port: int = 8000, token: str = "") 
         "coder = _CoderRPC()",
         "def retrieve(ref_id, query='', offset=0, limit=3200): return _rpc('retrieve_ccr', {'ref_id': ref_id, 'query': query, 'offset': offset, 'limit': limit})",
         "def crusher_stats(): return _rpc('crusher_stats', {})",
+        "def handoff(target_mode='assistant', reason=''): return _rpc('handoff', {'target_mode': target_mode, 'reason': reason})",
+        "def models(): return _rpc('models', {})",
+        "def load_model(name): return _rpc('load_model', {'name': name})",
     ]
     shim_path.write_text("\n".join(shim_lines) + "\n", encoding="utf-8", newline="\n")
     return shim_path

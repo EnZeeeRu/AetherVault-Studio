@@ -1,4 +1,4 @@
-/* avs/ui/studio.css — AetherVault Studio v7.10 Lamppost Modern UI Layer */
+/* avs/ui/studio.css — AetherVault Studio v7.13 Lamppost Modern UI Layer */
 #chat-box { padding: 22px 24px 12px 24px !important; gap: 16px !important; }
 #chat-box > .msg-row, #chat-box > .avs-welcome-stage { width: 100%; max-width: 840px; margin-left: auto; margin-right: auto; }
 .msg-row { max-width: 840px !important; }
@@ -398,7 +398,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   animation: cfgPulseRing 1.4s ease-out 2;
 }
 /* ============================================================================
- * v7.10 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
+ * v7.13 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
  * Unified glass surfaces, 48px single-row topbar, crisp SVG iconography,
  * inline AI source chips, Guardrails Toggle Wall & Multi-Engine SERP.
  * 100% token-driven so custom wallpapers, portraits & themes wrap seamlessly!
@@ -693,7 +693,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   #top-status { padding: 0 8px !important; gap: 5px !important; }
   .hide-on-mobile { display: none !important; }
 }
-/* === v7.10 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
+/* === v7.13 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
 .cloud-sec-hdr {
   font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
   color: var(--accent-soft); margin: 8px 4px 3px 4px; opacity: 0.9;
@@ -715,7 +715,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   cursor: pointer; padding: 1px 6px; border-radius: 5px;
 }
 #steam-client-footer button:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: #fff; }
-/* === v7.10 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
+/* === v7.13 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
 .modal-top {
   gap: 12px !important;
   flex-wrap: nowrap !important;
@@ -752,7 +752,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   font-size: 0.74rem !important;
   border-radius: 999px !important;
 }
-/* === v7.10 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
+/* === v7.13 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
 body.avs-view-wide #control-sidebar { display: none !important; }
 #top-status .topbar-group { flex-wrap: nowrap; }
 #top-status .topbar-chip { flex-shrink: 0; max-width: none; }
@@ -772,7 +772,7 @@ body.avs-view-wide #control-sidebar { display: none !important; }
   gap: 5px;
   flex-wrap: wrap;
 }
-/* === v7.10 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
+/* === v7.13 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
 .avs-artifacts-strip {
   display: flex;
   flex-direction: column;
@@ -823,7 +823,7 @@ body.avs-view-wide #control-sidebar { display: none !important; }
   overflow-y: auto;
 }
 /* ============================================================================
- * v7.10 LAMPPOST SPECIAL THEMES: VAPORWAVE, FRUTIGER AERO & CRYSTAL GLASS
+ * v7.13 LAMPPOST SPECIAL THEMES: VAPORWAVE, FRUTIGER AERO & CRYSTAL GLASS
  * Applied via `body[data-theme-fx="..."]` — rich atmospheric glass & gloss
  * while keeping custom wallpapers, avatars & readability crisp!
  * ============================================================================ */
@@ -946,7 +946,7 @@ body[data-theme-fx="crystal_glass"] .msg.assistant {
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 .special-theme-btn:hover { transform: translateY(-2px); border-color: #fff; }
-/* === v7.10 LAMPPOST MODULAR MULTIMEDIA EXPLORER, DOCKED AUDIO BAR & LIGHTBOX GALLERY === */
+/* === v7.13 LAMPPOST MODULAR MULTIMEDIA EXPLORER, DOCKED AUDIO BAR & LIGHTBOX GALLERY === */
 .explorer-audio-dock {
   position: fixed;
   left: 50%;
@@ -983,3 +983,72 @@ body[data-theme-fx="crystal_glass"] .msg.assistant {
 #lb-prev-btn { left: 16px; }
 #lb-next-btn { right: 16px; }
 .exp-vspeed-btn.active { border-color: var(--accent-soft) !important; color: #fff !important; background: color-mix(in srgb, var(--accent) 30%, var(--panel)) !important; }
+/* === v7.13 LAMPPOST UI ARTIFACT CLEANUP (SLEEK DARK SCROLLBARS, WRAPPED MODAL TABS & DARK MAP CONTROLS) === */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent-soft) 45%, var(--border)) transparent;
+}
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--border));
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--accent));
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.modal-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+  gap: 5px !important;
+  padding: 8px 14px !important;
+  border-bottom: 1px solid var(--hairline) !important;
+  background: color-mix(in srgb, var(--sidebar) 90%, #05070c) !important;
+}
+.modal-tabs .tab-btn {
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid transparent !important;
+  border-bottom: 1px solid transparent !important;
+  font-size: 0.74rem !important;
+  white-space: nowrap;
+}
+.modal-tabs .tab-btn:hover {
+  background: color-mix(in srgb, var(--panel) 85%, transparent) !important;
+  border-color: var(--hairline) !important;
+}
+.modal-tabs .tab-btn.active {
+  background: color-mix(in srgb, var(--accent) 26%, var(--panel)) !important;
+  border-color: var(--accent-soft) !important;
+  color: #fff !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(10, 12, 20, 0.78) !important;
+  color: #cbd5e1 !important;
+  border-top-left-radius: 8px;
+  padding: 2px 7px !important;
+  font-size: 0.68rem !important;
+}
+.leaflet-control-attribution a {
+  color: #7dd3fc !important;
+}
+.leaflet-bar a {
+  background: rgba(15, 18, 30, 0.88) !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+.leaflet-bar a:hover {
+  background: var(--accent) !important;
+  color: #fff !important;
+}

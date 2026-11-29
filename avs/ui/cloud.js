@@ -1,4 +1,4 @@
-/* avs/ui/cloud.js — Modular Computer & Vault Multimedia Explorer Controller (v7.10 Lamppost) */
+/* avs/ui/cloud.js — Modular Computer & Vault Multimedia Explorer Controller (v7.13 Lamppost) */
 (function () {
   window.cloudState = {
     rootId: "vault_files",
@@ -476,6 +476,11 @@
   };
 
   window.setCloudImageAsAsset = async function (rootId, relPath, kind) {
+    const fname = String(relPath || "").split("/").pop() || (kind === "avatar" ? "avatar.png" : "wallpaper.png");
+    if (typeof window.openAssetCropPopup === "function") {
+      await window.openAssetCropPopup(kind, { rootId, relPath, filename: fname });
+      return;
+    }
     try {
       const r = await fetch("/api/cloud_files/set_as_asset", {
         method: "POST",
@@ -484,15 +489,7 @@
       });
       const d = await r.json();
       if (d && d.ok) {
-        if (d.config) {
-          window.workspaceConfig = Object.assign({}, window.workspaceConfig || {}, d.config);
-        } else if (window.workspaceConfig) {
-          if (kind === "avatar") window.workspaceConfig.avatar_url = d.url;
-          else {
-            window.workspaceConfig.wallpaper_url = d.url;
-            if ((window.workspaceConfig.wallpaper_opacity || 0) < 0.12) window.workspaceConfig.wallpaper_opacity = 0.25;
-          }
-        }
+        if (d.config) window.workspaceConfig = Object.assign({}, window.workspaceConfig || {}, d.config);
         const cfg = window.workspaceConfig || {};
         if (typeof applyThemeObject === "function") {
           applyThemeObject(cfg.theme_colors, cfg.wallpaper_url, cfg.wallpaper_opacity, cfg.avatar_url, cfg.ai_name);

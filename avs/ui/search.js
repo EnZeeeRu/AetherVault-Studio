@@ -411,7 +411,7 @@
     { tab: "tab-backup", elId: "legacy-folder-input", title: "Import Legacy Workspace Folder", keys: "folder import migrate legacy prototype" },
     { tab: "tab-advanced", elId: "adv-speed-presets", title: "Speed Presets (Balanced / Evergreen Raw / Full) & 4K/8K Context", keys: "speed fast slow evergreen raw balanced guardrails context vram 4096 8192 kv prefix delirium referee" },
     { tab: "tab-smartapi", elId: "smartapi-gateway-card", title: "NVIDIA NIM BYOK, Cerebras, SambaNova & Anthropic /v1/messages Gateway", keys: "nvidia nim cerebras sambanova claude code anthropic messages gateway proxy byok fcc" },
-    { tab: "tab-appearance", elId: "appearance-special-themes", title: "Special Themes (Vaporwave, Frutiger Aero, Crystal Glass) & Transparent Window", keys: "vaporwave frutiger aero crystal glass transparent window opacity mica acrylic dwm theme" },
+    { tab: "tab-theme", elId: "appearance-special-themes", title: "Special Themes (Vaporwave, Frutiger Aero, Crystal Glass) & Transparent Window", keys: "vaporwave frutiger aero crystal glass transparent window opacity mica acrylic dwm theme" },
     { tab: "tab-advanced", elId: "adv-client-runtime", title: "Native pywebview Client, Firefox, Ungoogled Chromium, Context Crusher & Daemon", keys: "pywebview webview native ungoogled chromium firefox headroom context crusher ccr design craft daemon" },
     { tab: "tab-advanced", elId: "adv-search-engine", title: "Search Engine Defaults (Google, DDG, Bing, Yahoo, Brave, SearXNG)", keys: "search engine google duckduckgo bing yahoo brave wikipedia searxng mini browser ddgs" },
     { tab: "tab-smartapi", elId: "modal-brain-mode", title: "Brain Mode (Local GGUF / Hybrid / Smart API) & Failsafe", keys: "brain mode local gguf hybrid smart api failsafe quota gemma" },
@@ -573,6 +573,11 @@
   };
 
   window.downloadSearchMedia = async function (url, title, setAs) {
+    // When setting as Avatar or Wallpaper from Web Search, open the Interactive Crop & Position Popup (which downloads safely & uses /upload_asset!)
+    if ((setAs === "avatar" || setAs === "wallpaper") && typeof window.openAssetCropPopup === "function") {
+      await window.openAssetCropPopup(setAs, { url, filename: title || (setAs + ".png") });
+      return { ok: true };
+    }
     if (typeof showToast === "function") showToast("⏳ Downloading media into Downloaded Media...");
     try {
       const r = await fetch("/api/web_search/download_media", {
