@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.1 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.2 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.1 — Lamppost</h1>
+  <h1>AetherVault Studio v7.2 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.1%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.1 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.2%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.2 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.1 Lamppost`)
+## ✨ Key Features (`v7.2 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.1 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.2 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.1_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.2_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,12 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.1 — Lamppost` (Current Release)
+### 🏮 `v7.2 — Lamppost` (Current Release — Flagship Revamp)
+* **🔄 Self-Updating Smart OTA (Bootstrapper Included):** Both **⚡ Smart Update** (`/update`) and **📦 Full Update Download** (`/update full`) now automatically update `Launch.bat`, `Launch.sh`, and `manager.py` alongside runtime files—protected by pre-flight Python AST/syntax verification, atomic swaps, and automatic `stock_vault/*.good` golden backups (opt-out checkbox available anytime).
+
+#### Included from `v7.1 — Lamppost` Base
+* **🏎️ Flagship Cockpit Chassis, Evergreen-Speed Hot Path & Guardrails Toggle Wall (`avs/security.py`, `avs/ui/studio.css`):** Sleek 48px single-row glass top bar with crisp 16px SVG iconography & floating Live Telemetry Popover (preserving 100% custom wallpaper/avatar/theme paintjob freedom); ultra-light zero-I/O `/heartbeat` polling during generation; O(1) token accumulation; VRAM-safe `4096` default context (`4K/8K/12K` selectable); **⚖️ Balanced (Default) / 🏎️ Evergreen Raw / 🛡️ Full Guardrails** speed presets + full **Guardrails Toggle Wall**; **Inline AI Source Chips** (web links, local files & Lore chunks) persisted under every reply; and zero-friction **Mainframe Security Hardening** (DNS-Rebinding `Host`/`Origin` guard, auto-injected per-boot `X-AVS-Token`, and SSRF protection).
+* **🔎 Multi-Engine Search (Google, DuckDuckGo, Bing, Yahoo, Brave, Wikipedia) & Safe Mini-Browser (`avs/web_explorer.py`, `avs/ui/search.js`):** Real SERP results with favicons, Web/News/Images/Videos tabs, optional SearXNG & Brave API slots, 1-click `ddgs` installer/upgrader, collapsible cited **AI Overview**, and a locked-down sandboxed mini-browser + Clean Interactive Reader.
 * **🔄 GitHub Version Checker & Full Update Download (`avs/updater.py`):** Read-only **`🔍 Check for Updates`** (`GET /api/ota/check`, `/checkupdate`, optional quiet startup check with `X-GitHub-Api-Version: 2026-03-10` & ETag `304` caching) comparing local vs. GitHub Releases, commits & file hashes, plus one-click **Smart Delta Update** and **📦 Full Update Download** (`POST /api/ota/full_download`, `/update full`, `manager.py` Update Center) that downloads the full GitHub archive, stages & verifies SHA-256 + Python AST syntax BEFORE touching live files, optionally updates the Bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`), and never touches user data.
 * **🔍 Leo-Style Online Search Mode & Contained Mini-Browser (`avs/web_explorer.py`, `avs/ui/search.js`):** Live Web/News search with cited **AI Overview** (`[1]`, `[2]` source jump buttons), a contained small-scale browser letting you shuffle through pages (`◀ Prev` / `Next ▶`), follow links inside a clean reader (works even on `X-Frame-Options`-blocked sites) or raw iframe, attach pages straight to chat, or click **↗️ Default Browser**.
 * **⚡ Status-First Replies, Prominent Stream Toggle, Telegram `/cancel` & Windows-Style Config Search:** Defaults to crisp `Thinking...` / `Generating response...` status cards instead of sluggish token crawling (with a prominent **📋 Status / 🌊 Stream** pill in both the Governor card and Composer), adds non-blocking mid-generation Telegram **`/cancel`** (with `"Press /cancel to stop generation."` & inline button), adds a **Windows-style Config Search Bar** across all Studio Settings tabs, and guarantees 100% custom data parity (`telegram_stickers.json`, `custom_skills.json`, `custom_tools/`, `vault_files/`, full-res `chat_media/`) in both Web & `manager.py` `.ZIP` exports/imports.

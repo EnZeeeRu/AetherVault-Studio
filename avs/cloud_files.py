@@ -1,5 +1,5 @@
 """
-avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.1 Lamppost).
+avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.2 Lamppost).
 Provides:
   - Unified Shared Roots (workspace folders + custom mounted PC folders/drives)
   - Directory listing (Grid/List metadata, mime types, media categories, breadcrumbs)

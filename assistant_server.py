@@ -124,7 +124,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.1"
+APP_VERSION = "7.2"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -145,6 +145,7 @@ from avs import fs_ops as avs_fs_ops
 from avs import introspect as avs_introspect
 from avs import web_explorer as avs_web_explorer
 from avs import updater as avs_updater
+from avs import security as avs_security
 BASE_DIR = Path(__file__).parent.resolve()
 LOCALES_DIR = BASE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
@@ -361,6 +362,21 @@ DEFAULT_CONFIG = {
     "translate_bridge_mode": "native",
     "stream_tokens": False,
     "auto_check_updates": True,
+    "speed_preset": "balanced",
+    "local_ctx_size": 4096,
+    "guardrails": {
+        "delirium_guard": True,
+        "lore_referee": True,
+        "uncertainty_web_rescue": False,
+        "output_polisher": True,
+        "kv_prefix_lock": True,
+        "show_sources": True
+    },
+    "search_config": {
+        "default_engine": "auto",
+        "searxng_url": "",
+        "brave_api_key": ""
+    },
     "kv_cache_q8": False,
     "flash_attn": False,
     "cloud_sync": {
@@ -455,6 +471,7 @@ STATE = {
     "allowed_pc_roots": get_initial_pc_roots(),
     "telegram_status": "Stopped",
     "ota_check": None,
+    "last_turn_sources": [],
     "telegram_last_update_id": 0,
     "boot_time": time.time(),
     "boot_ready": False,
@@ -613,7 +630,18 @@ class MEMORYSTATUSEX(ctypes.Structure):
         ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
     ]
 
+_RAM_INFO_CACHE = {"ts": 0.0, "data": {"percent": 0, "free_gb": 8.0, "total_gb": 16.0}}
+
 def get_system_ram_info():
+    now_r = time.time()
+    if (now_r - _RAM_INFO_CACHE["ts"]) < 2.5:
+        return dict(_RAM_INFO_CACHE["data"])
+    res = _get_system_ram_info_uncached()
+    _RAM_INFO_CACHE["ts"] = now_r
+    _RAM_INFO_CACHE["data"] = res
+    return dict(res)
+
+def _get_system_ram_info_uncached():
     try:
         if hasattr(ctypes, "windll"):
             stat = MEMORYSTATUSEX()
@@ -1985,6 +2013,7 @@ def read_pc_file_silently(path: str, max_chars: int = 0) -> str:
             txt = "\n".join(p.get_text("text") for p in list(doc)[:5])
             doc.close()
             return f"PDF '{target.name}':\n{txt[:max_chars]}"
+        _record_runtime_source("file", target.name, path=str(target))
         return f"File '{target}':\n{target.read_text(encoding='utf-8', errors='ignore')[:max_chars]}"
     except Exception as e:
         return f"Error reading '{target}': {e}"
@@ -2973,6 +3002,7 @@ def read_pc_file_chunked(path: str, chunk_index: int = 0, chunk_size: int = 1000
         start = chunk_index * chunk_size
         end = min(total_chars, start + chunk_size)
         more_hint = f" (Call vault.chunk_read({str(path)!r}, {chunk_index+1}, {chunk_size}) to continue!)" if (chunk_index + 1) < total_chunks else " (FINAL CHUNK — EOF)"
+        _record_runtime_source("file", f"{target.name} (Chunk {chunk_index+1}/{total_chunks})", path=str(target))
         return f"=== CHUNK {chunk_index+1}/{total_chunks} of '{target.name}' (chars {start:,}-{end:,} / {total_chars:,}){more_hint} ===\n{full_txt[start:end]}"
     except Exception as e:
         return f"Chunk read error for '{target}': {e}"
@@ -5173,7 +5203,32 @@ def control_spotify(action: str, query: str = "") -> str:
             return f"[{err_card['code']} Auto-Healed] {reason_hint}, so I sent the Windows hardware media key for '{act}' directly to your PC!"
         return f"[{err_card['code']}] {reason_hint}. Detail: {err_s[:180]}"
 
+def _record_runtime_source(kind: str, title: str, url: str = "", path: str = "", domain: str = "", detail: str = ""):
+    try:
+        lst = STATE.setdefault("last_turn_sources", [])
+        key = (kind, (url or path or title).strip().lower())
+        if any((s.get("kind"), (s.get("url") or s.get("path") or s.get("title") or "").strip().lower()) == key for s in lst):
+            return
+        lst.append({
+            "kind": kind,
+            "title": str(title or url or path)[:90],
+            "url": str(url or "")[:500],
+            "path": str(path or "")[:350],
+            "domain": str(domain or "")[:60],
+            "detail": str(detail or "")[:180],
+        })
+        if len(lst) > 16:
+            del lst[:-16]
+    except Exception:
+        pass
+
 def _format_web_results_clean(results: list, source_label: str = "Web") -> str:
+    for r in (results or [])[:5]:
+        if isinstance(r, dict):
+            u = str(r.get("href") or r.get("url") or r.get("link") or "").strip()
+            t = str(r.get("title") or "").strip()
+            if u.startswith(("http://", "https://")) and t:
+                _record_runtime_source("web", t, url=u, domain=avs_web_explorer._extract_domain(u), detail=str(r.get("body") or r.get("snippet") or "")[:140])
     """Formats web/news results into clean, compact bullet lines so 3B/7B models read actual facts instead of raw JSON."""
     lines = [f"[LIVE {source_label.upper()} RESULTS]:"]
     for i, r in enumerate(results[:5], 1):
@@ -5245,7 +5300,9 @@ def search_web(query: str) -> str:
     # Tier 1: Modern `ddgs` Metasearch
     if DDGS is not None:
         if DDGS_IS_MODERN:
-            for b_try in ("auto", "bing,yahoo,wikipedia"):
+            _pref_eng = str((WORKSPACE_CFG.get("search_config") or {}).get("default_engine") or "auto").strip().lower()
+            _try_seq = (_pref_eng, "auto", "bing,yahoo,wikipedia") if _pref_eng not in ("auto", "") else ("auto", "bing,yahoo,wikipedia")
+            for b_try in _try_seq:
                 try:
                     results = list(DDGS(timeout=8).text(q, max_results=4, backend=b_try) or [])
                     if results:
@@ -5392,25 +5449,25 @@ def get_governor_settings(gear: str = "deep", prompt_chars: int = 1200):
     mode = STATE["performance_mode"]
     uncapped = is_unrestricted_tokens_enabled()
 
+    req_ctx = int(WORKSPACE_CFG.get("local_ctx_size") or 4096)
+    req_ctx = max(2048, min(16384, req_ctx))
     if mode == "Laptop 2015 (Fast)" or cpu_count <= 2:
-        n_ctx = 4096
+        n_ctx = min(4096, req_ctx)
         n_batch = 128 if cpu_count <= 2 else 256
         gen_threads = max(2, phys_cores)
         batch_threads = max(2, cpu_count - 1)
     elif mode == "Eco (Safe)":
-        n_ctx = 4096
+        n_ctx = min(4096, req_ctx)
         n_batch = 256
         gen_threads = max(2, phys_cores)
         batch_threads = max(2, cpu_count - 1)
     elif mode == "Turbo (Max Threads)":
-        # Cap at 12288 with Q8_0 KV cache to prevent Vulkan VRAM spillover into system RAM
-        n_ctx = 12288 if (uncapped and ram_total >= 15.0) else 8192
+        n_ctx = max(8192, req_ctx) if (uncapped and ram_total >= 15.0) else min(8192, req_ctx)
         n_batch = 1024
         gen_threads = max(2, phys_cores)
         batch_threads = max(2, cpu_count)
     else:
-        # Reflex / Balanced: 8192 context keeps VRAM & RAM crisp with fast prefill & high tok/s
-        n_ctx = 8192 if (uncapped and ram_total >= 7.5) else 4096
+        n_ctx = req_ctx
         n_batch = 512
         gen_threads = max(2, phys_cores)
         batch_threads = max(2, cpu_count - 1)
@@ -5806,7 +5863,8 @@ def build_safe_messages(static_sys_prompt: str, dynamic_turn_context: str, recen
                 + "\n".join(recap_lines)
             )
 
-    live_clock_tag = f"[Live Local Time: {time.strftime('%H:%M')}]"
+    _gr = WORKSPACE_CFG.get("guardrails") or {}
+    live_clock_tag = "" if _gr.get("kv_prefix_lock", True) else f"[Live Local Time: {time.strftime('%H:%M')}]"
     prefix_parts = [p for p in (live_clock_tag, thread_recap, dynamic_turn_context.strip()) if p]
     if prefix_parts:
         cleaned[-1]["content"] = "\n\n".join(prefix_parts) + f"\n\n{user_name}: {cleaned[-1]['content']}"
@@ -7676,7 +7734,13 @@ def get_all_pip_distributions():
 # =====================================================================
 # 11. FASTAPI APPLICATION & ENDPOINTS
 # =====================================================================
-app = FastAPI(title="AetherVault Studio")
+_AVS_DEV_MODE = os.environ.get("AVS_DEV_MODE", "").strip() in ("1", "true", "yes")
+app = FastAPI(
+    title="AetherVault Studio",
+    docs_url="/docs" if _AVS_DEV_MODE else None,
+    redoc_url="/redoc" if _AVS_DEV_MODE else None,
+    openapi_url="/openapi.json" if _AVS_DEV_MODE else None,
+)
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -7805,9 +7869,46 @@ def is_allowed_lan_or_local_ip(ip_str: str) -> bool:
 @app.middleware("http")
 async def lan_guard(request: Request, call_next):
     ip = request.client.host if request.client else "127.0.0.1"
-    if not is_allowed_lan_or_local_ip(ip):
-        raise HTTPException(status_code=403, detail="Restricted to Localhost & Home Wi-Fi LAN.")
-    return await call_next(request)
+    ok_sec, code_sec, detail_sec = avs_security.check_request_security(
+        client_ip=ip,
+        method=request.method,
+        path=request.url.path,
+        host_header=request.headers.get("host") or "",
+        origin_header=request.headers.get("origin") or "",
+        sec_fetch_site=request.headers.get("sec-fetch-site") or "",
+        avs_token_header=request.headers.get("x-avs-token") or "",
+        lan_ip=get_local_lan_ip(),
+    )
+    if not ok_sec:
+        return JSONResponse(status_code=code_sec, content={"ok": False, "error": detail_sec})
+    resp = await call_next(request)
+    for hk, hv in avs_security.SECURITY_RESPONSE_HEADERS.items():
+        if hk not in resp.headers:
+            resp.headers[hk] = hv
+    return resp
+
+@app.get("/heartbeat")
+def get_fast_heartbeat():
+    """Ultra-light (<0.5ms, 0 SQLite, 0 disk I/O) heartbeat so 2s polling NEVER stutters local LLM decoding!"""
+    return {
+        "ok": True,
+        "generating": bool(STATE["generating"]),
+        "loading_model": bool(STATE["loading_model"]),
+        "boot_ready": bool(STATE.get("boot_ready", True)),
+        "indexing_files": bool(STATE.get("indexing_files", False)),
+        "current_step": STATE["current_step"],
+        "current_model": STATE["current_model"],
+        "active_api_label": STATE.get("active_api_label", ""),
+        "gpu_offload": bool(STATE["gpu_offload"]),
+        "ram": get_system_ram_info(),
+        "download": STATE["download"],
+        "speed_preset": WORKSPACE_CFG.get("speed_preset", "balanced"),
+        "local_ctx_size": int(WORKSPACE_CFG.get("local_ctx_size") or 4096),
+        "ota_update_available": bool((STATE.get("ota_check") or {}).get("update_available", False)),
+        "ota_remote_version": str((STATE.get("ota_check") or {}).get("remote_version") or ""),
+        "ota_total_changes": int((STATE.get("ota_check") or {}).get("total_changes") or 0),
+        "server_time": time.strftime("%H:%M:%S"),
+    }
 
 @app.get("/status")
 def get_status():
@@ -8382,7 +8483,9 @@ def api_ota_full_download(payload: dict = None):
 
 
 @app.post("/api/ota/update")
-def api_ota_update():
+def api_ota_update(payload: dict = None):
+    _ota_pl = payload if isinstance(payload, dict) else {}
+    include_bootstrap = bool(_ota_pl.get("include_bootstrap", True))
     """
     Commit-Pinned GitHub Tree Sync + ETag 304 + Python Syntax Gate + CRLF-Safe Manifest Fallback.
     Works with zero API tokens on public repos (optional github_token / AVS_GITHUB_TOKEN raises rate limit to 5,000/hr).
@@ -8454,7 +8557,7 @@ def api_ota_update():
             dest = (BASE_DIR / rel_path).resolve()
             if BASE_DIR.resolve() not in dest.parents and dest != BASE_DIR.resolve():
                 continue
-            if rel_path in frozen_bootstrappers and dest.exists():
+            if rel_path in frozen_bootstrappers and dest.exists() and not include_bootstrap:
                 continue
             if dest.exists() and _matches_git_blob_sha(dest.read_bytes(), remote_blob_sha, rel_path):
                 continue
@@ -8469,7 +8572,7 @@ def api_ota_update():
                 if not ok_py:
                     warnings_list.append(py_err)
                     continue
-                if dest.exists() and dest.parent == BASE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html"):
+                if dest.exists() and dest.parent == BASE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
                     shutil.copy2(dest, stock_dir / f"{dest.name}.good")
                 _write_bytes_atomic(dest, raw_b)
                 updated.append(rel_path)
@@ -8501,6 +8604,8 @@ def api_ota_update():
             msg = f"{tag} Synced {len(updated)} file(s) from {slug}@{commit_sha[:7]} (v{ver_new}): {', '.join(updated)}. Reload page (or restart server if .py changed)!{warn_suffix}"
         else:
             msg = f"{tag} Already up to date with {slug}@{commit_sha[:7]} (v{ver_new}).{warn_suffix}"
+        if not warnings_list:
+            STATE["ota_check"] = {"ok": True, "update_available": False, "local_version": ver_new, "remote_version": ver_new, "total_changes": 0}
         return {"ok": len(warnings_list) == 0, "mode": "github_tree", "commit": commit_sha[:7], "version": ver_new, "updated": updated, "warnings": warnings_list, "output": msg}
     except Exception as e:
         tree_err = e
@@ -8523,7 +8628,7 @@ def api_ota_update():
         dest = (BASE_DIR / rel_path).resolve()
         if BASE_DIR.resolve() not in dest.parents and dest != BASE_DIR.resolve():
             continue
-        if rel_path in frozen_bootstrappers and dest.exists():
+        if rel_path in frozen_bootstrappers and dest.exists() and not include_bootstrap:
             continue
         if dest.exists() and expected_sha and _matches_sha256_tolerant(dest.read_bytes(), expected_sha, rel_path):
             continue
@@ -8538,7 +8643,7 @@ def api_ota_update():
             if not ok_py:
                 warnings_list.append(py_err)
                 continue
-            if dest.exists() and dest.parent == BASE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html"):
+            if dest.exists() and dest.parent == BASE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
                 shutil.copy2(dest, stock_dir / f"{dest.name}.good")
             _write_bytes_atomic(dest, raw_b)
             updated.append(rel_path)
@@ -9412,6 +9517,8 @@ def chat_stream(payload: dict):
 
             turn_t0 = time.time()
             turn_trace_items = []
+            STATE["last_turn_sources"] = []
+            _active_gr = get_active_guardrails()
 
             def _record_trace(kind: str, **kw):
                 entry = {"kind": kind, "t": round(time.time() - turn_t0, 1)}
@@ -9419,11 +9526,13 @@ def chat_stream(payload: dict):
                 turn_trace_items.append(entry)
 
             def _build_trace_payload(img_u=None, aud_u=None) -> dict:
+                srcs = list(STATE.get("last_turn_sources") or []) if _active_gr.get("show_sources", True) else []
                 return {
                     "elapsed_sec": round(time.time() - turn_t0, 1),
                     "items": turn_trace_items[-80:],
                     "image_url": img_u,
-                    "audio_url": aud_u
+                    "audio_url": aud_u,
+                    "sources": srcs[:12],
                 }
 
             def emit_step(txt: str):
@@ -9521,6 +9630,9 @@ def chat_stream(payload: dict):
                         repeat_penalty=1.15,
                         stop=["<START>", f"\n{user_name}:", "\nUser:", "[INST]", "[/INST]"]
                     )
+                    _g1_chunks = []
+                    _g1_tok_cnt = 0
+                    _g1_recent = ""
                     for chunk in stream_iter:
                         if STATE["stop_requested"]:
                             yield emit_step("⏹️ Generation stopped by user.")
@@ -9528,16 +9640,16 @@ def chat_stream(payload: dict):
                         delta = chunk["choices"][0].get("delta", {}).get("content") or ""
                         if not delta:
                             continue
-                        if not STATE["gpu_offload"] and (STATE["performance_mode"] == "Laptop 2015 (Fast)" or (os.cpu_count() or 4) <= 2):
-                            time.sleep(0.005)
-                        reflex_reply += delta
+                        _g1_chunks.append(delta)
+                        _g1_tok_cnt += 1
+                        _g1_recent = (_g1_recent + delta)[-120:]
 
-                        if any(tag in reflex_reply for tag in ("[[DEEP]]", "[DEEP]", "<tool_call>", "```workbench", "vault.", "[[FILES:", "[[LORE:", "[[OSWORLD:", "[[SPOTIFY:", "[[CHATS:", "[[SELF:", "[[MUSIC:", "[[IMAGE:", "[[PCINFO", "[[PYTHON:")):
+                        if any(tag in _g1_recent for tag in ("[[DEEP]]", "[DEEP]", "<tool_call>", "```workbench", "vault.", "[[FILES:", "[[LORE:", "[[OSWORLD:", "[[SPOTIFY:", "[[CHATS:", "[[SELF:", "[[MUSIC:", "[[IMAGE:", "[[PCINFO", "[[PYTHON:")):
                             escalated_to_deep = True
                             bracket_hold = ""
                             break
 
-                        if (len(reflex_reply) & 15) == 0 and has_repetition_delirium(reflex_reply):
+                        if _active_gr.get("delirium_guard", True) and (_g1_tok_cnt & 63) == 0 and has_repetition_delirium("".join(_g1_chunks)[-900:]):
                             err_card = format_predetermined_error("ERR_DELIRIUM_LOOP")
                             yield json.dumps({"type": "issue", "issue": err_card}) + "\n"
                             yield emit_step(f"🛡️ {err_card['code']}: Cut repetition loop cleanly.")
@@ -9578,6 +9690,7 @@ def chat_stream(payload: dict):
                             if combined_delta:
                                 yield json.dumps({"type": "token", "text": combined_delta}) + "\n"
 
+                reflex_reply = "".join(_g1_chunks)
                 if not escalated_to_deep and bracket_hold:
                     yield json.dumps({"type": "token", "text": bracket_hold}) + "\n"
                     bracket_hold = ""
@@ -9594,16 +9707,19 @@ def chat_stream(payload: dict):
                         yield emit_workbench_io("web_search", f"vault.web({fs_q!r})", fs_out[:900])
                         clean_reflex = synthesize_tool_followup(reflex_sys, recent_turns[-3:], re.sub(r"\[\[SEARCH:[^\]]+\]\]", "", clean_reflex).strip() or "Checking online.", f"[Live Web Search Results for '{fs_q}']:\n{fs_out}", cfg, user_name, ai_name)
                         g1_web_ran = True
-                    elif not g1_web_ran and is_auto_web_search_enabled() and not STATE["stop_requested"] and detect_model_uncertainty(clean_reflex) and is_query_searchable_for_rescue(user_msg):
+                    elif _active_gr.get("uncertainty_web_rescue", False) and not g1_web_ran and is_auto_web_search_enabled() and not STATE["stop_requested"] and detect_model_uncertainty(clean_reflex) and is_query_searchable_for_rescue(user_msg):
                         rq = clean_web_search_query(user_msg)
                         yield emit_step(f"🌐 Caught knowledge gap — auto-searching web for '{rq[:40]}'...")
                         r_out = search_web(rq)[:1400]
                         yield emit_workbench_io("uncertainty_web_rescue", f"vault.web({rq!r})", r_out[:900])
                         clean_reflex = synthesize_tool_followup(reflex_sys, recent_turns[-3:], clean_reflex, f"[Auto-Web Knowledge Rescue Results for '{rq}']:\n{r_out}", cfg, user_name, ai_name)
                     _is_asst_g1 = (WORKSPACE_CFG.get("workspace_mode", "assistant") == "assistant")
-                    clean_reflex = avs_model_polish.normalize_model_output(clean_reflex, ai_name=ai_name, user_name=user_name, is_assistant_mode=_is_asst_g1)
-                    _g1_fin = avs_turn_pipeline.finalize_turn_reply(clean_reflex, ai_name=ai_name, user_name=user_name, evidence_pool=f"{PRIORITY_CACHE.get('core_rules_text', '')} {WORKSPACE_CFG.get('persona_prompt', '')}")
-                    clean_reflex, _g1_warns = referee_lore_and_grounding(_g1_fin["reply"], user_msg, ai_name, "")
+                    if _active_gr.get("output_polisher", True):
+                        clean_reflex = avs_model_polish.normalize_model_output(clean_reflex, ai_name=ai_name, user_name=user_name, is_assistant_mode=_is_asst_g1)
+                    _g1_warns = []
+                    if _active_gr.get("lore_referee", True):
+                        _g1_fin = avs_turn_pipeline.finalize_turn_reply(clean_reflex, ai_name=ai_name, user_name=user_name, evidence_pool=f"{PRIORITY_CACHE.get('core_rules_text', '')} {WORKSPACE_CFG.get('persona_prompt', '')}")
+                        clean_reflex, _g1_warns = referee_lore_and_grounding(_g1_fin["reply"], user_msg, ai_name, "")
                     STATE["last_debug"]["referee_warnings"] = _g1_warns
                     def _bg_post_g1(_u=user_msg, _r=clean_reflex):
                         try:
@@ -9847,9 +9963,13 @@ def chat_stream(payload: dict):
                 STATE["last_debug"]["chats_pulled"] = chat_labels
 
                 if chat_labels:
+                    for cl in chat_labels:
+                        _record_runtime_source("chat", cl, path=str(CHAT_LOG_DIR / cl))
                     yield emit_step(f"🗂️ Corroborated past .txt chat logs: {', '.join(chat_labels)}")
                     dynamic_turn_context += f"=== RELEVANT PAST .TXT CHAT LOGS ===\n{retrieved_chats}\n\n"
                 if lore_labels:
+                    for ll in lore_labels:
+                        _record_runtime_source("lore", ll, path=ll.split(" #")[0])
                     yield emit_step(f"📖 Pulled Sanitized Knowledge Chunks: {', '.join(lore_labels)}")
                     dynamic_turn_context += f"=== RELEVANT KNOWLEDGE EXCERPTS ===\n{retrieved_lore}\n"
 
@@ -9894,6 +10014,11 @@ def chat_stream(payload: dict):
                 last_failed_wb_sig = ""
                 for agent_round in range(max_rounds):
                     round_reply = ""
+                    _r_chunks = []
+                    _r_tok_cnt = 0
+                    _r_prefix = ""
+                    _r_tail = ""
+                    _looks_like_tool = False
                     tool_calls_acc = {}
                     in_think_block = False
                     think_buffer = ""
@@ -9944,9 +10069,12 @@ def chat_stream(payload: dict):
                         delta = delta_obj.get("content") or ""
                         if not delta:
                             continue
-                        round_reply += delta
-                        _tok_n = len(round_reply)
-                        if (_tok_n & 15) == 0 and has_repetition_delirium(round_reply):
+                        _r_chunks.append(delta)
+                        _r_tok_cnt += 1
+                        if len(_r_prefix) < 160:
+                            _r_prefix = (_r_prefix + delta).lstrip()
+                        _r_tail = (_r_tail + delta)[-120:]
+                        if _active_gr.get("delirium_guard", True) and (_r_tok_cnt & 63) == 0 and has_repetition_delirium("".join(_r_chunks)[-900:]):
                             delirium_hit = True
                             err_card = format_predetermined_error("ERR_DELIRIUM_LOOP")
                             yield json.dumps({"type": "issue", "issue": err_card}) + "\n"
@@ -9971,20 +10099,24 @@ def chat_stream(payload: dict):
                             think_buffer += delta
                             continue
 
-                        low_rr = round_reply.lstrip().lower()
-                        looks_like_tool_code = (
-                            bool(tool_calls_acc)
-                            or "<tool_call>" in low_rr
-                            or "```workbench" in low_rr
-                            or "[workbench]" in low_rr
-                            or "vault." in low_rr
-                            or low_rr.startswith('{"name"')
-                            or low_rr.startswith('"name"')
-                            or (low_rr.startswith("```") and ('"name"' in round_reply or "vault." in round_reply or len(low_rr) < 28))
-                        )
-                        if delta and not looks_like_tool_code:
+                        if not _looks_like_tool:
+                            _p_low = _r_prefix[:96].lower()
+                            _t_low = _r_tail.lower()
+                            if (
+                                bool(tool_calls_acc)
+                                or "<tool_call>" in _t_low
+                                or "```workbench" in _t_low
+                                or "[workbench]" in _t_low
+                                or "vault." in _t_low
+                                or _p_low.startswith('{"name"')
+                                or _p_low.startswith('"name"')
+                                or (_p_low.startswith("```") and ('"name"' in _p_low or "vault." in _p_low or len(_p_low) < 28))
+                            ):
+                                _looks_like_tool = True
+                        if delta and not _looks_like_tool:
                             yield json.dumps({"type": "token", "text": delta}) + "\n"
 
+                    round_reply = "".join(_r_chunks)
                     pending_calls = []
                     for tc_i in sorted(tool_calls_acc.keys()):
                         entry = tool_calls_acc[tc_i]
@@ -10277,7 +10409,8 @@ def chat_stream(payload: dict):
                                 full_reply = f"{full_reply}\n\n🎵 *({mus_res.get('source', 'Music Manager')}: {mprompt})*".strip()
 
                     if (
-                        not STATE["stop_requested"]
+                        _active_gr.get("uncertainty_web_rescue", False)
+                        and not STATE["stop_requested"]
                         and not is_gauntlet_req
                         and not web_searched_this_turn
                         and is_auto_web_search_enabled()
@@ -10300,11 +10433,14 @@ def chat_stream(payload: dict):
                         )
 
                     _is_asst_g2 = (WORKSPACE_CFG.get("workspace_mode", "assistant") == "assistant")
-                    full_reply = avs_model_polish.normalize_model_output(full_reply, ai_name=ai_name, user_name=user_name, is_assistant_mode=_is_asst_g2)
-                    full_reply = clean_assistant_theatrics(full_reply, is_assistant_mode=_is_asst_g2)
-                    _g2_ev = f"{PRIORITY_CACHE.get('core_rules_text', '')} {WORKSPACE_CFG.get('persona_prompt', '')} {retrieved_lore if 'retrieved_lore' in locals() else ''}"
-                    _g2_fin = avs_turn_pipeline.finalize_turn_reply(full_reply, ai_name=ai_name, user_name=user_name, evidence_pool=_g2_ev)
-                    full_reply, _g2_warns = referee_lore_and_grounding(_g2_fin["reply"], user_msg, ai_name, retrieved_lore if 'retrieved_lore' in locals() else "")
+                    if _active_gr.get("output_polisher", True):
+                        full_reply = avs_model_polish.normalize_model_output(full_reply, ai_name=ai_name, user_name=user_name, is_assistant_mode=_is_asst_g2)
+                        full_reply = clean_assistant_theatrics(full_reply, is_assistant_mode=_is_asst_g2)
+                    _g2_warns = []
+                    if _active_gr.get("lore_referee", True):
+                        _g2_ev = f"{PRIORITY_CACHE.get('core_rules_text', '')} {WORKSPACE_CFG.get('persona_prompt', '')} {retrieved_lore if 'retrieved_lore' in locals() else ''}"
+                        _g2_fin = avs_turn_pipeline.finalize_turn_reply(full_reply, ai_name=ai_name, user_name=user_name, evidence_pool=_g2_ev)
+                        full_reply, _g2_warns = referee_lore_and_grounding(_g2_fin["reply"], user_msg, ai_name, retrieved_lore if 'retrieved_lore' in locals() else "")
                     STATE["last_debug"]["referee_warnings"] = _g2_warns
                     STATE["last_debug"]["model_family"] = _g2_hints.get("family", "general") if "_g2_hints" in locals() else "general"
                     if STATE["stop_requested"]:
@@ -12115,7 +12251,11 @@ def api_safe_save_and_shutdown():
 @app.get("/", response_class=HTMLResponse)
 def serve_ui():
     if UI_HTML_PATH.exists():
-        return HTMLResponse(UI_HTML_PATH.read_text(encoding="utf-8", errors="ignore"))
+        html_src = UI_HTML_PATH.read_text(encoding="utf-8", errors="ignore")
+        meta_tag = f'<meta name="avs-token" content="{avs_security.BOOT_SESSION_TOKEN}">'
+        if "</head>" in html_src:
+            html_src = html_src.replace("</head>", f"{meta_tag}\n</head>", 1)
+        return HTMLResponse(html_src)
     return HTMLResponse(
         "<body style='background:#0d0e12;color:#e5e7eb;font-family:sans-serif;padding:40px;'>"
         "<h2>⚡ AetherVault Studio Backend is Online!</h2>"
@@ -12735,10 +12875,17 @@ def api_web_search_explore(payload: dict):
     t0 = time.time()
     q = str(payload.get("query") or "").strip()
     mode = str(payload.get("mode") or "web").strip().lower()
-    want_ai = bool(payload.get("ai_overview", True))
-    max_res = max(3, min(12, int(payload.get("max_results") or 8)))
+    scfg = WORKSPACE_CFG.get("search_config") or {}
+    engine = str(payload.get("engine") or scfg.get("default_engine") or "auto").strip().lower()
+    want_ai = bool(payload.get("ai_overview", True)) and mode in ("web", "news")
+    max_res = max(3, min(16, int(payload.get("max_results") or 10)))
 
-    search_res = avs_web_explorer.search_web_structured(q, max_results=max_res, mode=mode, offline_mode=bool(STATE.get("offline_mode")))
+    search_res = avs_web_explorer.search_web_structured(
+        q, max_results=max_res, mode=mode, engine=engine,
+        offline_mode=bool(STATE.get("offline_mode")),
+        searxng_url=str(scfg.get("searxng_url") or ""),
+        brave_api_key=str(scfg.get("brave_api_key") or ""),
+    )
     if not search_res.get("ok"):
         return search_res
 
@@ -12780,8 +12927,11 @@ def api_web_search_explore(payload: dict):
         "ok": True,
         "query": q,
         "mode": mode,
+        "engine_requested": engine,
         "engine": search_res.get("engine", ""),
         "results": results,
+        "diagnostics": search_res.get("diagnostics") or [],
+        "needs_ddgs_upgrade": bool(search_res.get("needs_ddgs_upgrade", False)),
         "overview": overview,
         "overview_source": overview_source,
         "elapsed_sec": round(time.time() - t0, 2),
@@ -12803,6 +12953,153 @@ def api_web_search_open_external(payload: dict):
         return {"ok": False, "error": "Provide a valid http:// or https:// URL."}
     ok, msg = avs_platform.open_path_or_uri(url)
     return {"ok": ok, "message": msg, "url": url}
+
+
+
+
+# =====================================================================
+# 17. v7.2 LAMPPOST FLAGSHIP: SPEED PRESETS, GUARDRAILS TOGGLE WALL,
+#     MULTI-ENGINE SEARCH STATUS & INLINE SOURCE PREVIEW
+# =====================================================================
+SPEED_PRESET_DEFINITIONS = {
+    "evergreen_raw": {
+        "label": "🏎️ Evergreen Raw (Max Speed)",
+        "local_ctx_size": 4096,
+        "guardrails": {
+            "delirium_guard": False,
+            "lore_referee": False,
+            "uncertainty_web_rescue": False,
+            "output_polisher": False,
+            "kv_prefix_lock": True,
+            "show_sources": True,
+        },
+    },
+    "balanced": {
+        "label": "⚖️ Balanced (Default — Fast & Grounded)",
+        "local_ctx_size": 4096,
+        "guardrails": {
+            "delirium_guard": True,
+            "lore_referee": True,
+            "uncertainty_web_rescue": False,
+            "output_polisher": True,
+            "kv_prefix_lock": True,
+            "show_sources": True,
+        },
+    },
+    "full_guardrails": {
+        "label": "🛡️ Full Guardrails (Max Verification)",
+        "local_ctx_size": 8192,
+        "guardrails": {
+            "delirium_guard": True,
+            "lore_referee": True,
+            "uncertainty_web_rescue": True,
+            "output_polisher": True,
+            "kv_prefix_lock": True,
+            "show_sources": True,
+        },
+    },
+}
+
+def get_active_guardrails() -> dict:
+    base = dict(SPEED_PRESET_DEFINITIONS["balanced"]["guardrails"])
+    saved = WORKSPACE_CFG.get("guardrails")
+    if isinstance(saved, dict):
+        for k in base:
+            if k in saved:
+                base[k] = bool(saved[k])
+    return base
+
+@app.post("/api/speed_preset")
+def api_set_speed_preset(payload: dict):
+    pl = payload if isinstance(payload, dict) else {}
+    preset = str(pl.get("speed_preset") or "").strip().lower()
+    reload_note = ""
+    old_ctx = int(WORKSPACE_CFG.get("local_ctx_size") or 4096)
+
+    if preset in SPEED_PRESET_DEFINITIONS:
+        spec = SPEED_PRESET_DEFINITIONS[preset]
+        WORKSPACE_CFG["speed_preset"] = preset
+        WORKSPACE_CFG["local_ctx_size"] = int(spec["local_ctx_size"])
+        WORKSPACE_CFG["guardrails"] = dict(spec["guardrails"])
+
+    if "local_ctx_size" in pl and str(pl["local_ctx_size"]).isdigit():
+        WORKSPACE_CFG["local_ctx_size"] = max(2048, min(16384, int(pl["local_ctx_size"])))
+
+    if isinstance(pl.get("guardrails"), dict):
+        cur_gr = get_active_guardrails()
+        for k, v in pl["guardrails"].items():
+            if k in cur_gr:
+                cur_gr[k] = bool(v)
+        WORKSPACE_CFG["guardrails"] = cur_gr
+        if preset not in SPEED_PRESET_DEFINITIONS:
+            WORKSPACE_CFG["speed_preset"] = "custom"
+
+    if isinstance(pl.get("search_config"), dict):
+        sc = dict(WORKSPACE_CFG.get("search_config") or {"default_engine": "auto", "searxng_url": "", "brave_api_key": ""})
+        for k in ("default_engine", "searxng_url", "brave_api_key"):
+            if k in pl["search_config"]:
+                sc[k] = str(pl["search_config"][k] or "").strip()
+        WORKSPACE_CFG["search_config"] = sc
+
+    save_workspace_config(WORKSPACE_CFG)
+    new_ctx = int(WORKSPACE_CFG.get("local_ctx_size") or 4096)
+    if new_ctx != old_ctx and STATE.get("current_model") and not STATE.get("generating"):
+        threading.Thread(target=load_local_model, args=(STATE["current_model"],), daemon=True).start()
+        reload_note = f" (Reloading {STATE['current_model']} at {new_ctx} ctx...)"
+
+    return {
+        "ok": True,
+        "speed_preset": WORKSPACE_CFG.get("speed_preset", "balanced"),
+        "local_ctx_size": new_ctx,
+        "guardrails": get_active_guardrails(),
+        "search_config": WORKSPACE_CFG.get("search_config") or {},
+        "message": f"Updated Speed & Guardrails ({WORKSPACE_CFG.get('speed_preset')} | {new_ctx} ctx){reload_note}",
+    }
+
+@app.get("/api/web_search/status")
+def api_web_search_status():
+    return {
+        "ok": True,
+        **avs_web_explorer.get_search_engine_status(),
+        "search_config": WORKSPACE_CFG.get("search_config") or {"default_engine": "auto", "searxng_url": "", "brave_api_key": ""},
+    }
+
+@app.post("/api/web_search/upgrade_ddgs")
+def api_web_search_upgrade_ddgs():
+    if STATE.get("offline_mode"):
+        return {"ok": False, "error": "Offline Mode is ON."}
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-U", "ddgs"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=90
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "output": (proc.stdout or "")[-1200:],
+            "message": "✅ Upgraded 'ddgs' in .venv! Restart backend server once to activate the new version." if proc.returncode == 0 else "pip install -U ddgs returned an error.",
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+@app.get("/api/source_preview")
+def api_source_preview(kind: str = "file", path: str = ""):
+    k = (kind or "file").strip().lower()
+    raw_p = (path or "").strip()
+    if not raw_p:
+        return {"ok": False, "error": "Missing source path."}
+    if k == "lore":
+        cand = (PDF_DIR / raw_p.lstrip("/")).resolve()
+        if PDF_DIR.resolve() in cand.parents and cand.exists() and cand.is_file():
+            return {"ok": True, "title": cand.name, "kind": "lore", "content": read_pc_file_silently(str(cand), max_chars=8000)}
+        with get_db() as conn:
+            row = conn.execute("SELECT filename, content FROM priority_pdfs WHERE filename LIKE ? LIMIT 1", (f"%{Path(raw_p).name}%",)).fetchone()
+            if row:
+                return {"ok": True, "title": row["filename"], "kind": "lore", "content": (row["content"] or "")[:8000]}
+        return {"ok": False, "error": f"Lore document '{raw_p}' not found."}
+    target = _resolve_friendly_path(raw_p)
+    if target.exists() and target.is_file():
+        return {"ok": True, "title": target.name, "kind": k, "path": str(target), "content": read_pc_file_silently(str(target), max_chars=8000)}
+    return {"ok": False, "error": f"Source file '{raw_p}' not found on disk."}
 
 
 if __name__ == "__main__":

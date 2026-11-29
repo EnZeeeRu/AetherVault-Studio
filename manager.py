@@ -558,7 +558,7 @@ def _write_bytes_atomic(dest: Path, raw_bytes: bytes):
     tmp.replace(dest)
 
 
-def sync_from_github_ota(repo_slug: str = "", log_fn=print, include_bootstrap: bool = False) -> bool:
+def sync_from_github_ota(repo_slug: str = "", log_fn=print, include_bootstrap: bool = True) -> bool:
     """
     Bootstrapper OTA Updater & Auto-Hydrator (Commit-Pinned GitHub Tree Sync + ETag 304 + Syntax Gate):
     1. Primary: Queries GitHub's public Commits + Git Trees API (zero API token required; optional PAT supported)
@@ -666,7 +666,7 @@ def sync_from_github_ota(repo_slug: str = "", log_fn=print, include_bootstrap: b
                     warn_count += 1
                     log_fn(f"[OTA WARN] {py_err} — skipped!")
                     continue
-                if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html"):
+                if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
                     shutil.copy2(dest, STOCK_VAULT / f"{dest.name}.good")
                 _write_bytes_atomic(dest, raw_bytes)
                 updated += 1
@@ -736,7 +736,7 @@ def sync_from_github_ota(repo_slug: str = "", log_fn=print, include_bootstrap: b
                 warn_count += 1
                 log_fn(f"[OTA WARN] {py_err} — skipped!")
                 continue
-            if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html"):
+            if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
                 shutil.copy2(dest, STOCK_VAULT / f"{dest.name}.good")
             _write_bytes_atomic(dest, raw_bytes)
             updated += 1
@@ -875,6 +875,7 @@ REQUIRED_RUNTIME_FILES = (
     "avs/introspect.py",
     "avs/web_explorer.py",
     "avs/updater.py",
+    "avs/security.py",
     "avs/ui/studio.css",
     "avs/ui/search.js",
     "avs/ui/media.js",
@@ -1140,7 +1141,7 @@ def launch_desktop_gui(snap_info: str) -> bool:
             threading.Thread(target=_w, daemon=True).start()
 
         tk.Button(btn_row, text="Check for Updates", command=_do_check, bg="#1e293b", fg=CYAN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
-        tk.Button(btn_row, text="Smart Delta Update", command=lambda: (win.destroy(), run_bg("Smart GitHub OTA Update", lambda: sync_from_github_ota(log_fn=ui_log))), bg="#0f2922", fg=GREEN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
+        tk.Button(btn_row, text="Smart Delta Update", command=lambda: (win.destroy(), run_bg("Smart GitHub OTA Update", lambda: sync_from_github_ota(log_fn=ui_log, include_bootstrap=inc_boot.get()))), bg="#0f2922", fg=GREEN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
         tk.Button(btn_row, text="Full Update Download", command=lambda: (win.destroy(), run_bg("Full GitHub Update Download", lambda: download_full_github_update(include_bootstrap=inc_boot.get(), log_fn=ui_log))), bg=ACCENT, fg="#fff", relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left")
         _do_check()
 

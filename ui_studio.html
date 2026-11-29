@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>AetherVault Studio v7.1 Lamppost — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v7.2 Lamppost — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -1176,7 +1176,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.1
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.2
         </div>
       </div>
     </div>
@@ -1187,10 +1187,18 @@
   </div>
 
   <div class="avs-view-nav" id="avs-view-nav">
-    <button class="avs-view-btn active" data-view="chat" onclick="switchMainView('chat')" title="Interactive AI Chat"><span>💬</span><span>Chat</span></button>
-    <button class="avs-view-btn" data-view="search" onclick="switchMainView('search')" title="Leo-Style Online Search + AI Overview + Contained Mini-Browser"><span>🔍</span><span>Search</span></button>
-    <button class="avs-view-btn" data-view="cloud" onclick="switchMainView('cloud')" title="Nextcloud-style Vault Cloud &amp; Roku/VLC DLNA"><span>☁️</span><span>Cloud</span></button>
-    <button class="avs-view-btn" data-view="telegram" onclick="switchMainView('telegram')" title="Read-Only Telegram Mirror (+ Fork to Web Chat)"><span>✈️</span><span>Telegram</span></button>
+    <button class="avs-view-btn active" data-view="chat" onclick="switchMainView('chat')" title="Interactive AI Chat">
+      <svg class="avs-svg-ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span>
+    </button>
+    <button class="avs-view-btn" data-view="search" onclick="switchMainView('search')" title="Multi-Engine Web Search &amp; Safe Mini-Browser">
+      <svg class="avs-svg-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Search</span>
+    </button>
+    <button class="avs-view-btn" data-view="cloud" onclick="switchMainView('cloud')" title="Vault Cloud &amp; Roku/VLC DLNA">
+      <svg class="avs-svg-ico" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>Cloud</span>
+    </button>
+    <button class="avs-view-btn" data-view="telegram" onclick="switchMainView('telegram')" title="Telegram Mirror (+ Fork to Web Chat)">
+      <svg class="avs-svg-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg><span>Telegram</span>
+    </button>
   </div>
   <div class="session-list" id="session-list"></div>
 
@@ -1216,54 +1224,93 @@
 <!-- MAIN CHAT AREA -->
 <div id="main">
   <div id="top-status">
-    <button class="mobile-nav-btn" onclick="toggleMobileSidebar('history-sidebar')">☰ Chats</button>
-    <span class="gear-pill" id="heartbeat-pill" title="Live Server Heartbeat — Ticks every 2s so you know the PC is working and not frozen!"><span class="hb-dot" id="hb-dot"></span><span id="hb-text">💓 Connecting...</span></span>
-    <span id="active-model-label">🧠 Model: Checking...</span>
-    <span class="gear-pill" id="lan-url-pill" onclick="copyLanUrl()" style="cursor:pointer;" title="Click to copy Phone / Bedside Wi-Fi URL">📱 LAN: http://127.0.0.1:8000</span>
-    <span class="gear-pill" id="update-avail-pill" onclick="openStudioModal('tab-terminal'); checkForGithubUpdates(true);" style="display:none; cursor:pointer; background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fde68a;" title="A newer AetherVault Studio update is available on GitHub — click to inspect & download!">✨ Update Available</span>
-    <span class="gear-pill" id="live-step-pill" style="display:none; background:#4c1d95; color:#ddd6fe; border-color:#8b5cf6;">⏳ Working...</span>
-    <span class="gear-pill" id="workspace-mode-pill" onclick="toggleWorkspaceMode()" style="cursor:pointer; border-color:#10b981; color:#a7f3d0;" title="Click to toggle between Assistant & Python Workbench (Lore Locked Out) vs Roleplay & Lore Mode">🛠️ Assistant & Workbench</span>
-    <span class="gear-pill" id="gear-status-label">⚡ Gear 1: Reflex Ready</span>
-    <span id="gpu-status-label" style="color:#a7f3d0;">⚡ Checking GPU...</span>
-    <span class="ctx-meter-wrap" title="Active Prompt Context Window Usage"><span>📏 Ctx: <b id="ctx-char-label">0</b></span><div class="ctx-mini-bar"><div class="ctx-mini-fill" id="ctx-mini-fill"></div></div></span>
-    <span class="gear-pill" id="api-quota-pill" onclick="openStudioModal('tab-smartapi')" style="cursor:pointer; display:none; border-color:#38bdf8; color:#bae6fd;" title="Click to manage Smart API Waterfall & BYOK Keys">🪙 API: Ready</span>
-    <span id="ram-status-label">🛡️ RAM: --%</span>
-    <select id="quick-theme-select" onchange="applyThemePreset(this.value)" style="padding:3px 7px; font-size:0.75rem;">
-      <option value="">🎨 Quick Theme...</option>
-      <option value="aether_violet">Aether Violet (Default)</option>
-      <option value="visor_cyan">Cyber Visor Cyan</option>
-      <option value="emerald_matrix">Terminal Emerald</option>
-      <option value="noir_crimson">Crimson Noir</option>
-      <option value="synth_sunset">80s Retro Synth</option>
-      <option value="daylight_studio">Daylight Studio</option>
-    </select>
-    <select id="quick-lang-select" onchange="switchStudioLanguage(this.value)" title="Switch Studio UI, Voice, Routers & Visual Manual Language" style="padding:3px 7px; font-size:0.75rem;">
-      <option value="en">🌐 EN</option>
-      <option value="es">🌐 ES</option>
-    </select>
-    <button class="secondary small-btn" id="desktop-drawer-toggle-btn" onclick="toggleDesktopStudioDrawer()" title="Collapse or expand right Studio Controls for a calm Claude/Gemini canvas">🎛️ Hide Controls</button>
-    <button class="mobile-nav-btn" onclick="toggleMobileSidebar('control-sidebar')">🎛️ Studio</button>
+    <div class="topbar-group">
+      <button class="mobile-nav-btn" onclick="toggleMobileSidebar('history-sidebar')">☰</button>
+      <button class="topbar-chip" id="heartbeat-pill" onclick="toggleTelemetryPopover(event)" title="Click for live RAM, GPU, Context &amp; Wi-Fi LAN Telemetry">
+        <span class="hb-dot" id="hb-dot"></span><span id="hb-text">Alive</span>
+      </button>
+      <button class="topbar-chip" onclick="openStudioModal('tab-smartapi')" title="Switch Brain, Local GGUF or Smart APIs">
+        <span id="active-model-label">Model: Standby</span>
+      </button>
+      <span class="gear-pill" id="live-step-pill" style="display:none; background:rgba(124,58,237,0.28); color:#e9d5ff; border-color:var(--accent-soft);">Working...</span>
+      <span class="gear-pill" id="update-avail-pill" onclick="openStudioModal('tab-terminal'); checkForGithubUpdates(true);" style="display:none; cursor:pointer; background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fde68a;" title="Newer update available on GitHub">✨ Update</span>
+    </div>
+
+    <div class="topbar-group">
+      <button class="topbar-chip hide-on-mobile" id="top-speed-pill" onclick="openStudioModal('tab-advanced')" title="Speed Preset &amp; Guardrails Toggle Wall — switch to Evergreen Raw for max prompt speed">⚖️ Balanced</button>
+      <button class="topbar-chip hide-on-mobile" id="workspace-mode-pill" onclick="toggleWorkspaceMode()" title="Toggle Assistant &amp; Workbench vs. Roleplay &amp; Lore">🛠️ Assistant</button>
+      <button class="topbar-chip" id="api-quota-pill" onclick="openStudioModal('tab-smartapi')" style="display:none; border-color:#38bdf8; color:#bae6fd;" title="Smart API Quota">API</button>
+      <select class="topbar-select hide-on-mobile" id="quick-theme-select" onchange="applyThemePreset(this.value)" title="Quick Theme Preset">
+        <option value="">🎨 Theme</option>
+        <option value="aether_violet">Aether Violet</option>
+        <option value="visor_cyan">Visor Cyan</option>
+        <option value="emerald_matrix">Emerald Matrix</option>
+        <option value="noir_crimson">Crimson Noir</option>
+        <option value="synth_sunset">Retro Synth</option>
+        <option value="daylight_studio">Daylight</option>
+      </select>
+      <select class="topbar-select hide-on-mobile" id="quick-lang-select" onchange="switchStudioLanguage(this.value)" title="UI Language">
+        <option value="en">EN</option>
+        <option value="es">ES</option>
+      </select>
+      <button class="topbar-chip hide-on-mobile" id="desktop-drawer-toggle-btn" onclick="toggleDesktopStudioDrawer()" title="Show or hide right Studio Controls">
+        <svg class="avs-svg-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
+      <button class="mobile-nav-btn" onclick="toggleMobileSidebar('control-sidebar')">🎛️</button>
+    </div>
+
+    <!-- Clean Floating Telemetry Popover (keeps all telemetry live without crowding the top bar!) -->
+    <div id="telemetry-popover" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:0.78rem;color:var(--accent-soft);text-transform:uppercase;letter-spacing:0.6px;">Live System Telemetry</strong>
+        <button class="secondary small-btn" onclick="openSpecPulseModal(); toggleTelemetryPopover();" style="padding:2px 8px;">📊 SpecPulse</button>
+      </div>
+      <div class="telem-row"><span>Engine &amp; Gear</span><span id="gear-status-label" style="color:var(--accent-soft);font-weight:600;">Gear 1: Reflex</span></div>
+      <div class="telem-row"><span>Hardware</span><span id="gpu-status-label" style="color:#a7f3d0;">Checking GPU...</span></div>
+      <div class="telem-row"><span>Memory</span><span id="ram-status-label">RAM: --%</span></div>
+      <div class="telem-row"><span>Context Window</span><span class="ctx-meter-wrap" style="padding:1px 6px;"><span><b id="ctx-char-label">0</b></span><div class="ctx-mini-bar"><div class="ctx-mini-fill" id="ctx-mini-fill"></div></div></span></div>
+      <div class="telem-row"><span>Wi-Fi LAN</span><span id="lan-url-pill" onclick="copyLanUrl()" style="cursor:pointer;color:#38bdf8;font-family:monospace;" title="Click to copy LAN URL">http://127.0.0.1:8000</span></div>
+    </div>
   </div>
 
   <div id="chat-box"></div>
 
-  <!-- LEO-STYLE ONLINE SEARCH + AI OVERVIEW + CONTAINED MINI-BROWSER -->
+  <!-- MULTI-ENGINE ONLINE SEARCH + AI OVERVIEW + SAFE CONTAINED MINI-BROWSER -->
   <div id="view-search" class="avs-main-view">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px;">
-        <h2 style="margin:0;font-size:1.05rem;color:#fff;white-space:nowrap;">🔍 Online Search</h2>
-        <input id="web-search-input" placeholder="Search the live web with AI Overview &amp; mini-browser..." style="flex:1;min-width:160px;padding:7px 11px;" onkeydown="if(event.key==='Enter') runOnlineWebSearch()">
-        <select id="web-search-mode" style="padding:7px 8px;font-size:0.78rem;">
-          <option value="web">🌐 Web</option>
-          <option value="news">📰 News</option>
-        </select>
-        <button class="small-btn" onclick="runOnlineWebSearch()">🔍 Search</button>
+        <h2 style="margin:0;font-size:1.05rem;color:#fff;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;">
+          <svg class="avs-svg-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Online Search
+        </h2>
+        <input id="web-search-input" placeholder="Search with Google, DuckDuckGo, Bing, Yahoo or Brave..." style="flex:1;min-width:160px;padding:7px 12px;border-radius:10px;" onkeydown="if(event.key==='Enter') runOnlineWebSearch()">
+        <select id="web-search-mode" style="display:none;"><option value="web">Web</option><option value="news">News</option><option value="images">Images</option><option value="videos">Videos</option></select>
+        <button class="small-btn" onclick="runOnlineWebSearch()">Search</button>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <label style="font-size:0.76rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="web-search-ai-toggle" checked> ✨ AI Overview</label>
-        <button class="secondary small-btn" onclick="switchMainView('chat')">💬 Back to Chat</button>
+        <label style="font-size:0.75rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="web-search-ai-toggle" checked> ✨ AI Overview</label>
+        <button class="secondary small-btn" onclick="openStudioModal('tab-advanced')" title="Configure default search engine, SearXNG or Brave API">⚙️</button>
+        <button class="secondary small-btn" onclick="switchMainView('chat')">Back to Chat</button>
       </div>
     </div>
+
+    <!-- Search Engine & Result Type Switcher Bar -->
+    <div class="engine-pills-bar">
+      <span style="font-size:0.7rem;color:#9ca3af;font-weight:700;text-transform:uppercase;">Engine:</span>
+      <button class="engine-pill active" data-engine="auto" onclick="setSearchEngine('auto')">Auto</button>
+      <button class="engine-pill" data-engine="google" onclick="setSearchEngine('google')">Google</button>
+      <button class="engine-pill" data-engine="duckduckgo" onclick="setSearchEngine('duckduckgo')">DuckDuckGo</button>
+      <button class="engine-pill" data-engine="bing" onclick="setSearchEngine('bing')">Bing</button>
+      <button class="engine-pill" data-engine="yahoo" onclick="setSearchEngine('yahoo')">Yahoo</button>
+      <button class="engine-pill" data-engine="brave" onclick="setSearchEngine('brave')">Brave</button>
+      <button class="engine-pill" data-engine="wikipedia" onclick="setSearchEngine('wikipedia')">Wikipedia</button>
+      <span style="margin-left:auto;font-size:0.7rem;color:#9ca3af;font-weight:700;text-transform:uppercase;">Type:</span>
+      <button class="engine-pill active" data-mode="web" onclick="setSearchModeTab('web')">Web</button>
+      <button class="engine-pill" data-mode="news" onclick="setSearchModeTab('news')">News</button>
+      <button class="engine-pill" data-mode="images" onclick="setSearchModeTab('images')">Images</button>
+      <button class="engine-pill" data-mode="videos" onclick="setSearchModeTab('videos')">Videos</button>
+    </div>
+
+    <div id="web-search-diag-banner" class="issue-alert" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"></div>
 
     <div id="web-ai-overview-card" class="card" style="display:none;margin-bottom:10px;border-color:#38bdf8;background:linear-gradient(135deg, rgba(2,132,199,0.12), rgba(124,58,237,0.12));">
       <div class="card-header" style="margin-bottom:6px;">
@@ -1278,27 +1325,27 @@
 
     <div class="web-search-shell">
       <div class="web-results-pane" id="web-results-list">
-        <div style="padding:18px 10px;color:#9ca3af;font-size:0.8rem;line-height:1.5;">
-          <b>🔎 AI-Assisted Online Search</b><br>
-          Type a query above to get a cited <b>AI Overview</b> and shuffle through real web pages right inside AetherVault's contained mini-browser — or open any page in your default browser in 1 click!
+        <div style="padding:18px 10px;color:#9ca3af;font-size:0.8rem;line-height:1.55;">
+          <b>🔎 Multi-Engine Search &amp; Safe Mini-Browser</b><br>
+          Pick <b>Google, DuckDuckGo, Bing, Yahoo, Brave, or Wikipedia</b> above, search Web / News / Images / Videos, read the cited <b>AI Overview</b>, and browse results inside the locked-down mini-browser (powered by your browser's up-to-date engine with SSRF &amp; script isolation).
         </div>
       </div>
 
       <div class="mini-browser-pane">
         <div class="mini-browser-toolbar">
-          <button class="secondary small-btn" onclick="shuffleSearchResult(-1)" title="Previous search result">◀ Prev</button>
+          <button class="secondary small-btn" onclick="shuffleSearchResult(-1)" title="Previous search result">◀</button>
           <span id="mini-browser-counter" class="gear-pill" style="font-size:0.7rem;">0 / 0</span>
-          <button class="secondary small-btn" onclick="shuffleSearchResult(1)" title="Next search result">Next ▶</button>
+          <button class="secondary small-btn" onclick="shuffleSearchResult(1)" title="Next search result">▶</button>
           <button class="secondary small-btn" onclick="miniBrowserNavHistory(-1)" title="Back">←</button>
           <button class="secondary small-btn" onclick="miniBrowserNavHistory(1)" title="Forward">→</button>
           <input id="mini-browser-url" placeholder="https://..." style="flex:1;min-width:140px;padding:4px 8px;font-size:0.75rem;font-family:monospace;color:#38bdf8;" onkeydown="if(event.key==='Enter') loadMiniBrowserUrl(this.value, true)">
-          <button class="secondary small-btn mb-mode-btn active" id="mb-mode-clean" onclick="setMiniBrowserViewMode('clean')" title="Clean Interactive Reader (works on 100% of websites)">📖 Clean</button>
-          <button class="secondary small-btn mb-mode-btn" id="mb-mode-frame" onclick="setMiniBrowserViewMode('frame')" title="Raw Live Iframe (for embeddable sites)">🌐 Frame</button>
+          <button class="secondary small-btn mb-mode-btn active" id="mb-mode-clean" onclick="setMiniBrowserViewMode('clean')" title="Clean Interactive Browser (strips trackers &amp; works on X-Frame-Options sites)">📖 Clean</button>
+          <button class="secondary small-btn mb-mode-btn" id="mb-mode-frame" onclick="setMiniBrowserViewMode('frame')" title="Sandboxed Live Frame (isolated from AVS)">🌐 Live</button>
           <button class="secondary small-btn" onclick="sendMiniBrowserPageToChat()" title="Attach this page to AI Chat">💬 To Chat</button>
-          <button class="small-btn" onclick="openUrlInDefaultBrowser()" title="Open current page in your default browser">↗️ Default Browser</button>
+          <button class="small-btn" onclick="openUrlInDefaultBrowser()" title="Open current page in your default browser">↗️ Browser</button>
         </div>
-        <div id="mini-browser-status" style="padding:4px 10px;font-size:0.71rem;color:#9ca3af;background:var(--bg);border-bottom:1px solid var(--border);">Ready — search above or paste any URL to browse inside AetherVault.</div>
-        <iframe id="mini-browser-frame" sandbox="allow-scripts allow-popups allow-forms"></iframe>
+        <div id="mini-browser-status" style="padding:4px 10px;font-size:0.71rem;color:#9ca3af;background:var(--bg);border-bottom:1px solid var(--border);">Ready — pick an engine above or enter any URL to browse safely.</div>
+        <iframe id="mini-browser-frame" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
       </div>
     </div>
   </div>
@@ -1516,6 +1563,18 @@
         <option value="full_pc">🔓 Workbench: Full PC</option>
       </select>
     </div>
+    <div style="display:flex; gap:5px; margin-top:6px; align-items:center;">
+      <select id="sidebar-speed-preset" onchange="applySpeedPreset(this.value)" style="flex:1; font-size:0.73rem; padding:5px;" title="Balanced keeps 4K VRAM-safe context + core guardrails; Evergreen Raw disables extra checks for maximum tok/s speed!">
+        <option value="balanced" selected>⚖️ Speed: Balanced (Default)</option>
+        <option value="evergreen_raw">🏎️ Speed: Evergreen Raw (Fastest)</option>
+        <option value="full_guardrails">🛡️ Speed: Full Guardrails</option>
+        <option value="custom">🎛️ Speed: Custom Wall</option>
+      </select>
+      <button class="secondary small-btn" onclick="openStudioModal('tab-advanced')" title="Open full Guardrails &amp; Speed Toggle Wall">⚙️ Guardrails</button>
+    </div>
+    <div style="font-size:0.69rem; color:#9ca3af; margin-top:5px; line-height:1.35;">
+      💡 Tip: Want faster replies? Pick <b>Evergreen Raw</b> or open <b>⚙️ Guardrails</b> to toggle individual checks &amp; 4K/8K VRAM context.
+    </div>
   </div>
 
   <div class="card">
@@ -1653,7 +1712,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.1 Lamppost — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.2 Lamppost — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -1667,6 +1726,7 @@
       <button class="tab-btn" onclick="switchModalTab('tab-theme', this)">🎨 Interactive Image Cropper & Theme</button>
       <button class="tab-btn" onclick="switchModalTab('tab-backup', this)">📦 .ZIP & Legacy Folder Import</button>
       <button class="tab-btn" onclick="switchModalTab('tab-smartapi', this)">☁️ Smart API & BYOK Keys</button>
+      <button class="tab-btn" onclick="switchModalTab('tab-advanced', this)">⚡ Speed &amp; Guardrails Wall</button>
       <button class="tab-btn" data-i18n="tab_integrations" onclick="switchModalTab('tab-integrations', this)">🔌 Bridges, Language & Voice</button>
       <button class="tab-btn" onclick="switchModalTab('tab-terminal', this)">💻 Terminal &amp; OTA Update</button>
       <button class="tab-btn" onclick="switchModalTab('tab-commands', this)">⌨️ Commands</button>
@@ -1997,6 +2057,131 @@
         </div>
       </div>
 
+      <!-- TAB 3.8: ADVANCED SPEED PRESETS, GUARDRAILS TOGGLE WALL & SEARCH ENGINE CONFIG -->
+      <div class="tab-pane" id="tab-advanced">
+        <div class="card" id="adv-speed-presets" style="margin-bottom:12px;">
+          <div class="card-header">
+            <h3>⚡ Speed Presets &amp; VRAM Context Tuning</h3>
+            <span class="gear-pill" id="adv-preset-badge">⚖️ Balanced</span>
+          </div>
+          <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
+            <b>Balanced</b> is the default: it locks local context to a VRAM-safe <b>4096</b> tokens (preventing GPU-to-RAM slowdown on 6–8 GB cards) while keeping fast core safety checks on. Switch to <b>Evergreen Raw</b> anytime if you want maximum raw prompt speed!
+          </p>
+          <div class="preset-card-grid">
+            <div class="preset-card" id="preset-card-evergreen_raw" onclick="applySpeedPreset('evergreen_raw')">
+              <div style="font-weight:700;color:#6ee7b7;font-size:0.86rem;">🏎️ Evergreen Raw</div>
+              <div style="font-size:0.72rem;color:#cbd5e1;">Max speed • 4K ctx • Minimal overhead • Direct model output with zero second-pass rescue loops.</div>
+            </div>
+            <div class="preset-card active" id="preset-card-balanced" onclick="applySpeedPreset('balanced')">
+              <div style="font-weight:700;color:#c4b5fd;font-size:0.86rem;">⚖️ Balanced (Default)</div>
+              <div style="font-size:0.72rem;color:#cbd5e1;">Fast 4K VRAM fit • Delirium &amp; Lore checks ON • Source chips ON • Zero slow second-pass web rescue.</div>
+            </div>
+            <div class="preset-card" id="preset-card-full_guardrails" onclick="applySpeedPreset('full_guardrails')">
+              <div style="font-weight:700;color:#7dd3fc;font-size:0.86rem;">🛡️ Full Guardrails</div>
+              <div style="font-size:0.72rem;color:#cbd5e1;">8K ctx • All verifiers + Auto-Web Uncertainty Rescue active (best for cloud APIs or 12 GB+ GPUs).</div>
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:12px; margin-bottom:0;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Local GGUF Context Window (VRAM Safety)</label>
+              <select id="cfg-local-ctx-size" onchange="saveGuardrailWall()">
+                <option value="4096" selected>4,096 tokens — Fast VRAM Fit (Recommended for 4–8 GB GPUs / Gemma 4 E4B)</option>
+                <option value="8192">8,192 tokens — Extended Context (Recommended for 10–12 GB+ VRAM)</option>
+                <option value="12288">12,288 tokens — Deep Long Context (16 GB+ VRAM / Cloud)</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0; justify-content:flex-end;">
+              <div style="font-size:0.72rem; color:#9ca3af; background:var(--bg); padding:8px 10px; border-radius:8px; border:1px solid var(--border);">
+                🛡️ <b>Mainframe Security Active (Zero-Friction):</b> Host/Origin DNS-Rebinding guard, SSRF blocker &amp; automatic per-boot session tokens protect your PC silently in the background.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <h3>🎛️ Guardrails Toggle Wall (Fine-Grained Control)</h3>
+          </div>
+          <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 6px 0;">
+            Every guardrail below is explained in plain English so you can turn off anything you don't need for extra speed.
+          </p>
+          <div class="guardrail-wall">
+            <div class="guardrail-tile">
+              <div>
+                <div class="guardrail-title">Delirium Loop Guard <span class="speed-badge">⚡ ~0ms</span></div>
+                <div class="guardrail-desc">Watches the tail of local model output every 64 tokens and cuts infinite phrase loops cleanly.</div>
+              </div>
+              <input type="checkbox" id="gr-delirium_guard" checked onchange="saveGuardrailWall()">
+            </div>
+            <div class="guardrail-tile">
+              <div>
+                <div class="guardrail-title">Lore Attribution Referee <span class="speed-badge">⚡ Fast</span></div>
+                <div class="guardrail-desc">Strips fake tool narration (*opens Spotify* when no tool ran) and flags invented exclusive lore titles.</div>
+              </div>
+              <input type="checkbox" id="gr-lore_referee" checked onchange="saveGuardrailWall()">
+            </div>
+            <div class="guardrail-tile">
+              <div>
+                <div class="guardrail-title">Uncertainty Auto-Web Rescue <span class="speed-badge warn">🐢 +1 Pass</span></div>
+                <div class="guardrail-desc">If the model says "I don't know", automatically searches the web and runs a second reply pass. Turn OFF for fastest single-pass chats.</div>
+              </div>
+              <input type="checkbox" id="gr-uncertainty_web_rescue" onchange="saveGuardrailWall()">
+            </div>
+            <div class="guardrail-tile">
+              <div>
+                <div class="guardrail-title">Mode-Aware Output Polisher <span class="speed-badge">⚡ Fast</span></div>
+                <div class="guardrail-desc">Cleans leaked &lt;think&gt; tags, turn headers, and canned AI filler while preserving Roleplay character voice.</div>
+              </div>
+              <input type="checkbox" id="gr-output_polisher" checked onchange="saveGuardrailWall()">
+            </div>
+            <div class="guardrail-tile">
+              <div>
+                <div class="guardrail-title">Static KV Prefix Lock <span class="speed-badge">🚀 Speedup</span></div>
+                <div class="guardrail-desc">Keeps the system prompt prefix identical across turns (no shifting clock) so llama.cpp reuses KV cache instantly!</div>
+              </div>
+              <input type="checkbox" id="gr-kv_prefix_lock" checked onchange="saveGuardrailWall()">
+            </div>
+            <div class="guardrail-tile">
+              <div>
+                <div class="guardrail-title">Inline AI Source Chips <span class="speed-badge">⚡ ~0ms</span></div>
+                <div class="guardrail-desc">Shows clickable web links, local files, and Lore excerpts right underneath replies so you always see where answers came from.</div>
+              </div>
+              <input type="checkbox" id="gr-show_sources" checked onchange="saveGuardrailWall()">
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="adv-search-engine">
+          <div class="card-header">
+            <h3>🔍 Multi-Engine Web Search &amp; Power Backends</h3>
+            <button class="secondary small-btn" onclick="upgradeDdgsFromSearch()">⬆️ Install / Upgrade ddgs</button>
+          </div>
+          <div class="form-grid" style="margin-top:6px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Default Search Engine</label>
+              <select id="cfg-search-engine" onchange="saveGuardrailWall()">
+                <option value="auto">Auto (Best Multi-Engine Failover)</option>
+                <option value="google">Google</option>
+                <option value="duckduckgo">DuckDuckGo</option>
+                <option value="bing">Bing</option>
+                <option value="yahoo">Yahoo</option>
+                <option value="brave">Brave Search</option>
+                <option value="wikipedia">Wikipedia</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Optional Self-Hosted SearXNG URL (Zero Rate Limits)</label>
+              <input id="cfg-searxng-url" placeholder="e.g. http://127.0.0.1:8888 (optional)" onblur="saveGuardrailWall()">
+            </div>
+            <div class="form-group" style="margin-bottom:0; grid-column: 1 / -1;">
+              <label>Optional Brave Search API Key (Official Free Tier)</label>
+              <input type="password" id="cfg-brave-api-key" placeholder="BSA... (optional — leave blank for keyless ddgs)" onblur="saveGuardrailWall()">
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- TAB 4: INTEGRATIONS (LANGUAGE, SPELLCHECK, ARGOS, MCP, BLUESKY, TELEGRAM, SPOTIFY) -->
       <div class="tab-pane" id="tab-integrations">
         <div class="card" style="margin-bottom:12px; border-color:#a855f7;">
@@ -2120,7 +2305,7 @@
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.1 Lamppost</span>
+            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.2 Lamppost</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -2317,7 +2502,7 @@
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.1 Lamppost</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.2 Lamppost</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -2331,7 +2516,7 @@
           </div>
           <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.74rem; color:#cbd5e1; margin-bottom:4px;">
             <label style="cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-              <input type="checkbox" id="ota-include-bootstrap" checked> Include Bootstrapper (<code>Launch.bat</code>, <code>Launch.sh</code>, <code>manager.py</code>) in Full Download
+              <input type="checkbox" id="ota-include-bootstrap" checked> Include Bootstrapper (<code>Launch.bat</code>, <code>Launch.sh</code>, <code>manager.py</code>) in Smart &amp; Full Updates
             </label>
             <label style="cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
               <input type="checkbox" id="cfg-auto-check-updates" checked onchange="toggleAutoCheckUpdates(this.checked)"> Quietly check GitHub on startup
@@ -2353,7 +2538,7 @@
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.1 Lamppost Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.2 Lamppost Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -2374,7 +2559,7 @@
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v7.1 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v7.2 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -2459,7 +2644,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.1 Lamppost — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.2 Lamppost — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -2495,15 +2680,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v7.1 Lamppost Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v7.2 Lamppost Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" style="width:74px; height:74px; filter:drop-shadow(0 0 12px rgba(124,58,237,0.55));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Release Emblem Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.1</h2>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.2</h2>
               <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">🏮 CODENAME: LAMPPOST</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.1 Lamppost Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.2 Lamppost Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -2543,7 +2728,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <text x="475" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">Fast Prefix &amp; /thought</text>
             <!-- Node 4: Lamppost (Current) -->
             <circle cx="645" cy="42" r="16" fill="#78350f" stroke="#fbbf24" stroke-width="2.6"/>
-            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.1</text>
+            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.2</text>
             <text x="645" y="72" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">Lamppost ★</text>
             <text x="645" y="84" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="Segoe UI,sans-serif">Cloud Sync &amp; Emblem Art</text>
           </svg>
@@ -2593,6 +2778,24 @@ print("Sandbox working dir:", os.getcwd())</textarea>
 </div>
 
 <script>
+// Transparent per-boot security token injector (zero friction for local & LAN UI; blocks drive-by cross-site requests!)
+(function () {
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const meta = document.querySelector('meta[name="avs-token"]');
+    const tok = meta ? (meta.getAttribute('content') || '') : '';
+    const urlStr = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+    const isSameOrigin = !urlStr || urlStr.startsWith('/') || urlStr.startsWith(window.location.origin);
+    if (tok && isSameOrigin) {
+      const opts = Object.assign({}, init || {});
+      const hdrs = new Headers(opts.headers || (input && input.headers) || {});
+      if (!hdrs.has('X-AVS-Token')) hdrs.set('X-AVS-Token', tok);
+      opts.headers = hdrs;
+      return _origFetch(input, opts);
+    }
+    return _origFetch(input, init);
+  };
+})();
 let ttsEnabled = false;
 
 // ============================================================================
@@ -3688,7 +3891,7 @@ async function runSystemSelfTest() {
   try {
     const res = await fetch('/diagnostics/selftest');
     const data = await res.json();
-    const lines = ['=== 🩺 AETHERVAULT v7.1 SELF-TEST REPORT ==='];
+    const lines = ['=== 🩺 AETHERVAULT v7.2 SELF-TEST REPORT ==='];
     (data.checks || []).forEach(c => {
       lines.push(`${c.ok ? '✅' : '⚠️'} ${c.system}: ${c.detail}`);
     });
@@ -4181,7 +4384,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.1 Lamppost`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.2 Lamppost`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -4192,7 +4395,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v7.1 Lamppost — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v7.2 Lamppost — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -4222,6 +4425,7 @@ async function refreshStatus() {
     }
 
     if (data.config) {
+      if (typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(data.config);
       window.workspaceConfig = data.config;
       applyThemeObject(
         data.config.theme_colors,
@@ -4756,6 +4960,7 @@ async function openStudioModal(tabId) {
   if (tabId === 'tab-about') loadAboutRegistry();
   if (tabId === 'tab-manual') loadManualTab();
   if (tabId === 'tab-commands') loadCommandsCheatSheet();
+  if (tabId === 'tab-advanced' && typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(window.workspaceConfig);
   if (tabId === 'tab-integrations') { refreshLanguagePanel(); if (typeof loadTelegramStickersUI === 'function') loadTelegramStickersUI(); }
   if (tabId === 'tab-identity') setTimeout(initUserCardLeafletMap, 120);
 }
@@ -4773,6 +4978,7 @@ function switchModalTab(tabId, btnEl) {
   if (tabId === 'tab-about') loadAboutRegistry();
   if (tabId === 'tab-manual') loadManualTab();
   if (tabId === 'tab-commands') loadCommandsCheatSheet();
+  if (tabId === 'tab-advanced' && typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(window.workspaceConfig);
   if (tabId === 'tab-integrations') { refreshLanguagePanel(); if (typeof loadTelegramStickersUI === 'function') loadTelegramStickersUI(); }
   if (tabId === 'tab-identity') setTimeout(initUserCardLeafletMap, 120);
 }
@@ -5081,7 +5287,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.1 Lamppost!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.2 Lamppost!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -5451,6 +5657,10 @@ function appendBubble(role, text, imgUrl = null, audioUrl = null, msgId = null, 
   bodyEl.innerHTML = renderMarkdownAndArtifacts(text);
   div.appendChild(bodyEl);
 
+  if (role === 'assistant' && thoughtTrace && Array.isArray(thoughtTrace.sources) && thoughtTrace.sources.length > 0 && typeof window.renderMessageSourcesStrip === 'function') {
+    const srcStrip = window.renderMessageSourcesStrip(thoughtTrace.sources);
+    if (srcStrip) div.appendChild(srcStrip);
+  }
   const actBar = buildBubbleActionsBar(role, text, msgId);
   div.appendChild(actBar);
   if (imgUrl) {
@@ -5686,6 +5896,11 @@ async function sendMessage() {
               botBubble.appendChild(aud);
             }
             const finalTxt = evt.reply || replyTextDiv.textContent || '';
+            const doneSources = (evt.thought_trace && Array.isArray(evt.thought_trace.sources)) ? evt.thought_trace.sources : [];
+            if (doneSources.length > 0 && !botBubble.querySelector('.avs-sources-strip') && typeof window.renderMessageSourcesStrip === 'function') {
+              const sEl = window.renderMessageSourcesStrip(doneSources);
+              if (sEl) botBubble.appendChild(sEl);
+            }
             if (!botBubble.querySelector('.msg-actions')) {
               botBubble.appendChild(buildBubbleActionsBar('assistant', finalTxt, evt.message_id || null));
             }
@@ -6219,7 +6434,12 @@ async function triggerWebOtaUpdate() {
   const termOut = document.getElementById('web-term-out');
   if (box) { box.style.display = 'block'; box.innerText = '⏳ Checking GitHub manifest.json & verifying SHA-256...'; }
   try {
-    const res = await fetch('/api/ota/update', { method: 'POST' });
+    const incBoot = Boolean((document.getElementById('ota-include-bootstrap') || {}).checked !== false);
+    const res = await fetch('/api/ota/update', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ include_bootstrap: incBoot })
+    });
     const data = await res.json();
     const outTxt = data.output || 'Update check complete.';
     if (box) box.innerText = outTxt;
@@ -6468,9 +6688,138 @@ async function installArgosPairBothWays() {
   await installArgosPackFromUI(tc, fc);
 }
 
+function toggleTelemetryPopover(evt) {
+  if (evt) evt.stopPropagation();
+  const pop = document.getElementById('telemetry-popover');
+  if (pop) pop.classList.toggle('open');
+}
+document.addEventListener('click', (e) => {
+  const pop = document.getElementById('telemetry-popover');
+  if (pop && pop.classList.contains('open') && (!e.target.closest || !e.target.closest('#telemetry-popover'))) {
+    pop.classList.remove('open');
+  }
+});
+
+function syncGuardrailWallFromConfig(cfg) {
+  const c = cfg || window.workspaceConfig || {};
+  const preset = c.speed_preset || 'balanced';
+  const ctxSz = String(c.local_ctx_size || 4096);
+  const gr = c.guardrails || {};
+  const sc = c.search_config || {};
+  const sbSel = document.getElementById('sidebar-speed-preset');
+  if (sbSel && document.activeElement !== sbSel) sbSel.value = preset;
+  const ctxSel = document.getElementById('cfg-local-ctx-size');
+  if (ctxSel && document.activeElement !== ctxSel) ctxSel.value = ctxSz;
+  const topSp = document.getElementById('top-speed-pill');
+  const advBadge = document.getElementById('adv-preset-badge');
+  const lblMap = { evergreen_raw: '🏎️ Raw', balanced: '⚖️ Balanced', full_guardrails: '🛡️ Full', custom: '🎛️ Custom' };
+  if (topSp) topSp.innerText = lblMap[preset] || '⚖️ Balanced';
+  if (advBadge) advBadge.innerText = lblMap[preset] || '⚖️ Balanced';
+  ['evergreen_raw', 'balanced', 'full_guardrails'].forEach(k => {
+    const el = document.getElementById('preset-card-' + k);
+    if (el) el.classList.toggle('active', preset === k);
+  });
+  ['delirium_guard', 'lore_referee', 'uncertainty_web_rescue', 'output_polisher', 'kv_prefix_lock', 'show_sources'].forEach(k => {
+    const chk = document.getElementById('gr-' + k);
+    if (chk && gr[k] !== undefined) chk.checked = Boolean(gr[k]);
+  });
+  const engSel = document.getElementById('cfg-search-engine');
+  if (engSel && document.activeElement !== engSel && sc.default_engine) engSel.value = sc.default_engine;
+  const sxInp = document.getElementById('cfg-searxng-url');
+  if (sxInp && document.activeElement !== sxInp && sc.searxng_url !== undefined) sxInp.value = sc.searxng_url || '';
+  const brInp = document.getElementById('cfg-brave-api-key');
+  if (brInp && document.activeElement !== brInp && sc.brave_api_key !== undefined) brInp.value = sc.brave_api_key || '';
+}
+
+async function applySpeedPreset(preset) {
+  if (!preset || preset === 'custom') { openStudioModal('tab-advanced'); return; }
+  const res = await fetch('/api/speed_preset', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ speed_preset: preset })
+  });
+  const d = await res.json();
+  if (d.ok) {
+    if (window.workspaceConfig) {
+      window.workspaceConfig.speed_preset = d.speed_preset;
+      window.workspaceConfig.local_ctx_size = d.local_ctx_size;
+      window.workspaceConfig.guardrails = d.guardrails;
+    }
+    syncGuardrailWallFromConfig(window.workspaceConfig);
+    showToast(d.message || 'Speed preset applied!');
+  }
+}
+
+async function saveGuardrailWall() {
+  const gr = {};
+  ['delirium_guard', 'lore_referee', 'uncertainty_web_rescue', 'output_polisher', 'kv_prefix_lock', 'show_sources'].forEach(k => {
+    const chk = document.getElementById('gr-' + k);
+    if (chk) gr[k] = Boolean(chk.checked);
+  });
+  const ctxVal = parseInt((document.getElementById('cfg-local-ctx-size') || {}).value || '4096', 10);
+  const sc = {
+    default_engine: ((document.getElementById('cfg-search-engine') || {}).value || 'auto'),
+    searxng_url: ((document.getElementById('cfg-searxng-url') || {}).value || '').trim(),
+    brave_api_key: ((document.getElementById('cfg-brave-api-key') || {}).value || '').trim(),
+  };
+  const res = await fetch('/api/speed_preset', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ local_ctx_size: ctxVal, guardrails: gr, search_config: sc })
+  });
+  const d = await res.json();
+  if (d.ok && window.workspaceConfig) {
+    window.workspaceConfig.speed_preset = d.speed_preset;
+    window.workspaceConfig.local_ctx_size = d.local_ctx_size;
+    window.workspaceConfig.guardrails = d.guardrails;
+    window.workspaceConfig.search_config = d.search_config;
+    syncGuardrailWallFromConfig(window.workspaceConfig);
+    showToast(d.message || 'Saved Speed & Guardrails!');
+  }
+}
+
+let _hbTickCount = 0;
+let _hbInFlight = false;
+async function pollFastHeartbeat() {
+  if (_hbInFlight) return;
+  _hbInFlight = true;
+  const t0 = Date.now();
+  try {
+    const r = await fetch('/heartbeat');
+    if (!r.ok) return;
+    const h = await r.json();
+    _hbTickCount++;
+    const ms = Date.now() - t0;
+    const isBusy = Boolean(h.loading_model || h.generating || (h.download && h.download.active) || (h.current_step && h.current_step !== 'Idle'));
+    const hbDot = document.getElementById('hb-dot');
+    const hbTxt = document.getElementById('hb-text');
+    if (hbDot) hbDot.classList.toggle('hb-busy', isBusy);
+    if (hbTxt) hbTxt.innerText = isBusy ? `Active (${ms}ms)` : `RAM ${h.ram ? h.ram.percent : '--'}%`;
+    const ramLbl = document.getElementById('ram-status-label');
+    if (ramLbl && h.ram) ramLbl.innerText = `RAM: ${h.ram.percent}% (${h.ram.free_gb} GB free)`;
+    const stepPill = document.getElementById('live-step-pill');
+    if (stepPill) {
+      if (h.current_step && h.current_step !== 'Idle') { stepPill.style.display = 'inline-block'; stepPill.innerText = h.current_step.slice(0, 42); }
+      else stepPill.style.display = 'none';
+    }
+    const updPill = document.getElementById('update-avail-pill');
+    if (updPill && h.ota_update_available) {
+      updPill.style.display = 'inline-block';
+      updPill.innerText = h.ota_remote_version ? `✨ Update v${h.ota_remote_version}` : '✨ Update';
+    }
+    // Only run full /status refresh every ~12s while IDLE, or immediately while loading/downloading!
+    if ((!h.generating && (_hbTickCount % 6 === 0)) || h.loading_model || (h.download && h.download.active) || !bootReadyAnnounced) {
+      refreshStatus();
+    }
+  } catch (e) {
+  } finally {
+    _hbInFlight = false;
+  }
+}
+
 startBootResourceToast();
 refreshStatus();
-setInterval(refreshStatus, 2000);
+setInterval(pollFastHeartbeat, 2000);
 </script>
 
 <!-- SpecPulse On-Demand 60-FPS Hardware Telemetry Overlay (0% CPU when closed) -->

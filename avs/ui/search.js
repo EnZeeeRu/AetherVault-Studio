@@ -1,14 +1,51 @@
-/* avs/ui/search.js — Leo-Style Online Search + AI Overview + Contained Mini-Browser + Windows-Style Config Search */
+/* avs/ui/search.js — Multi-Engine Search (Google/DDG/Bing/Yahoo/Brave/Wiki), AI Overview, Safe Mini-Browser, Inline Source Chips & Config Search */
 (function () {
   window.webSearchState = {
     query: "",
     mode: "web",
+    engine: "auto",
     results: [],
     currentIndex: -1,
-    viewMode: "clean", // "clean" (sanitized interactive reader) | "frame" (raw sandboxed iframe)
+    viewMode: "clean", // "clean" (SSRF-safe sanitized interactive reader) | "frame" (locked-down sandboxed iframe)
     history: [],
     histPos: -1,
     activePage: null,
+  };
+
+  window.setSearchEngine = function (eng) {
+    window.webSearchState.engine = eng || "auto";
+    document.querySelectorAll(".engine-pill[data-engine]").forEach(b => {
+      b.classList.toggle("active", b.getAttribute("data-engine") === window.webSearchState.engine);
+    });
+    const q = ((document.getElementById("web-search-input") || {}).value || "").trim();
+    if (q) window.runOnlineWebSearch();
+  };
+
+  window.setSearchModeTab = function (mode) {
+    window.webSearchState.mode = mode || "web";
+    const sel = document.getElementById("web-search-mode");
+    if (sel) sel.value = window.webSearchState.mode;
+    document.querySelectorAll(".engine-pill[data-mode]").forEach(b => {
+      b.classList.toggle("active", b.getAttribute("data-mode") === window.webSearchState.mode);
+    });
+    const q = ((document.getElementById("web-search-input") || {}).value || "").trim();
+    if (q) window.runOnlineWebSearch();
+  };
+
+  window.upgradeDdgsFromSearch = async function () {
+    const diagBox = document.getElementById("web-search-diag-banner");
+    if (diagBox) { diagBox.style.display = "block"; diagBox.innerText = "⏳ Upgrading 'ddgs' metasearch library in portable .venv..."; }
+    try {
+      const res = await fetch("/api/web_search/upgrade_ddgs", { method: "POST" });
+      const d = await res.json();
+      if (diagBox) {
+        diagBox.innerHTML = d.ok
+          ? `✅ <b style="color:#a7f3d0;">${escapeHtml(d.message)}</b> <button class="small-btn" style="margin-left:8px;" onclick="triggerBackendRestart()">⚡ Restart Backend Now</button>`
+          : `⚠️ <span style="color:#fca5a5;">${escapeHtml(d.error || d.output || "Upgrade failed")}</span>`;
+      }
+    } catch (e) {
+      if (diagBox) diagBox.innerText = "❌ Upgrade failed: " + e;
+    }
   };
 
   window.quickSearchFromComposer = function () {
@@ -17,12 +54,8 @@
     if (typeof window.switchMainView === "function") window.switchMainView("search");
     const sInp = document.getElementById("web-search-input");
     if (sInp) {
-      if (q) {
-        sInp.value = q;
-        window.runOnlineWebSearch();
-      } else {
-        sInp.focus();
-      }
+      if (q) { sInp.value = q; window.runOnlineWebSearch(); }
+      else sInp.focus();
     }
   };
 
@@ -33,29 +66,40 @@
     const q = (inp && inp.value || "").trim();
     if (!q) return;
 
-    const mode = (modeSel && modeSel.value) || "web";
-    const wantAi = aiChk ? aiChk.checked : true;
+    const mode = (modeSel && modeSel.value) || window.webSearchState.mode || "web";
+    const engine = window.webSearchState.engine || "auto";
+    const wantAi = (aiChk ? aiChk.checked : true) && (mode === "web" || mode === "news");
     const ovCard = document.getElementById("web-ai-overview-card");
     const ovBody = document.getElementById("web-ai-overview-body");
     const ovMeta = document.getElementById("web-ai-overview-meta");
+    const diagBox = document.getElementById("web-search-diag-banner");
     const listBox = document.getElementById("web-results-list");
     const counter = document.getElementById("mini-browser-counter");
 
+    if (diagBox) diagBox.style.display = "none";
     if (ovCard) ovCard.style.display = wantAi ? "block" : "none";
-    if (ovMeta) ovMeta.innerText = "⏳ Searching live web & synthesizing AI Overview...";
-    if (ovBody) ovBody.innerHTML = '<div style="display:flex;align-items:center;gap:8px;color:#cbd5e1;"><div class="dot-wave"><span></span><span></span><span></span></div><span>Gathering live web pages and building cited overview...</span></div>';
-    if (listBox) listBox.innerHTML = '<div style="padding:12px;color:#9ca3af;font-size:0.8rem;">🔍 Searching the web...</div>';
+    if (ovMeta) ovMeta.innerText = `⏳ Searching ${engine.toUpperCase()} (${mode})...`;
+    if (ovBody) ovBody.innerHTML = '<div style="display:flex;align-items:center;gap:8px;color:#cbd5e1;"><div class="dot-wave"><span></span><span></span><span></span></div><span>Fetching live search results &amp; synthesizing cited overview...</span></div>';
+    if (listBox) listBox.innerHTML = `<div style="padding:14px;color:#9ca3af;font-size:0.8rem;">🔍 Querying <b>${escapeHtml(engine.toUpperCase())}</b> (${escapeHtml(mode)})...</div>`;
 
     try {
       const res = await fetch("/api/web_search/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q, mode, ai_overview: wantAi, max_results: 10 }),
+        body: JSON.stringify({ query: q, mode, engine, ai_overview: wantAi, max_results: 12 }),
       });
       const d = await res.json();
+
+      if (diagBox && (d.needs_ddgs_upgrade || (!d.ok && d.error) || (d.diagnostics && d.diagnostics.length && !d.results.length))) {
+        diagBox.style.display = "flex";
+        diagBox.innerHTML = `
+          <span style="flex:1;">⚠️ ${escapeHtml(d.error || (d.diagnostics || []).join(" | ") || "Search engine returned limited results.")}</span>
+          <button class="small-btn" onclick="upgradeDdgsFromSearch()">⬆️ Install / Upgrade ddgs</button>`;
+      }
+
       if (!d.ok) {
-        if (ovBody) ovBody.innerHTML = `<div class="issue-alert">${escapeHtml(d.error || "Search failed")}</div>`;
-        if (listBox) listBox.innerHTML = "";
+        if (ovCard) ovCard.style.display = "none";
+        if (listBox) listBox.innerHTML = `<div class="issue-alert">${escapeHtml(d.error || "Search returned no results — try switching engines above (Google / Bing / Yahoo / DuckDuckGo) or click Upgrade ddgs.")}</div>`;
         return;
       }
 
@@ -65,9 +109,8 @@
       window.webSearchState.currentIndex = -1;
 
       if (ovCard) ovCard.style.display = (wantAi && d.overview) ? "block" : "none";
-      if (ovMeta) ovMeta.innerText = `✨ ${d.overview_source || "AI Overview"} · ${d.engine || "Web"} · ${d.elapsed_sec || 0}s`;
+      if (ovMeta) ovMeta.innerText = `✨ ${d.overview_source || "AI Overview"} · ${d.engine || engine} · ${d.elapsed_sec || 0}s`;
       if (ovBody && d.overview) {
-        // Turn [1], [2] citations into clickable buttons that open that source right inside the mini-browser!
         let rendered = (typeof renderMarkdownAndArtifacts === "function")
           ? renderMarkdownAndArtifacts(d.overview)
           : escapeHtml(d.overview).replace(/\n/g, "<br>");
@@ -80,11 +123,8 @@
 
       renderSearchResultsList();
       if (counter) counter.innerText = window.webSearchState.results.length ? `1 / ${window.webSearchState.results.length}` : "0 / 0";
-      if (window.webSearchState.results.length > 0) {
+      if (window.webSearchState.results.length > 0 && mode !== "images") {
         window.openSearchResultIndex(0);
-      } else {
-        const frame = document.getElementById("mini-browser-frame");
-        if (frame) frame.srcdoc = "<body style='background:#0b0e17;color:#9ca3af;font-family:system-ui;padding:24px;'>No search results matched that query.</body>";
       }
     } catch (e) {
       if (ovBody) ovBody.innerHTML = `<div class="issue-alert">Search error: ${escapeHtml(String(e))}</div>`;
@@ -96,23 +136,97 @@
     if (!listBox) return;
     const res = window.webSearchState.results || [];
     if (!res.length) {
-      listBox.innerHTML = '<div style="padding:14px;color:#9ca3af;font-size:0.8rem;">No results found. Try different keywords.</div>';
+      listBox.innerHTML = '<div style="padding:14px;color:#9ca3af;font-size:0.8rem;">No results found. Try switching engines above (Google, DuckDuckGo, Bing, Yahoo, Brave).</div>';
+      return;
+    }
+    if (window.webSearchState.mode === "images") {
+      listBox.innerHTML = `<div class="web-img-grid">` + res.map((r) => {
+        const imgSrc = r.thumbnail || r.url;
+        const safeSrc = escapeHtml(imgSrc).replace(/'/g, "&#39;");
+        const safeTitle = escapeHtml(r.title).replace(/'/g, "&#39;");
+        return `
+          <div class="web-img-card" onclick="openMediaLightbox('${safeSrc}', '${safeTitle}')">
+            <img src="${escapeHtml(imgSrc)}" loading="lazy" alt="${escapeHtml(r.title)}">
+            <div class="web-img-cap" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</div>
+          </div>`;
+      }).join("") + `</div>`;
       return;
     }
     listBox.innerHTML = res.map((r, idx) => {
       const act = idx === window.webSearchState.currentIndex ? "active" : "";
       const safeU = escapeHtml(r.url).replace(/'/g, "&#39;");
+      const fav = r.favicon ? `<img src="${escapeHtml(r.favicon)}" style="width:14px;height:14px;border-radius:3px;" alt="" onerror="this.style.display='none'">` : "";
+      const thumb = (r.thumbnail && window.webSearchState.mode === "videos")
+        ? `<img src="${escapeHtml(r.thumbnail)}" style="width:100%;max-height:110px;object-fit:cover;border-radius:7px;margin:5px 0;" loading="lazy">` : "";
       return `
         <div class="web-result-card ${act}" onclick="openSearchResultIndex(${idx})">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span class="web-domain-tag">[${r.index}] ${escapeHtml(r.domain || r.source || "web")}</span>
+            <span class="web-domain-tag" style="display:inline-flex;align-items:center;gap:5px;">${fav}[${r.index}] ${escapeHtml(r.domain || r.source || "web")}${r.date ? ' · ' + escapeHtml(r.date) : ''}</span>
             <button class="secondary small-btn" style="padding:1px 6px;font-size:0.66rem;" onclick="event.stopPropagation(); openUrlInDefaultBrowser('${safeU}')" title="Open in Default Browser">↗️</button>
           </div>
+          ${thumb}
           <div class="web-result-title">${escapeHtml(r.title)}</div>
           <div class="web-result-snip">${escapeHtml(r.snippet || "")}</div>
         </div>`;
     }).join("");
   }
+
+  // Inline AI Sources Renderer (Web links -> Mini-Browser; Local Files & Lore -> Clean Preview Modal)
+  window.renderMessageSourcesStrip = function (sources) {
+    if (!Array.isArray(sources) || !sources.length) return null;
+    const strip = document.createElement("div");
+    strip.className = "avs-sources-strip";
+    const lbl = document.createElement("span");
+    lbl.className = "avs-sources-lbl";
+    lbl.innerText = "Sources";
+    strip.appendChild(lbl);
+
+    sources.slice(0, 8).forEach((s) => {
+      const btn = document.createElement("button");
+      btn.className = "avs-source-chip";
+      const kind = s.kind || "web";
+      if (kind === "web" && s.url) {
+        const dom = s.domain || "";
+        const fav = dom ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=32" alt="" onerror="this.style.display='none'">` : "🌐";
+        btn.innerHTML = `${fav}<span>${escapeHtml(dom || s.title)}</span>`;
+        btn.title = `${s.title}\n${s.url} (Click to open in Safe Mini-Browser)`;
+        btn.onclick = () => {
+          if (typeof window.switchMainView === "function") window.switchMainView("search");
+          if (typeof window.loadMiniBrowserUrl === "function") window.loadMiniBrowserUrl(s.url, true);
+        };
+      } else {
+        const ico = kind === "lore" ? "🟣" : (kind === "chat" ? "💬" : "📄");
+        btn.innerHTML = `<span>${ico}</span><span>${escapeHtml(s.title || s.path || "Source")}</span>`;
+        btn.title = `Preview ${s.path || s.title}`;
+        btn.onclick = () => window.openLocalSourcePreview(kind, s.path || s.title, s.title || s.path);
+      }
+      strip.appendChild(btn);
+    });
+    return strip;
+  };
+
+  window.openLocalSourcePreview = async function (kind, path, title) {
+    const modal = document.getElementById("cloud-preview-modal");
+    const titleEl = document.getElementById("cloud-prev-title");
+    const bodyEl = document.getElementById("cloud-prev-body");
+    const dlEl = document.getElementById("cloud-prev-dl");
+    if (!modal || !bodyEl) return;
+    if (titleEl) titleEl.innerText = `${kind === "lore" ? "🟣 Lore Source" : "📄 File Source"}: ${title || path}`;
+    if (dlEl) dlEl.style.display = "none";
+    bodyEl.innerHTML = '<div style="color:#9ca3af;">Loading source excerpt...</div>';
+    modal.style.display = "flex";
+    try {
+      const r = await fetch(`/api/source_preview?kind=${encodeURIComponent(kind)}&path=${encodeURIComponent(path)}`);
+      const d = await r.json();
+      if (d.ok) {
+        bodyEl.innerHTML = `<pre style="max-height:68vh;overflow:auto;background:#07080d;padding:12px;border-radius:8px;color:#e5e7eb;font-size:0.78rem;white-space:pre-wrap;">${escapeHtml(d.content || "")}</pre>`;
+      } else {
+        bodyEl.innerHTML = `<div class="issue-alert">${escapeHtml(d.error || "Could not load preview.")}</div>`;
+      }
+    } catch (e) {
+      bodyEl.innerText = "Preview error: " + e;
+    }
+  };
 
   window.openSearchResultIndex = function (idx) {
     const res = window.webSearchState.results || [];
@@ -281,6 +395,8 @@
     { tab: "tab-theme", elId: "col-bg", title: "Custom Theme Colors & Color Palette", keys: "theme colors palette dark light accent violet cyan emerald crimson" },
     { tab: "tab-backup", elId: "export-include-keys", title: "Export & Import Portable Workspace .ZIP (All Custom Data)", keys: "zip export import backup migrate stickers skills custom tools vault files api keys" },
     { tab: "tab-backup", elId: "legacy-folder-input", title: "Import Legacy Workspace Folder", keys: "folder import migrate legacy prototype" },
+    { tab: "tab-advanced", elId: "adv-speed-presets", title: "Speed Presets (Balanced / Evergreen Raw / Full) & 4K/8K Context", keys: "speed fast slow evergreen raw balanced guardrails context vram 4096 8192 kv prefix delirium referee" },
+    { tab: "tab-advanced", elId: "adv-search-engine", title: "Search Engine Defaults (Google, DDG, Bing, Yahoo, Brave, SearXNG)", keys: "search engine google duckduckgo bing yahoo brave wikipedia searxng mini browser ddgs" },
     { tab: "tab-smartapi", elId: "modal-brain-mode", title: "Brain Mode (Local GGUF / Hybrid / Smart API) & Failsafe", keys: "brain mode local gguf hybrid smart api failsafe quota gemma" },
     { tab: "tab-smartapi", elId: "new-api-provider", title: "Add BYOK API Keys (Gemini, Groq, Hugging Face, OpenRouter)", keys: "api key ring gemini groq huggingface openrouter deepseek mistral openai custom lan" },
     { tab: "tab-integrations", elId: "cfg-ui-lang", title: "Multi-Language (EN/ES), Offline Spellcheck & Argos Translate", keys: "language spanish english espanol mic microphone spellcheck argos translate offline" },

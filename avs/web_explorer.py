@@ -1,22 +1,19 @@
 """
-avs/web_explorer.py — Leo-Style Online Search, AI Overview & Contained Mini-Browser Engine (v7.1 Lamppost).
-Zero extra pip dependencies beyond existing stack (`requests`, optional `ddgs`, optional `bs4`).
-Provides:
-  - `search_web_structured(query, max_results=10, mode="web")`: clean list of {index, title, url, domain, snippet, source, date}
-  - `fetch_clean_page_html(url)`: fetches & sanitizes any webpage into a safe, interactive contained mini-browser view
-    (resolves relative links/images, strips scripts/trackers, intercepts clicks via postMessage so you can browse inside AVS
-    even on sites that send X-Frame-Options: DENY!)
-  - `build_extractive_overview(query, results)`: instant cited summary fallback when no local/cloud LLM is loaded.
+avs/web_explorer.py — Multi-Engine Web Search (Google, DuckDuckGo, Bing, Yahoo, Brave, Wikipedia),
+AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.2 Lamppost).
 """
 from __future__ import annotations
 
 import html
+import importlib.metadata
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import requests
+
+from avs import security as avs_security
 
 try:
     from bs4 import BeautifulSoup
@@ -25,21 +22,47 @@ except ImportError:
 
 DDGS = None
 DDGS_IS_MODERN = False
+DDGS_VERSION = ""
 try:
     from ddgs import DDGS as _MODERN_DDGS
     DDGS = _MODERN_DDGS
     DDGS_IS_MODERN = True
+    try:
+        DDGS_VERSION = importlib.metadata.version("ddgs")
+    except Exception:
+        DDGS_VERSION = "installed"
 except ImportError:
     try:
         from duckduckgo_search import DDGS as _LEGACY_DDGS
         DDGS = _LEGACY_DDGS
+        DDGS_VERSION = "legacy-duckduckgo-search"
     except ImportError:
         DDGS = None
+
+SUPPORTED_ENGINES = {
+    "auto": {"label": "Auto (Best Multi-Engine)", "ddgs_backend": "auto"},
+    "google": {"label": "Google", "ddgs_backend": "google"},
+    "duckduckgo": {"label": "DuckDuckGo", "ddgs_backend": "duckduckgo"},
+    "bing": {"label": "Bing", "ddgs_backend": "bing"},
+    "yahoo": {"label": "Yahoo", "ddgs_backend": "yahoo"},
+    "brave": {"label": "Brave Search", "ddgs_backend": "brave"},
+    "wikipedia": {"label": "Wikipedia", "ddgs_backend": "wikipedia"},
+}
 
 UA_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9,es;q=0.8",
 }
+
+
+def get_search_engine_status() -> Dict[str, Any]:
+    return {
+        "ddgs_installed": DDGS is not None,
+        "ddgs_modern": DDGS_IS_MODERN,
+        "ddgs_version": DDGS_VERSION or "not installed",
+        "bs4_installed": BeautifulSoup is not None,
+        "engines": [{"id": k, "label": v["label"]} for k, v in SUPPORTED_ENGINES.items()],
+    }
 
 
 def _extract_domain(url: str) -> str:
@@ -50,7 +73,13 @@ def _extract_domain(url: str) -> str:
         return ""
 
 
-def _clean_ddg_redirect(href: str) -> str:
+def _favicon_for(domain: str) -> str:
+    if not domain:
+        return ""
+    return f"https://www.google.com/s2/favicons?domain={urllib.parse.quote(domain)}&sz=32"
+
+
+def _clean_redirect(href: str) -> str:
     u = (href or "").strip()
     if not u:
         return ""
@@ -63,160 +92,356 @@ def _clean_ddg_redirect(href: str) -> str:
                 return qs["uddg"][0]
         except Exception:
             pass
+    if "r.search.yahoo.com" in u and "/RU=" in u:
+        m = re.search(r"/RU=([^/]+)/", u)
+        if m:
+            try:
+                return urllib.parse.unquote(m.group(1))
+            except Exception:
+                pass
     return u
 
 
-def _normalize_results(raw_items: List[Dict[str, Any]], max_results: int = 10) -> List[Dict[str, Any]]:
+def _normalize_results(raw_items: List[Dict[str, Any]], max_results: int = 10, mode: str = "web") -> List[Dict[str, Any]]:
     seen_urls = set()
     out: List[Dict[str, Any]] = []
     for it in raw_items:
-        url = _clean_ddg_redirect(str(it.get("url") or it.get("href") or it.get("link") or ""))
+        if not isinstance(it, dict):
+            continue
+        url = _clean_redirect(str(it.get("url") or it.get("href") or it.get("content") or it.get("link") or ""))
         title = re.sub(r"\s+", " ", str(it.get("title") or "")).strip()
-        snippet = re.sub(r"\s+", " ", str(it.get("snippet") or it.get("body") or "")).strip()
+        snippet = re.sub(r"\s+", " ", str(it.get("snippet") or it.get("body") or it.get("description") or "")).strip()
+        thumb = str(it.get("thumbnail") or it.get("image") or "").strip()
+        if not thumb and isinstance(it.get("images"), dict):
+            thumb = str(it["images"].get("medium") or it["images"].get("small") or "")
         if not url or not re.match(r"^https?://", url, flags=re.IGNORECASE):
             continue
         norm_u = url.rstrip("/").lower()
         if norm_u in seen_urls:
             continue
         seen_urls.add(norm_u)
+        dom = _extract_domain(url)
         out.append({
             "index": len(out) + 1,
-            "title": title[:160] or _extract_domain(url) or url[:80],
+            "title": title[:160] or dom or url[:80],
             "url": url,
-            "domain": _extract_domain(url),
+            "domain": dom,
+            "favicon": _favicon_for(dom),
             "snippet": snippet[:340],
-            "source": str(it.get("source") or _extract_domain(url))[:60],
-            "date": str(it.get("date") or "")[:24],
+            "thumbnail": thumb if thumb.startswith(("http://", "https://")) else "",
+            "source": str(it.get("source") or it.get("publisher") or dom)[:60],
+            "date": str(it.get("date") or it.get("published") or "")[:24],
+            "duration": str(it.get("duration") or "")[:16],
+            "mode": mode,
         })
         if len(out) >= max_results:
             break
     return out
 
 
+def _search_searxng(searxng_url: str, query: str, mode: str, max_results: int) -> List[Dict[str, Any]]:
+    base = (searxng_url or "").strip().rstrip("/")
+    if not base:
+        return []
+    cat_map = {"web": "general", "news": "news", "images": "images", "videos": "videos"}
+    r = requests.get(
+        f"{base}/search",
+        params={"q": query, "format": "json", "categories": cat_map.get(mode, "general")},
+        headers=UA_HEADERS,
+        timeout=10,
+    )
+    r.raise_for_status()
+    items = (r.json() or {}).get("results") or []
+    return [
+        {
+            "title": it.get("title"),
+            "url": it.get("url"),
+            "snippet": it.get("content"),
+            "thumbnail": it.get("img_src") or it.get("thumbnail_src") or it.get("thumbnail"),
+            "source": ", ".join(it.get("engines") or []) if isinstance(it.get("engines"), list) else "SearXNG",
+            "date": it.get("publishedDate") or "",
+        }
+        for it in items[:max_results]
+    ]
+
+
+def _search_brave_api(api_key: str, query: str, mode: str, max_results: int) -> List[Dict[str, Any]]:
+    key = (api_key or "").strip()
+    if not key:
+        return []
+    ep = "news" if mode == "news" else ("images" if mode == "images" else ("videos" if mode == "videos" else "web"))
+    r = requests.get(
+        f"https://api.search.brave.com/res/v1/{ep}/search",
+        params={"q": query, "count": min(20, max_results)},
+        headers={"Accept": "application/json", "X-Subscription-Token": key},
+        timeout=10,
+    )
+    r.raise_for_status()
+    data = r.json() or {}
+    if ep == "web":
+        rows = ((data.get("web") or {}).get("results")) or []
+    else:
+        rows = data.get("results") or []
+    out = []
+    for it in rows[:max_results]:
+        th = it.get("thumbnail")
+        th_u = th.get("src") if isinstance(th, dict) else (str(th) if th else "")
+        out.append({
+            "title": it.get("title"),
+            "url": it.get("url"),
+            "snippet": it.get("description"),
+            "thumbnail": th_u,
+            "source": "Brave API",
+            "date": it.get("age") or "",
+        })
+    return out
+
+
 def _search_google_news_rss(query: str, max_results: int = 8) -> List[Dict[str, Any]]:
     url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en"
-    try:
-        r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.1"}, timeout=9)
-        if r.status_code != 200 or not r.content:
-            return []
-        root = ET.fromstring(r.content)
-        out = []
-        for item in root.findall(".//item")[:max_results]:
-            title = (item.findtext("title") or "").strip()
-            link = (item.findtext("link") or "").strip()
-            pub = (item.findtext("pubDate") or "").strip()[:16]
-            src_el = item.find("source")
-            src_name = (src_el.text or "").strip() if src_el is not None and src_el.text else ""
-            desc = re.sub(r"<[^>]+>", " ", (item.findtext("description") or "")).strip()
-            if title and link:
-                out.append({"title": title, "url": link, "snippet": desc[:260], "source": src_name, "date": pub})
-        return out
-    except Exception:
+    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.2"}, timeout=9)
+    if r.status_code != 200 or not r.content:
         return []
+    root = ET.fromstring(r.content)
+    out = []
+    for item in root.findall(".//item")[:max_results]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub = (item.findtext("pubDate") or "").strip()[:16]
+        src_el = item.find("source")
+        src_name = (src_el.text or "").strip() if src_el is not None and src_el.text else ""
+        desc = re.sub(r"<[^>]+>", " ", (item.findtext("description") or "")).strip()
+        if title and link:
+            out.append({"title": title, "url": link, "snippet": desc[:260], "source": src_name, "date": pub})
+    return out
 
 
-def search_web_structured(query: str, max_results: int = 8, mode: str = "web", offline_mode: bool = False) -> Dict[str, Any]:
-    """Multi-tier structured web search returning clean result cards with clickable URLs."""
+def _search_wikipedia_api(query: str, max_results: int = 6) -> List[Dict[str, Any]]:
+    wk = requests.get(
+        "https://en.wikipedia.org/w/api.php",
+        params={"action": "query", "list": "search", "srsearch": query, "srlimit": max_results, "utf8": 1, "format": "json"},
+        headers={"User-Agent": "AetherVaultStudio/7.2"},
+        timeout=8,
+    )
+    if wk.status_code != 200:
+        return []
+    out = []
+    for h in ((wk.json().get("query") or {}).get("search") or []):
+        t = str(h.get("title") or "").strip()
+        if t:
+            out.append({
+                "title": f"{t} — Wikipedia",
+                "url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(t.replace(' ', '_'))}",
+                "snippet": re.sub(r"<[^>]+>", "", h.get("snippet") or "").strip(),
+                "source": "Wikipedia",
+            })
+    return out
+
+
+def _scrape_html_fallback(query: str, engine: str, max_results: int = 8) -> List[Dict[str, Any]]:
+    if BeautifulSoup is None:
+        return []
+    found: List[Dict[str, Any]] = []
+
+    if engine in ("bing", "auto"):
+        try:
+            r = requests.get("https://www.bing.com/search", params={"q": query, "count": max_results}, headers=UA_HEADERS, timeout=9)
+            if r.status_code == 200 and r.text:
+                soup = BeautifulSoup(r.text, "html.parser")
+                for li in soup.select("li.b_algo")[:max_results]:
+                    a = li.select_one("h2 a")
+                    p = li.select_one(".b_caption p") or li.select_one("p")
+                    if a and a.get("href"):
+                        found.append({"title": a.get_text(" ", strip=True), "url": a.get("href"), "snippet": p.get_text(" ", strip=True) if p else "", "source": "Bing"})
+                if found:
+                    return found
+        except Exception:
+            pass
+
+    if engine in ("yahoo", "auto"):
+        try:
+            r = requests.get("https://search.yahoo.com/search", params={"p": query}, headers=UA_HEADERS, timeout=9)
+            if r.status_code == 200 and r.text:
+                soup = BeautifulSoup(r.text, "html.parser")
+                for card in soup.select("div.algo")[:max_results]:
+                    a = card.select_one("h3 a") or card.select_one("a")
+                    p = card.select_one(".compText") or card.select_one("p")
+                    if a and a.get("href"):
+                        found.append({"title": a.get_text(" ", strip=True), "url": a.get("href"), "snippet": p.get_text(" ", strip=True) if p else "", "source": "Yahoo"})
+                if found:
+                    return found
+        except Exception:
+            pass
+
+    for ep_url, is_lite in (("https://lite.duckduckgo.com/lite/", True), ("https://html.duckduckgo.com/html/", False)):
+        try:
+            r = requests.post(ep_url, data={"q": query}, headers={**UA_HEADERS, "Referer": ep_url, "Content-Type": "application/x-www-form-urlencoded"}, timeout=9)
+            if r.status_code == 200 and r.text:
+                soup = BeautifulSoup(r.text, "html.parser")
+                if is_lite:
+                    links = soup.select("a.result-link")
+                    snips = soup.select("td.result-snippet")
+                    for i, lk in enumerate(links[:max_results]):
+                        sn = snips[i].get_text(" ", strip=True) if i < len(snips) else ""
+                        found.append({"title": lk.get_text(" ", strip=True), "url": lk.get("href") or "", "snippet": sn, "source": "DuckDuckGo"})
+                else:
+                    for card in soup.select(".result__body")[:max_results]:
+                        a = card.select_one("a.result__a")
+                        sn = card.select_one(".result__snippet")
+                        if a:
+                            found.append({"title": a.get_text(" ", strip=True), "url": a.get("href") or "", "snippet": sn.get_text(" ", strip=True) if sn else "", "source": "DuckDuckGo"})
+                if found:
+                    return found
+        except Exception:
+            continue
+    return found
+
+
+def search_web_structured(
+    query: str,
+    max_results: int = 10,
+    mode: str = "web",
+    engine: str = "auto",
+    offline_mode: bool = False,
+    searxng_url: str = "",
+    brave_api_key: str = "",
+) -> Dict[str, Any]:
+    """
+    Multi-Engine Structured Web Search (Google, DuckDuckGo, Bing, Yahoo, Brave, Wikipedia, Auto + SearXNG/Brave API).
+    Always returns honest diagnostics if an engine fails or rate-limits.
+    """
     q = (query or "").strip()
+    eng = (engine or "auto").strip().lower()
+    if eng not in SUPPORTED_ENGINES:
+        eng = "auto"
+    m = (mode or "web").strip().lower()
+    if m not in ("web", "news", "images", "videos"):
+        m = "web"
+
     if not q:
-        return {"ok": False, "query": q, "results": [], "error": "Enter a search query first."}
+        return {"ok": False, "query": q, "engine": eng, "mode": m, "results": [], "error": "Enter a search query first."}
     if offline_mode:
-        return {"ok": False, "query": q, "results": [], "error": "Offline Mode is ON — disable Offline Mode to search the web."}
+        return {"ok": False, "query": q, "engine": eng, "mode": m, "results": [], "error": "Offline Mode is ON — disable Offline Mode to search the web."}
 
     collected: List[Dict[str, Any]] = []
-    engine_used = "none"
+    errors_log: List[str] = []
+    used_label = ""
 
-    if mode == "news":
-        news_hits = _search_google_news_rss(q, max_results=max_results)
-        if news_hits:
-            collected.extend(news_hits)
-            engine_used = "Google News RSS"
-
-    # Tier 1: DDGS
-    if len(collected) < max_results and DDGS is not None:
+    # 0. Optional BYOK Power Backends (SearXNG or Brave Search API)
+    if searxng_url and eng in ("auto", "searxng"):
         try:
-            if DDGS_IS_MODERN:
-                hits = list(DDGS(timeout=9).text(q, max_results=max_results) or [])
-            else:
-                with DDGS() as d:
-                    hits = list(d.text(q, max_results=max_results) or [])
-            if hits:
-                collected.extend(hits)
-                engine_used = "DDGS Metasearch" if engine_used == "none" else f"{engine_used} + DDGS"
-        except Exception:
-            pass
+            sx = _search_searxng(searxng_url, q, m, max_results)
+            if sx:
+                collected.extend(sx)
+                used_label = "SearXNG"
+        except Exception as e:
+            errors_log.append(f"SearXNG: {type(e).__name__}: {e}")
 
-    # Tier 2: DuckDuckGo Lite / HTML scraper
-    if len(collected) < 3 and BeautifulSoup is not None:
-        for ep_url, is_lite in (("https://lite.duckduckgo.com/lite/", True), ("https://html.duckduckgo.com/html/", False)):
+    if not collected and brave_api_key and eng in ("auto", "brave"):
+        try:
+            br = _search_brave_api(brave_api_key, q, m, max_results)
+            if br:
+                collected.extend(br)
+                used_label = "Brave Search API"
+        except Exception as e:
+            errors_log.append(f"Brave API: {type(e).__name__}: {e}")
+
+    # 1. Explicit Wikipedia fast path
+    if not collected and eng == "wikipedia" and m == "web":
+        try:
+            wk = _search_wikipedia_api(q, max_results=max_results)
+            if wk:
+                collected.extend(wk)
+                used_label = "Wikipedia API"
+        except Exception as e:
+            errors_log.append(f"Wikipedia: {e}")
+
+    # 2. Modern `ddgs` Metasearch (supports google, duckduckgo, bing, yahoo, brave, wikipedia, auto!)
+    if not collected and DDGS is not None:
+        ddgs_backend = SUPPORTED_ENGINES[eng]["ddgs_backend"]
+        try_backends = [ddgs_backend] if ddgs_backend == "auto" else [ddgs_backend, "auto"]
+        for bk in try_backends:
             try:
-                r = requests.post(
-                    ep_url,
-                    data={"q": q},
-                    headers={**UA_HEADERS, "Referer": ep_url, "Content-Type": "application/x-www-form-urlencoded"},
-                    timeout=9,
-                )
-                if r.status_code == 200 and r.text:
-                    soup = BeautifulSoup(r.text, "html.parser")
-                    if is_lite:
-                        links = soup.select("a.result-link")
-                        snips = soup.select("td.result-snippet")
-                        for i, lk in enumerate(links[:max_results]):
-                            sn = snips[i].get_text(" ", strip=True) if i < len(snips) else ""
-                            collected.append({"title": lk.get_text(" ", strip=True), "url": lk.get("href") or "", "snippet": sn})
+                if DDGS_IS_MODERN:
+                    client = DDGS(timeout=10)
+                    if m == "news":
+                        nb = bk if bk in ("auto", "bing", "duckduckgo", "yahoo") else "auto"
+                        hits = list(client.news(q, max_results=max_results, backend=nb) or [])
+                    elif m == "images":
+                        ib = bk if bk in ("auto", "bing", "duckduckgo") else "auto"
+                        hits = list(client.images(q, max_results=max_results, backend=ib) or [])
+                    elif m == "videos":
+                        hits = list(client.videos(q, max_results=max_results, backend="duckduckgo") or [])
                     else:
-                        for card in soup.select(".result__body")[:max_results]:
-                            a = card.select_one("a.result__a")
-                            sn = card.select_one(".result__snippet")
-                            if a:
-                                collected.append({
-                                    "title": a.get_text(" ", strip=True),
-                                    "url": a.get("href") or "",
-                                    "snippet": sn.get_text(" ", strip=True) if sn else "",
-                                })
-                    if collected:
-                        engine_used = "DuckDuckGo Web"
-                        break
-            except Exception:
-                continue
+                        hits = list(client.text(q, max_results=max_results, backend=bk) or [])
+                else:
+                    with DDGS() as client:
+                        if m == "news":
+                            hits = list(client.news(q, max_results=max_results) or [])
+                        elif m == "images":
+                            hits = list(client.images(q, max_results=max_results) or [])
+                        elif m == "videos":
+                            hits = list(client.videos(q, max_results=max_results) or [])
+                        else:
+                            hits = list(client.text(q, max_results=max_results) or [])
+                if hits:
+                    collected.extend(hits)
+                    used_label = f"DDGS ({SUPPORTED_ENGINES.get(bk, {}).get('label', bk)})"
+                    if bk != ddgs_backend:
+                        errors_log.append(f"'{eng}' rate-limited -> failed over cleanly to Auto")
+                    break
+            except Exception as e:
+                errors_log.append(f"ddgs({bk}): {type(e).__name__}: {str(e)[:120]}")
+    elif DDGS is None:
+        errors_log.append("Python package 'ddgs' is not installed in .venv yet (install/upgrade 'ddgs' for Google/Bing/Yahoo/Brave/DDG).")
 
-    # Tier 3: Wikipedia OpenSearch fallback
-    if len(collected) < 3:
+    # 3. Direct News RSS fallback for news mode
+    if not collected and m == "news":
         try:
-            wk = requests.get(
-                "https://en.wikipedia.org/w/api.php",
-                params={"action": "query", "list": "search", "srsearch": q, "srlimit": 5, "utf8": 1, "format": "json"},
-                headers={"User-Agent": "AetherVaultStudio/7.1"},
-                timeout=8,
-            )
-            if wk.status_code == 200:
-                for h in ((wk.json().get("query") or {}).get("search") or []):
-                    t = str(h.get("title") or "").strip()
-                    if t:
-                        collected.append({
-                            "title": f"{t} — Wikipedia",
-                            "url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(t.replace(' ', '_'))}",
-                            "snippet": re.sub(r"<[^>]+>", "", h.get("snippet") or "").strip(),
-                            "source": "Wikipedia",
-                        })
-                if collected and engine_used == "none":
-                    engine_used = "Wikipedia"
-        except Exception:
-            pass
+            gn = _search_google_news_rss(q, max_results=max_results)
+            if gn:
+                collected.extend(gn)
+                used_label = "Google News RSS"
+        except Exception as e:
+            errors_log.append(f"News RSS: {e}")
 
-    results = _normalize_results(collected, max_results=max_results)
+    # 4. HTML multi-engine fallback (Bing / Yahoo / DuckDuckGo Lite)
+    if not collected and m == "web":
+        fb = _scrape_html_fallback(q, eng, max_results=max_results)
+        if fb:
+            collected.extend(fb)
+            used_label = f"Direct HTML ({eng.title()})"
+
+    # 5. Final Wikipedia API safety net
+    if not collected and m == "web":
+        try:
+            wk = _search_wikipedia_api(q, max_results=min(6, max_results))
+            if wk:
+                collected.extend(wk)
+                used_label = "Wikipedia Fallback"
+        except Exception as e:
+            errors_log.append(f"Wikipedia: {e}")
+
+    results = _normalize_results(collected, max_results=max_results, mode=m)
+    needs_ddgs_upgrade = (DDGS is None) or (not DDGS_IS_MODERN)
     return {
-        "ok": True,
+        "ok": True if results else False,
         "query": q,
-        "mode": mode,
-        "engine": engine_used,
+        "mode": m,
+        "engine_requested": eng,
+        "engine": used_label or "Unavailable",
         "results": results,
         "count": len(results),
+        "diagnostics": errors_log[:4],
+        "needs_ddgs_upgrade": needs_ddgs_upgrade,
+        "error": "" if results else (
+            "No live search results returned. "
+            + ("Click '⬆️ Upgrade ddgs' above to install the modern multi-engine search package, or switch engines!" if needs_ddgs_upgrade else "Try switching engines (Google / Bing / Yahoo / DuckDuckGo) or check your internet connection.")
+        ),
     }
 
 
 def build_extractive_overview(query: str, results: List[Dict[str, Any]]) -> str:
-    """Instant grounded overview with [1]..[N] citations when no LLM is loaded."""
     if not results:
         return f"No live web results were returned for '{query}'."
     lines = [f"**Quick Web Summary for \"{query}\":**", ""]
@@ -229,11 +454,10 @@ def build_extractive_overview(query: str, results: List[Dict[str, Any]]) -> str:
 
 def fetch_clean_page_html(url: str, offline_mode: bool = False) -> Dict[str, Any]:
     """
-    Fetches any webpage and builds a safe, dark-themed, interactive contained mini-browser HTML document:
-    - Works even on websites that send X-Frame-Options: DENY / CSP frame-ancestors
-    - Strips <script>, ads, popups & tracking iframes
-    - Resolves relative href/src URLs against final URL
-    - Intercepts link clicks via postMessage so clicking links navigates inside AetherVault's mini-browser!
+    SSRF-protected clean interactive mini-browser renderer:
+    - Hard-blocks localhost/private LAN/metadata targets via `avs.security.is_safe_public_url()`
+    - Strips scripts, trackers & ads while resolving relative links & images
+    - Intercepts link clicks via postMessage so you can surf cleanly inside AVS even on X-Frame-Options sites!
     """
     if offline_mode:
         return {"ok": False, "error": "Offline Mode is ON."}
@@ -243,15 +467,22 @@ def fetch_clean_page_html(url: str, offline_mode: bool = False) -> Dict[str, Any
     if not re.match(r"^https?://", u, flags=re.IGNORECASE):
         u = "https://" + u
 
+    safe_ok, safe_err = avs_security.is_safe_public_url(u)
+    if not safe_ok:
+        return {"ok": False, "url": u, "error": safe_err}
+
     try:
         r = requests.get(u, headers=UA_HEADERS, timeout=14, allow_redirects=True)
         final_url = str(r.url or u)
+        safe_fin, safe_fin_err = avs_security.is_safe_public_url(final_url)
+        if not safe_fin:
+            return {"ok": False, "url": u, "error": safe_fin_err}
         ctype = (r.headers.get("Content-Type") or "").lower()
         if "pdf" in ctype:
             return {
                 "ok": True, "url": u, "final_url": final_url, "title": final_url.rsplit("/", 1)[-1] or "PDF Document",
                 "domain": _extract_domain(final_url), "is_pdf": True,
-                "clean_html": f"<div style='padding:24px;color:#e5e7eb;font-family:system-ui;'><h3>📕 PDF Document</h3><p>{html.escape(final_url)}</p><p>Click <b>↗️ Open in Default Browser</b> above to view this PDF.</p></div>",
+                "clean_html": f"<div style='padding:24px;color:#e5e7eb;font-family:system-ui;'><h3>📕 PDF Document</h3><p>{html.escape(final_url)}</p><p>Click <b>↗️ Default Browser</b> above to view this PDF.</p></div>",
                 "plain_text": f"[PDF URL: {final_url}]",
             }
         raw_html = r.text or ""
@@ -265,7 +496,6 @@ def fetch_clean_page_html(url: str, offline_mode: bool = False) -> Dict[str, Any
                 title = re.sub(r"\s+", " ", soup.title.string).strip()[:140]
             for bad in soup(["script", "style", "noscript", "iframe", "object", "embed", "svg", "canvas", "form", "nav", "footer", "aside"]):
                 bad.decompose()
-            # Resolve relative URLs on links & images
             for a in soup.find_all("a", href=True):
                 abs_h = urllib.parse.urljoin(final_url, a["href"])
                 if abs_h.startswith(("http://", "https://")):
@@ -280,7 +510,6 @@ def fetch_clean_page_html(url: str, offline_mode: bool = False) -> Dict[str, Any
                     img["loading"] = "lazy"
                     for attr in ("srcset", "sizes", "width", "height"):
                         img.attrs.pop(attr, None)
-            # Pick main/article container if substantial, else body
             main_el = soup.find("article") or soup.find("main") or soup.body or soup
             if main_el and len(main_el.get_text(" ", strip=True)) < 180 and soup.body:
                 main_el = soup.body

@@ -150,6 +150,7 @@ def main() -> int:
         model_polish,
         platform_bridge,
         referee,
+        security,
         tool_registry,
         toolbox,
         turn_pipeline,
@@ -220,6 +221,13 @@ def main() -> int:
     assert "BrowseResponse" in dlna_test.handle_soap_action("Browse", "<ObjectID>0</ObjectID>", "http://127.0.0.1:8000")
     assert "INSPECT: json" in introspect.inspect_target("json")
     assert "avs" in fs_ops.tree(str(ROOT), depth=1)
+    assert security.is_valid_host_header("127.0.0.1:8000") and security.is_valid_host_header("localhost:8000")
+    assert not security.is_valid_host_header("evil-rebind.com:8000")
+    assert not security.is_safe_public_url("http://127.0.0.1:8000/status")[0]
+    assert not security.is_safe_public_url("http://192.168.1.1/admin")[0]
+    assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="https://evil.com")[0] is False
+    assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="http://127.0.0.1:8000", avs_token_header=security.BOOT_SESSION_TOKEN)[0] is True
+    assert "google" in web_explorer.SUPPORTED_ENGINES and "yahoo" in web_explorer.SUPPORTED_ENGINES and "bing" in web_explorer.SUPPORTED_ENGINES
     assert updater.is_remote_version_newer("7.1", "7.2") and not updater.is_remote_version_newer("7.1", "7.1")
     assert updater.is_managed_ota_path("avs/updater.py") and not updater.is_managed_ota_path("memory_core.db") and not updater.is_managed_ota_path("custom_tools/my_plugin.py")
     assert "Quick Web Summary" in web_explorer.build_extractive_overview("test", [{"index": 1, "title": "Demo", "snippet": "Snippet"}])
@@ -262,7 +270,10 @@ def main() -> int:
         "view-cloud", "view-telegram", "avs-lightbox", "global-drop-overlay",
         "cfg-tg-typing-mode", "tg-sticker-pack-input", "av-orig-btn", "wall-orig-btn",
         "view-search", "web-search-input", "mini-browser-frame", "studio-config-search", "leo-stream-pill", "stream-toggle-pill",
-        "update-avail-pill", "ota-check-box", "ota-include-bootstrap", "cfg-auto-check-updates"
+        "update-avail-pill", "ota-check-box", "ota-include-bootstrap", "cfg-auto-check-updates",
+        "tab-advanced", "telemetry-popover", "top-speed-pill", "sidebar-speed-preset",
+        "gr-delirium_guard", "gr-lore_referee", "gr-uncertainty_web_rescue", "gr-kv_prefix_lock",
+        "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")
