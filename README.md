@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.15.2 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.15.3 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.15.2 — Lamppost</h1>
+  <h1>AetherVault Studio v7.15.3 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.15.2%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.15.2 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.15.3%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.15.3 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.15.2 Lamppost`)
+## ✨ Key Features (`v7.15.3 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.15.2 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.15.3 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.15.2_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.15.3_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,12 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.15.2 — Lamppost` (Current Release — Hotfix: `X-AVS-Token` Auto-Injection for `.ZIP` Import `XMLHttpRequest`)
+### 🏮 `v7.15.3 — Lamppost` (Current Release — Full Audit & Bug-Squash Patch: Torch Return Lock, Specialist Swap Cleanup, Stream & XHR Error Handling)
+* **🔒 Lock-Safe Torch Return-to-Post (`assistant_server.py`):** Hardened `_return_torch_to_post()` with `LLM_LOCK` and exception isolation so returning from a specialist tool relay never corrupts `STATE['current_model']` or `STATE['llm']`.
+* **🧹 Complete Pool Cleanup on Specialist VRAM Swap (`run_with_specialist_swap`):** Clears `STATE['llm_pool']` alongside `STATE['llm']` under `LLM_LOCK` whenever a specialist swap parks VRAM.
+* **🛡️ HTTP Status & JSON Error Resilience (`avs/ui/explorer_player.js`, `ui_studio.html`):** Checked `r.ok` on Explorer preview fetches and surfaced `detail` or clean text snippets on non-OK `XMLHttpRequest` responses.
+
+#### Included from `v7.15.2 — Lamppost`
 * **🔐 Fixed `.ZIP` Import `403 Missing X-AVS-Token` (`ui_studio.html`):** The `v7.15` upload progress bar switched `.ZIP` import from `fetch()` to `XMLHttpRequest`, which bypassed the `window.fetch` session-token interceptor. Patched `XMLHttpRequest.prototype.open/send` alongside `window.fetch` so every same-origin `XMLHttpRequest` automatically attaches `X-AVS-Token`.
 
 #### Included from `v7.15.1 — Lamppost`

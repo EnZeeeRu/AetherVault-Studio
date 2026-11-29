@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>AetherVault Studio v7.15.2.1 Lamppost — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v7.15.3.1 Lamppost — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -1177,7 +1177,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.15.2
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.15.3
         </div>
       </div>
     </div>
@@ -1516,7 +1516,7 @@
   <div id="steam-client-footer">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
-      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v7.15.2 Lamppost</span>
+      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v7.15.3 Lamppost</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
@@ -1776,7 +1776,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.15.2.1 Lamppost — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.15.3.1 Lamppost — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -2496,7 +2496,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.15.2 Lamppost</span>
+            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.15.3 Lamppost</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -2693,7 +2693,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.15.2 Lamppost</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.15.3 Lamppost</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -2729,7 +2729,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.15.2.1 Lamppost Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.15.3.1 Lamppost Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -2750,7 +2750,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v7.15.2.1 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v7.15.3.1 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -2844,7 +2844,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.15.2.1 Lamppost — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.15.3.1 Lamppost — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -2880,15 +2880,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v7.15.2 Lamppost Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v7.15.3 Lamppost Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" style="width:74px; height:74px; filter:drop-shadow(0 0 12px rgba(124,58,237,0.55));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Release Emblem Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.15.2</h2>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.15.3</h2>
               <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">🏮 CODENAME: LAMPPOST</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.15.2 Lamppost Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.15.3 Lamppost Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -2928,7 +2928,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <text x="475" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">Fast Prefix &amp; /thought</text>
             <!-- Node 4: Lamppost (Current) -->
             <circle cx="645" cy="42" r="16" fill="#78350f" stroke="#fbbf24" stroke-width="2.6"/>
-            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.15.2</text>
+            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.15.3</text>
             <text x="645" y="72" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">Lamppost ★</text>
             <text x="645" y="84" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="Segoe UI,sans-serif">Cloud Sync &amp; Emblem Art</text>
           </svg>
@@ -4280,7 +4280,7 @@ async function runSystemSelfTest() {
   try {
     const res = await fetch('/diagnostics/selftest');
     const data = await res.json();
-    const lines = ['=== 🩺 AETHERVAULT v7.15.2 SELF-TEST REPORT ==='];
+    const lines = ['=== 🩺 AETHERVAULT v7.15.3 SELF-TEST REPORT ==='];
     (data.checks || []).forEach(c => {
       lines.push(`${c.ok ? '✅' : '⚠️'} ${c.system}: ${c.detail}`);
     });
@@ -4877,7 +4877,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.15.2.1 Lamppost`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.15.3.1 Lamppost`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -4888,7 +4888,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v7.15.2.1 Lamppost — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v7.15.3.1 Lamppost — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -5637,10 +5637,16 @@ async function uploadWorkspaceZip(inputEl) {
         _setBackupProgressUI('zip-import', 48, '⏳ Extracting .ZIP & syncing Memory/Lore...', '48% · Server processing...', 'running');
       };
       xhr.onload = () => {
+        const raw = xhr.responseText || '';
         try {
-          resolve(JSON.parse(xhr.responseText || '{}'));
+          const parsed = JSON.parse(raw || '{}');
+          if (xhr.status >= 400 && parsed && !parsed.error && parsed.detail) {
+            parsed.error = parsed.detail;
+          }
+          resolve(parsed);
         } catch (err) {
-          reject(new Error(`HTTP ${xhr.status}`));
+          const snippet = raw.replace(/<[^>]+>/g, ' ').trim().slice(0, 140);
+          reject(new Error(snippet || `HTTP ${xhr.status}`));
         }
       };
       xhr.onerror = () => reject(new Error('Network error while uploading .ZIP'));
@@ -5889,7 +5895,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.15.2.1 Lamppost!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.15.3.1 Lamppost!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {

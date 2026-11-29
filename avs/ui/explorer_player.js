@@ -318,7 +318,10 @@
       window.explorerMediaState.activeEditor = canEdit ? { rootId, relPath, name } : null;
       bodyEl.innerHTML = '<div style="color:#9ca3af;padding:14px;">⏳ Loading file preview...</div>';
       fetch(streamUrl)
-        .then(r => r.text())
+        .then(r => {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.text();
+        })
         .then(txt => {
           const previewBtn = isHtml
             ? `<button class="secondary small-btn" onclick="window.open('${_esc(streamUrl)}', '_blank')">✨ Live Browser View</button>`

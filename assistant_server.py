@@ -128,7 +128,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.15.2"
+APP_VERSION = "7.15.3"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -6178,20 +6178,31 @@ def _relay_torch_to_specialist(target_role: str) -> tuple:
 
 def _return_torch_to_post(saved_prev_model: str, initial_ws_mode: str) -> str:
     """Returns the torch back to the resting mode's model after a temporary tool/info relay (unless mode was explicitly flipped)."""
-    if not saved_prev_model:
+    try:
+        if not saved_prev_model:
+            return ""
+        if WORKSPACE_CFG.get("workspace_mode", "assistant") != initial_ws_mode:
+            return ""
+        if STATE.get("loading_model") or STATE.get("generating"):
+            return ""
+        if STATE.get("current_model") == saved_prev_model and STATE.get("llm") is not None:
+            return ""
+        pool = STATE.get("llm_pool") or {}
+        if saved_prev_model in pool and pool[saved_prev_model] is not None:
+            with LLM_LOCK:
+                STATE["llm"] = pool[saved_prev_model]
+                STATE["current_model"] = saved_prev_model
+                STATE["idle_sleeping"] = False
+                STATE["last_activity_ts"] = time.time()
+            return f"🤝 Returned to post -> {saved_prev_model} ({initial_ws_mode.title()})"
+        if bool(WORKSPACE_CFG.get("dual_model_preload", False)) and resolve_local_model_path(saved_prev_model).exists():
+            res = load_local_model(saved_prev_model, keep_resident=True)
+            if res:
+                return f"🤝 Returned to post -> {res} ({initial_ws_mode.title()})"
         return ""
-    if WORKSPACE_CFG.get("workspace_mode", "assistant") != initial_ws_mode:
+    except Exception as _rt_err:
+        print(f"[TORCH RELAY WARN] _return_torch_to_post skipped safely: {_rt_err}", flush=True)
         return ""
-    if STATE.get("current_model") == saved_prev_model and STATE.get("llm") is not None:
-        return ""
-    pool = STATE.get("llm_pool") or {}
-    if saved_prev_model in pool and pool[saved_prev_model] is not None:
-        load_local_model(saved_prev_model)
-        return f"🤝 Returned to post -> {saved_prev_model} ({initial_ws_mode.title()})"
-    if bool(WORKSPACE_CFG.get("dual_model_preload", False)) and resolve_local_model_path(saved_prev_model).exists():
-        load_local_model(saved_prev_model)
-        return f"🤝 Returned to post -> {saved_prev_model} ({initial_ws_mode.title()})"
-    return ""
 
 
 def get_mode_pinned_model(mode: str = None) -> str:
@@ -12024,11 +12035,13 @@ def run_with_specialist_manager(task_label: str, requires_vram_swap: bool, manag
     parked_model = STATE.get("current_model")
     did_unload = False
     try:
-        if requires_vram_swap and STATE.get("llm") is not None:
+        if requires_vram_swap and (STATE.get("llm") is not None or STATE.get("llm_pool")):
             set_step(f"🏪 Cashier->Manager Handoff: Parking '{parked_model}' in %TEMP% to free VRAM for {task_label}...")
             record_temp_gear_cache("parked_cashier", f"Parked {parked_model} for {task_label}")
             with LLM_LOCK:
                 STATE["llm"] = None
+                if isinstance(STATE.get("llm_pool"), dict):
+                    STATE["llm_pool"].clear()
                 gc.collect()
             did_unload = True
 
