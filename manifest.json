@@ -9,11 +9,11 @@
     "manager.py"
   ],
   "files": {
-    ".gitattributes": "6f8ec8540011d839259c57087bc12ecd1603c54274b3ff384f7647f7e86d00a6",
+    ".gitattributes": "32145fd80d3f8c29ca358ce4e9c1ae97de1f8e4ea24bd04a69f8d474f2b0ae00",
     "Launch.bat": "09e0867dc39e756f35469b78c04ca7924d541bad976ecabfe0a92bc1b1fc28cf",
     "Launch.sh": "e1fd0734f10ab4114e6d699056d465cb88cbea78e38a8f434eb6387398bc50c8",
-    "manager.py": "966c3cc1b82ec297ea3015c62faf0b626075c57b7fff7a083e2f3164b6742b77",
-    "assistant_server.py": "d9b9f25ec770ed2c82edc9eafee3656627494f0a65c1a7edbe86b1a5bd46d672",
+    "manager.py": "415c6fd90795a5f421ee357d0f3ef0148cb86f553cdf68b365c1f215f6dd9485",
+    "assistant_server.py": "c52c964e657963cb7905e99b91573c10da1a0a4022233d0e8414c7ca95b35b49",
     "ui_studio.html": "3c414bfd4d7b938d7af1926ac4afc4b4ff470c6c9ffefb89aefbc0411a557074",
     "aethervault_logo.svg": "83252944100dff39d7b1e7a2347c1badbb839d5faf7d6d21c90d895210df322c",
     "release_emblem.svg": "cb649eebc1f330cc0b81236b0dc5e4972e104139180f4840c0a662002ff67df8",
@@ -40,7 +40,7 @@
     "avs/fs_ops.py": "24a16f2ef2b8d6526d93d01fa87b354c911a1d5e54381409b8ef69995625782a",
     "avs/introspect.py": "76ef2aa69e8b84e7cf6abf71fdc79102d9839479aa75c37494a89de4e717d5cb",
     "avs/web_explorer.py": "f72e5e106a081106f6d4dee1b6f38320659da937a6dde449693f0203b47b5c61",
-    "avs/updater.py": "c716692320c6d83c73298db1b3a3c5c9db025d552cd5a7c1b0529eb00bbd47cc",
+    "avs/updater.py": "13213fa77762ae09fc4ac232cc4dd8dfd7c569c5afa246f8971a2d4f9c246d8e",
     "avs/security.py": "86e7f39631500b7f325718270cc389b0c6c863b0e3cf81a07481e7c91ae007c2",
     "avs/coder.py": "4298746bbdb30bdb16fea6cfe7b08665028cf2897ee49602d32ec815604d8afd",
     "avs/ui/studio.css": "abba6c5e5449032acf6040a0b4aee7cbd4876a0b6e3d6f3122cd7732476ac4d5",

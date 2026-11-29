@@ -82,10 +82,21 @@ def verify_python_bytes(raw_bytes: bytes, rel_path: str) -> Tuple[bool, str]:
         return False, f"Python syntax gate rejected {rel_path}: {e}"
 
 
+def normalize_script_eols(dest: Path, raw_bytes: bytes) -> bytes:
+    """Guarantees Windows .bat scripts ALWAYS land with CRLF (preventing cmd.exe goto failures) and .sh with LF."""
+    suf = dest.suffix.lower()
+    if suf == ".bat":
+        return raw_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    if suf == ".sh":
+        return raw_bytes.replace(b"\r\n", b"\n")
+    return raw_bytes
+
+
 def write_bytes_atomic(dest: Path, raw_bytes: bytes):
     dest.parent.mkdir(parents=True, exist_ok=True)
+    final_bytes = normalize_script_eols(dest, raw_bytes)
     tmp = dest.with_name(dest.name + ".ota_tmp")
-    tmp.write_bytes(raw_bytes)
+    tmp.write_bytes(final_bytes)
     tmp.replace(dest)
 
 

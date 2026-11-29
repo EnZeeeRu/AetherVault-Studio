@@ -714,6 +714,10 @@ def _get_optional_github_token() -> str:
 
 def _write_bytes_atomic(dest: Path, raw_bytes: bytes):
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.suffix.lower() == ".bat":
+        raw_bytes = raw_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    elif dest.suffix.lower() == ".sh":
+        raw_bytes = raw_bytes.replace(b"\r\n", b"\n")
     tmp = dest.with_name(dest.name + ".ota_tmp")
     tmp.write_bytes(raw_bytes)
     tmp.replace(dest)
