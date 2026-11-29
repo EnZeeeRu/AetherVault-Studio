@@ -61,6 +61,16 @@ def write_dynamic_vault_shim(temp_dir: Path, port: int = 8000, token: str = "") 
         "def test_step(tool_name): return _rpc('test_step', {'tool_name': tool_name})",
         "def generate_image(prompt): return _rpc('generate_image', {'prompt': prompt})",
         "def generate_music(prompt, duration=8): return _rpc('generate_music', {'prompt': prompt, 'duration': duration})",
+        "def toggles(): return _rpc('settings', {})",
+        "class _CoderRPC:",
+        "    def create(self, project, files): return _rpc('coder', {'action': 'create_files', 'project': project, 'files': files})",
+        "    def write(self, project, rel_path, content): return _rpc('coder', {'action': 'write_file', 'project': project, 'rel_path': rel_path, 'content': content})",
+        "    def read(self, project, rel_path): return _rpc('coder', {'action': 'read_file', 'project': project, 'rel_path': rel_path})",
+        "    def list(self, project=''): return _rpc('coder', {'action': 'list', 'project': project})",
+        "    def test(self, project, entry='', test_code='', timeout=20.0): return _rpc('coder', {'action': 'test', 'project': project, 'entry': entry, 'test_code': test_code, 'timeout': timeout})",
+        "    def run(self, project, entry='main.py', timeout=20.0): return _rpc('coder', {'action': 'test', 'project': project, 'entry': entry, 'timeout': timeout})",
+        "    def pack_zip(self, project, zip_name=''): return _rpc('coder', {'action': 'pack_zip', 'project': project, 'zip_name': zip_name})",
+        "coder = _CoderRPC()",
     ]
     shim_path.write_text("\n".join(shim_lines) + "\n", encoding="utf-8", newline="\n")
     return shim_path
@@ -101,6 +111,7 @@ def run_workbench_subprocess(
     env["PYTHONPATH"] = f"{str(tdir.resolve())}{os.pathsep}{prev_pp}" if prev_pp else str(tdir.resolve())
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
 
     t0 = time.perf_counter()
     try:

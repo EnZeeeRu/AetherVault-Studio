@@ -98,6 +98,9 @@ CORE_PACKAGES = [
 ]
 
 QUICK_MODELS = [
+    ("NVIDIA Nemotron-3.5-Bolt-E4B (6.18 GB / ~4GB VRAM - Gemma 4 Agent & RP Beast)",
+     "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
+     "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf"),
     ("Gemma-4-E4B-it Unsloth GGUF (~5.0 GB - DEFAULT Offline Brain & Tool Master)",
      "unsloth/gemma-4-E4B-it-GGUF",
      "gemma-4-E4B-it-Q4_K_M.gguf"),
@@ -323,6 +326,10 @@ def start_server_detached_daemon(vpy: Path, srv: Path, active_port: int, log_fn=
     else:
         kwargs["start_new_session"] = True
     proc = subprocess.Popen([str(vpy), "-u", str(srv)], **kwargs)
+    try:
+        log_f.close()
+    except Exception:
+        pass
     PID_FILE.write_text(str(proc.pid), encoding="utf-8")
     log_fn(f"[DAEMON] Started detached background server (PID {proc.pid}) at http://127.0.0.1:{active_port} — you can safely close this window anytime!")
     return proc.pid
@@ -524,7 +531,7 @@ def export_workspace_zip(log_fn=print) -> Path:
         "glossary_index.json", "pseudo_memory_index.json", "partner_evolution.json",
         "telegram_stickers.json", "custom_skills.json", "custom_requirements.txt",
         "priority_pdfs", "memory_vault", "chat_logs", "custom_assets",
-        "generated_images", "generated_audio", "custom_tools", "vault_files", "downloaded_media"
+        "generated_images", "generated_audio", "custom_tools", "vault_files", "downloaded_media", "coded_projects"
     ]
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         for rel in targets:
@@ -1030,6 +1037,7 @@ REQUIRED_RUNTIME_FILES = (
     "avs/web_explorer.py",
     "avs/updater.py",
     "avs/security.py",
+    "avs/coder.py",
     "avs/ui/studio.css",
     "avs/ui/search.js",
     "avs/ui/media.js",
@@ -1219,14 +1227,14 @@ def launch_desktop_gui(snap_info: str) -> bool:
 
     def on_download_model():
         win = tk.Toplevel(root)
-        win.title("Quick Model Downloader (1-11)")
+        win.title(f"Quick Model Downloader (1-{len(QUICK_MODELS) + 1})")
         win.geometry("620x440")
         win.configure(bg=BG)
         tk.Label(win, text="Select a Starter, Coder, or Gemma 4 GGUF Model:", font=("Segoe UI", 10, "bold"), bg=BG, fg=TEXT).pack(anchor="w", padx=12, pady=8)
         lb = tk.Listbox(win, bg=PANEL, fg=TEXT, selectbackground=ACCENT, font=("Consolas", 9), height=12, bd=0, highlightthickness=1)
         for idx, (lbl, _, _) in enumerate(QUICK_MODELS, 1):
             lb.insert("end", f"[{idx:2d}] {lbl}")
-        lb.insert("end", "[11] Custom Hugging Face Repo + .gguf Filename")
+        lb.insert("end", f"[{len(QUICK_MODELS) + 1:2d}] Custom Hugging Face Repo + .gguf Filename")
         lb.pack(fill="both", expand=True, padx=12, pady=4)
 
         def _start_dl():
@@ -1267,7 +1275,7 @@ def launch_desktop_gui(snap_info: str) -> bool:
     make_btn("1. Launch AetherVault Server", on_launch_server, bg_c=ACCENT, fg_c="#ffffff", bold=True)
     make_btn("   Stop Running Server", on_stop_server, bg_c="#3f1d28", fg_c="#fca5a5")
     make_btn("2. Setup / Verify .venv & Core Packages", lambda: run_bg("Verify Environment", lambda: ensure_environment(log_fn=ui_log, force_install=True)))
-    make_btn("3. Quick-Download Models & Gemma 4 (1-11)", on_download_model)
+    make_btn(f"3. Quick-Download Models & Nemotron Bolt (1-{len(QUICK_MODELS) + 1})", on_download_model)
     make_btn("4. Export Portable Workspace (.ZIP)", on_export_zip)
     make_btn("   Import Portable Workspace (.ZIP)", on_import_zip)
     make_btn("5. Stock Offline Vault (Wheels + Golden + Models)", lambda: run_bg("Stock Offline Vault", lambda: stock_offline_vault(log_fn=ui_log)), bg_c="#1e293b", fg_c=CYAN)
@@ -1494,7 +1502,9 @@ def launch_desktop_gui(snap_info: str) -> bool:
         p = server_proc_holder.get("proc")
         if p and p.poll() is None:
             p.terminate()
-        cleanup_temp()
+        # Only purge .temp_cache if no detached background daemon is currently alive!
+        if not _is_server_alive(active_port_box["port"]):
+            cleanup_temp()
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)
@@ -1519,7 +1529,7 @@ def run_cli(snap_info: str) -> int:
         print("-----------------------------------------------------------------------")
         print(" [1] Launch AetherVault Server (Auto-Verify Deps + Auto-Port + Browser)")
         print(" [2] Setup / Verify .venv & Core Python Packages + llama-cpp-python")
-        print(" [3] Quick-Download Starter, Coder & Gemma 4 Models (1-11)")
+        print(f" [3] Quick-Download Starter, Coder, Gemma 4 & Nemotron Bolt (1-{len(QUICK_MODELS) + 1})")
         print(" [4] Export / Import Portable Workspace (.ZIP)")
         print(" [5] Stock Offline Vault (Cache .whl + Golden Scripts + Models)")
         print(" [6] Switch Engine Backend (Vulkan GPU vs. 2015 Laptop Safe CPU)")
@@ -1554,12 +1564,13 @@ def run_cli(snap_info: str) -> int:
         elif sel == "3":
             for idx, (label, _, _) in enumerate(QUICK_MODELS, 1):
                 print(f" [{idx:2d}] {label}")
-            print(" [11] Custom Hugging Face Repo + .gguf Filename")
+            _cust_n = len(QUICK_MODELS) + 1
+            print(f" [{_cust_n:2d}] Custom Hugging Face Repo + .gguf Filename")
             print(" [ 0] Cancel")
-            c = input("Select model (0-11): ").strip()
+            c = input(f"Select model (0-{_cust_n}): ").strip()
             if c.isdigit():
                 n = int(c)
-                if n == 11:
+                if n == _cust_n:
                     r = input("Repo ID: ").strip()
                     f = input("Filename: ").strip()
                     if r and f:
@@ -1650,13 +1661,17 @@ def main():
     if "--direct" in sys.argv or "--app" in sys.argv:
         return run_direct_steam_launch()
     has_tty = (sys.stdin is not None) and hasattr(sys.stdin, "isatty") and bool(sys.stdin.isatty())
-    force_cli = ("--cli" in sys.argv) or ((not IS_WINDOWS) and (not has_tty))
-    if not force_cli:
+    has_display = IS_WINDOWS or (sys.platform == "darwin") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    force_cli = ("--cli" in sys.argv) or ((not has_display) and has_tty)
+    if not force_cli and has_display:
         if launch_desktop_gui(snap_info):
             return 0
-        # If Tkinter is unavailable while running windowless (pythonw.exe), launch directly instead of crashing on CLI input()!
-        if _RUNNING_WINDOWLESS:
+        # If Tkinter is unavailable while running without an interactive terminal (pythonw.exe or desktop double-click),
+        # launch directly into Steam-style daemon + app window instead of crashing on CLI input()!
+        if _RUNNING_WINDOWLESS or not has_tty:
             return run_direct_steam_launch()
+    if not has_tty:
+        return run_direct_steam_launch()
     return run_cli(snap_info)
 
 

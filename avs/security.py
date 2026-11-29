@@ -1,5 +1,5 @@
 """
-avs/security.py — Zero-Friction Localhost & Home-LAN Security Hardening (v7.3 Lamppost).
+avs/security.py — Zero-Friction Localhost & Home-LAN Security Hardening (v7.6 Lamppost).
 Protects high-privilege local endpoints without adding login friction for normal local/LAN use:
   1. Host Header Validation (blocks DNS Rebinding attacks from external web pages).
   2. Origin / Sec-Fetch-Site Validation (blocks cross-site CSRF from hostile browser tabs).
@@ -41,11 +41,12 @@ PRIVILEGED_PATH_PREFIXES = (
     "/api/web_search/download_media",
     "/api/system/launch_app_window",
     "/api/system/download_portable_chromium",
+    "/api/projects/",
 )
 
 SECURITY_RESPONSE_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "SAMEORIGIN",
 }
 
@@ -153,7 +154,7 @@ def check_request_security(
     # Browser-originated privileged mutations must present the auto-injected per-boot session token
     is_browser_req = bool(origin_header or sfs)
     if is_browser_req and is_privileged_route(path, method):
-        if (avs_token_header or "").strip() != BOOT_SESSION_TOKEN:
+        if not secrets.compare_digest((avs_token_header or "").strip(), BOOT_SESSION_TOKEN):
             return False, 403, "Missing or invalid X-AVS-Token on privileged route (reload the Studio tab to refresh)."
 
     return True, 200, ""

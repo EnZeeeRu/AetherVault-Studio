@@ -1,4 +1,4 @@
-/* avs/ui/studio.css — AetherVault Studio v7.3 Lamppost Modern UI Layer */
+/* avs/ui/studio.css — AetherVault Studio v7.6 Lamppost Modern UI Layer */
 #chat-box { padding: 22px 24px 12px 24px !important; gap: 16px !important; }
 #chat-box > .msg-row, #chat-box > .avs-welcome-stage { width: 100%; max-width: 840px; margin-left: auto; margin-right: auto; }
 .msg-row { max-width: 840px !important; }
@@ -398,7 +398,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   animation: cfgPulseRing 1.4s ease-out 2;
 }
 /* ============================================================================
- * v7.3 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
+ * v7.6 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
  * Unified glass surfaces, 48px single-row topbar, crisp SVG iconography,
  * inline AI source chips, Guardrails Toggle Wall & Multi-Engine SERP.
  * 100% token-driven so custom wallpapers, portraits & themes wrap seamlessly!
@@ -693,7 +693,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   #top-status { padding: 0 8px !important; gap: 5px !important; }
   .hide-on-mobile { display: none !important; }
 }
-/* === v7.3 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
+/* === v7.6 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
 .cloud-sec-hdr {
   font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
   color: var(--accent-soft); margin: 8px 4px 3px 4px; opacity: 0.9;
@@ -715,3 +715,110 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   cursor: pointer; padding: 1px 6px; border-radius: 5px;
 }
 #steam-client-footer button:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: #fff; }
+/* === v7.6 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
+.modal-top {
+  gap: 12px !important;
+  flex-wrap: nowrap !important;
+}
+.modal-top > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modal-top > div {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+#modal-hb-pill, .modal-top button {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+.modal-tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  gap: 6px !important;
+  padding: 8px 16px !important;
+  scrollbar-width: thin;
+}
+.modal-tabs .tab-btn {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+  padding: 6px 11px !important;
+  font-size: 0.74rem !important;
+  border-radius: 999px !important;
+}
+/* === v7.6 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
+body.avs-view-wide #control-sidebar { display: none !important; }
+#top-status .topbar-group { flex-wrap: nowrap; }
+#top-status .topbar-chip { flex-shrink: 0; max-width: none; }
+#top-status .topbar-chip.model-chip { flex-shrink: 1; min-width: 90px; max-width: 210px; }
+#top-status .topbar-select { flex-shrink: 0; }
+.engine-pills-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.engine-pill-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+/* === v7.6 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
+.avs-artifacts-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.avs-project-card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--bg)), color-mix(in srgb, #0284c7 10%, var(--panel)));
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 55%, var(--hairline));
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.avs-project-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.avs-project-files-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.avs-project-file-pill {
+  font-size: 0.69rem;
+  font-family: Consolas, monospace;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 88%, #000);
+  border: 1px solid var(--hairline);
+  color: #cbd5e1;
+}
+.avs-project-out {
+  display: none;
+  background: #06080f;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: Consolas, monospace;
+  font-size: 0.73rem;
+  color: #a7f3d0;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow-y: auto;
+}

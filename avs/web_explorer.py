@@ -1,6 +1,6 @@
 """
 avs/web_explorer.py — Multi-Engine Web Search (Google, DuckDuckGo, Bing, Yahoo, Brave, Wikipedia),
-AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.3 Lamppost).
+AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.6 Lamppost).
 """
 from __future__ import annotations
 
@@ -200,7 +200,7 @@ def _search_brave_api(api_key: str, query: str, mode: str, max_results: int) -> 
 
 def _search_google_news_rss(query: str, max_results: int = 8) -> List[Dict[str, Any]]:
     url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en"
-    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.3"}, timeout=9)
+    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.6"}, timeout=9)
     if r.status_code != 200 or not r.content:
         return []
     root = ET.fromstring(r.content)
@@ -221,7 +221,7 @@ def _search_wikipedia_api(query: str, max_results: int = 6) -> List[Dict[str, An
     wk = requests.get(
         "https://en.wikipedia.org/w/api.php",
         params={"action": "query", "list": "search", "srsearch": query, "srlimit": max_results, "utf8": 1, "format": "json"},
-        headers={"User-Agent": "AetherVaultStudio/7.3"},
+        headers={"User-Agent": "AetherVaultStudio/7.6"},
         timeout=8,
     )
     if wk.status_code != 200:
@@ -690,3 +690,91 @@ def download_media_to_vault(url: str, dest_dir: Path, filename: str = "", offlin
         }
     except Exception as e:
         return {"ok": False, "error": f"Download failed: {type(e).__name__}: {e}"}
+def fetch_proxied_page_html(url: str, offline_mode: bool = False) -> Dict[str, Any]:
+    """
+    SSRF-protected Live Mini-Browser Proxy Renderer:
+    Fetches real styled web pages server-side (bypassing X-Frame-Options / frame-ancestors blocks
+    that cause 'refused to connect' inside iframes), injects <base href> & a safe link/form
+    navigation bridge via postMessage, and is rendered inside a locked sandbox WITHOUT allow-same-origin
+    so external scripts run in an isolated opaque origin with zero access to AetherVault!
+    """
+    if offline_mode:
+        return {"ok": False, "error": "Offline Mode is ON."}
+    u = (url or "").strip()
+    if not u:
+        return {"ok": False, "error": "URL is required."}
+    if not re.match(r"^https?://", u, flags=re.IGNORECASE):
+        u = "https://" + u
+
+    ok_u, err_u = avs_security.is_safe_public_url(u)
+    if not ok_u:
+        return {"ok": False, "url": u, "error": err_u}
+
+    try:
+        r = requests.get(u, headers=UA_HEADERS, timeout=14, allow_redirects=True)
+        final_url = str(r.url or u)
+        ok_f, err_f = avs_security.is_safe_public_url(final_url)
+        if not ok_f:
+            return {"ok": False, "url": u, "error": err_f}
+
+        ctype = (r.headers.get("Content-Type") or "").lower()
+        if "pdf" in ctype or "image/" in ctype or "video/" in ctype or "audio/" in ctype:
+            if "image/" in ctype:
+                body = f"<html><body style='margin:0;background:#0b0e17;display:flex;align-items:center;justify-content:center;min-height:100vh;'><img src='{html.escape(final_url)}' style='max-width:100%;max-height:100vh;'></body></html>"
+            else:
+                body = f"<html><body style='padding:24px;background:#0b0e17;color:#e5e7eb;font-family:system-ui;'><h3>Media / Document</h3><p>{html.escape(final_url)}</p><p>Click <b>Browser</b> above to open directly.</p></body></html>"
+            return {"ok": True, "url": u, "final_url": final_url, "domain": _extract_domain(final_url), "html": body}
+
+        raw_html = r.text or ""
+        # Strip CSP meta tags that can block base/styles inside sandboxed iframe
+        raw_html = re.sub(r'<meta[^>]+http-equiv=["\']?content-security-policy["\']?[^>]*>', "", raw_html, flags=re.IGNORECASE)
+        raw_html = re.sub(r'<meta[^>]+http-equiv=["\']?x-frame-options["\']?[^>]*>', "", raw_html, flags=re.IGNORECASE)
+
+        base_tag = f'<base href="{html.escape(final_url)}">'
+        nav_bridge = """<script>
+(function(){
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var h = a.href || '';
+    if (h && /^https?:\\/\\//i.test(h)) {
+      e.preventDefault();
+      window.parent.postMessage({ type: 'avs_mini_nav', url: h }, '*');
+    }
+  }, true);
+  document.addEventListener('submit', function(e){
+    var f = e.target;
+    if (!f || (f.method && f.method.toLowerCase() !== 'get')) return;
+    try {
+      var act = f.action || document.baseURI;
+      var u = new URL(act, document.baseURI);
+      var fd = new FormData(f);
+      fd.forEach(function(v, k){ u.searchParams.set(k, String(v)); });
+      if (/^https?:\\/\\//i.test(u.href)) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'avs_mini_nav', url: u.href }, '*');
+      }
+    } catch (err) {}
+  }, true);
+})();
+</script>"""
+
+        if re.search(r"<head[^>]*>", raw_html, flags=re.IGNORECASE):
+            raw_html = re.sub(r"(<head[^>]*>)", r"\1" + base_tag, raw_html, count=1, flags=re.IGNORECASE)
+        else:
+            raw_html = f"<!DOCTYPE html><html><head><meta charset='utf-8'>{base_tag}</head><body>{raw_html}</body></html>"
+
+        if "</body>" in raw_html.lower():
+            raw_html = re.sub(r"</body>", nav_bridge + "</body>", raw_html, count=1, flags=re.IGNORECASE)
+        else:
+            raw_html += nav_bridge
+
+        return {
+            "ok": True,
+            "url": u,
+            "final_url": final_url,
+            "domain": _extract_domain(final_url),
+            "html": raw_html[:450000],
+        }
+    except Exception as e:
+        return {"ok": False, "url": u, "error": f"Proxy load failed: {type(e).__name__}: {e}"}

@@ -1,5 +1,5 @@
 """
-avs/dlna_server.py — Pure-Python Toggleable DLNA / UPnP Media Server (v7.3 Lamppost).
+avs/dlna_server.py — Pure-Python Toggleable DLNA / UPnP Media Server (v7.6 Lamppost).
 Broadcasts AetherVault Media over local LAN via SSDP multicast (239.255.255.250:1900)
 and serves UPnP Device Description + ContentDirectory:1 SOAP Browse XML over the active
 FastAPI HTTP port so Roku Media Player and VLC auto-discover shared folders with 0% CPU when OFF.
@@ -62,7 +62,7 @@ class DLNAMediaServer:
             f"LOCATION: {self._location_url()}",
             f"NT: {nt}",
             f"NTS: {nts}",
-            "SERVER: AetherVault/7.3 UPnP/1.0 DLNADOC/1.50",
+            "SERVER: AetherVault/7.6 UPnP/1.0 DLNADOC/1.50",
             f"USN: {usn}",
             "",
             "",
@@ -76,7 +76,7 @@ class DLNAMediaServer:
             "CACHE-CONTROL: max-age=1800",
             "EXT:",
             f"LOCATION: {self._location_url()}",
-            "SERVER: AetherVault/7.3 UPnP/1.0 DLNADOC/1.50",
+            "SERVER: AetherVault/7.6 UPnP/1.0 DLNADOC/1.50",
             f"ST: {st}",
             f"USN: {usn}",
             "",
@@ -227,7 +227,7 @@ class DLNAMediaServer:
     <friendlyName>{html.escape(self.friendly_name)}</friendlyName>
     <manufacturer>AetherVault Studio</manufacturer>
     <modelName>AetherVault Media Server</modelName>
-    <modelNumber>7.3</modelNumber>
+    <modelNumber>7.6</modelNumber>
     <UDN>{self.udn}</UDN>
     <dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC>
     <serviceList>

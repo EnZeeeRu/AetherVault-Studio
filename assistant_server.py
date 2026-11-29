@@ -35,7 +35,9 @@ import hashlib
 import gc
 import re
 import time
+import html
 import json
+import secrets
 import shutil
 import zipfile
 import base64
@@ -52,6 +54,7 @@ import importlib.util
 import importlib.metadata
 from collections import Counter
 from pathlib import Path
+from typing import Optional
 from urllib.parse import quote
 
 import requests
@@ -64,7 +67,7 @@ try:
     from bs4 import BeautifulSoup
 except ImportError:
     BeautifulSoup = None
-from fastapi import FastAPI, Request, HTTPException, UploadFile, File
+from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Body
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse, RedirectResponse
 import uvicorn
 from huggingface_hub import hf_hub_url
@@ -124,7 +127,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.3"
+APP_VERSION = "7.6"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -146,6 +149,7 @@ from avs import introspect as avs_introspect
 from avs import web_explorer as avs_web_explorer
 from avs import updater as avs_updater
 from avs import security as avs_security
+from avs import coder as avs_coder
 BASE_DIR = Path(__file__).parent.resolve()
 LOCALES_DIR = BASE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
@@ -165,6 +169,7 @@ ASSETS_DIR = BASE_DIR / "custom_assets"
 CHAT_MEDIA_DIR = ASSETS_DIR / "chat_media"
 VAULT_FILES_DIR = BASE_DIR / "vault_files"
 DOWNLOADED_MEDIA_DIR = BASE_DIR / "downloaded_media"
+CODED_PROJECTS_DIR = BASE_DIR / "coded_projects"
 UI_ASSETS_DIR = BASE_DIR / "avs" / "ui"
 STICKERS_PATH = BASE_DIR / "telegram_stickers.json"
 SKILLS_PATH = BASE_DIR / "custom_skills.json"
@@ -182,7 +187,7 @@ CONFIG_PATH = BASE_DIR / "workspace_config.json"
 UI_HTML_PATH = BASE_DIR / "ui_studio.html"
 
 TRANSLATE_MODEL_DIR = MODEL_DIR / "translate"
-for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
+for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
     d.mkdir(parents=True, exist_ok=True)
 avs_lang.configure_portable_argos_dir(MODEL_DIR)
 
@@ -479,6 +484,7 @@ STATE = {
     "telegram_status": "Stopped",
     "ota_check": None,
     "last_turn_sources": [],
+    "last_turn_artifacts": [],
     "telegram_last_update_id": 0,
     "boot_time": time.time(),
     "boot_ready": False,
@@ -508,6 +514,12 @@ STATE = {
 }
 
 MODEL_BAG = [
+    {
+        "name": "⚡ NVIDIA Nemotron-3.5-Bolt-E4B (6.18GB GGUF / ~4GB VRAM — Gemma 4 Agent & RP Beast)",
+        "repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
+        "file": "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf",
+        "license": "OpenMDW-1.1 / Apache-2.0 (NVIDIA Gemma-4-E4B Post-Train)"
+    },
     {
         "name": "⭐ Gemma-4-E4B-it Unsloth GGUF (~5.0GB - DEFAULT Offline Brain & Tool Master)",
         "repo": "unsloth/gemma-4-E4B-it-GGUF",
@@ -1670,6 +1682,7 @@ def build_assistant_workbench_system_prompt(ai_name: str, user_name: str, mem_co
         f"- PC/Files/Apps: vault.pc_info() | vault.files('query') | vault.read_file('path') | vault.chunk_read('path', 0) | vault.write_desktop('f.txt', 'txt') | vault.open_app('app') | vault.browser(url, private=False, search='') | vault.run_cmd('cmd')\n"
         f"- Media/Desktop: vault.spotify('current_track'|'playlists'|'play_liked'|'play'|'pause'|'next'|'prev', 'q') | vault.osworld('screenshot'|'list_windows'|'open_app', 'arg') | vault.generate_image('p') | vault.generate_music('p')\n"
         f"- Memory/Studio: vault.profile() | vault.update_profile(...) | vault.memory_save(cat, fact) | vault.forget(id_or_kw) | vault.toggle(key, val) | vault.lore('kw') | vault.spellcheck(txt) | vault.translate(txt, to='en')\n"
+        f"- Coding & Packaging: vault.coder.create(proj, {{file: code}}) | vault.coder.write(proj, file, code) | vault.coder.test(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {{files}}) -> writes real tested projects & downloadable .ZIP cards!\n"
         f"- Plugins/More: vault.create_tool(name, code, test_code) | vault.test_all() | vault.help('topic') for all remaining methods.\n"
         f"Example:\n```workbench\nprint(vault.web('latest news topic'))\n```\n\n"
         f"=== MEMORY VAULT ===\n{mem_context}"
@@ -1697,6 +1710,79 @@ def clean_assistant_theatrics(reply_text: str, is_assistant_mode: bool) -> str:
 def write_workbench_vault_module() -> Path:
     """Writes the session-scoped vault.py RPC shim inside .temp_cache using the active SERVER_PORT."""
     return avs_workbench.write_dynamic_vault_shim(TEMP_SESSION_DIR, port=SERVER_PORT, token=WORKBENCH_TOKEN)
+
+
+def _record_coder_artifact(project_slug: str, test_res: dict = None, zip_res: dict = None):
+    """Records a created/tested/packed coding project into STATE['last_turn_artifacts'] for inline Chat UI download cards."""
+    try:
+        summary = avs_coder.get_project_summary(BASE_DIR, project_slug)
+        if not summary.get("ok"):
+            return
+        art = {
+            "kind": "project",
+            "project": summary["project"],
+            "file_count": summary.get("file_count", 0),
+            "files": summary.get("files") or [],
+            "total_bytes": summary.get("total_bytes", 0),
+            "preview_url": summary.get("preview_url", ""),
+            "zip_ready": bool(summary.get("zip_ready", False)),
+            "zip_size": int(summary.get("zip_size", 0)),
+            "download_url": summary.get("download_url", ""),
+            "test_status": ("PASS" if test_res.get("ok") else "FAIL") if isinstance(test_res, dict) else "",
+            "test_runner": (test_res.get("runner") or "") if isinstance(test_res, dict) else "",
+        }
+        if isinstance(zip_res, dict) and zip_res.get("ok"):
+            art["zip_ready"] = True
+            art["zip_size"] = int(zip_res.get("zip_size", 0))
+            art["zip_path"] = str(zip_res.get("zip_path") or "")
+            art["sha256"] = str(zip_res.get("sha256") or "")[:16]
+        lst = STATE.setdefault("last_turn_artifacts", [])
+        lst[:] = [a for a in lst if a.get("project") != art["project"]]
+        lst.append(art)
+    except Exception:
+        pass
+
+
+def execute_coder_action(action: str, project: str = "", rel_path: str = "", content: str = "", files: dict = None, entry: str = "", test_code: str = "", zip_name: str = "", timeout: float = 20.0) -> dict:
+    """Unified dispatcher for Coding Agent actions (used by vault.coder.*, native coder_project tool & RPC)."""
+    act = (action or "list").strip().lower()
+    if act in ("list_projects", "projects") or (act == "list" and not (project or "").strip()):
+        projs = avs_coder.list_all_projects(BASE_DIR)
+        return {"ok": True, "projects": projs, "count": len(projs)}
+    if act in ("create", "create_files", "write_files"):
+        res = avs_coder.write_project_files(BASE_DIR, project, files or ({rel_path: content} if rel_path else {}))
+        if res.get("ok"):
+            _record_coder_artifact(res["project"])
+        return res
+    if act in ("write", "write_file", "save"):
+        res = avs_coder.write_project_file(BASE_DIR, project, rel_path, content)
+        if res.get("ok"):
+            _record_coder_artifact(res["project"])
+        return res
+    if act in ("read", "read_file"):
+        return avs_coder.read_project_file(BASE_DIR, project, rel_path)
+    if act == "list":
+        return avs_coder.list_project_files(BASE_DIR, project)
+    if act in ("test", "run", "verify"):
+        res = avs_coder.test_project(BASE_DIR, project, entry=entry, test_code=test_code, timeout_sec=timeout)
+        if res.get("project"):
+            _record_coder_artifact(res["project"], test_res=res)
+        return res
+    if act in ("pack", "pack_zip", "zip"):
+        res = avs_coder.pack_project_zip(BASE_DIR, project, zip_name=zip_name)
+        if res.get("ok"):
+            _record_coder_artifact(res["project"], zip_res=res)
+        return res
+    if act in ("build_test_pack", "all"):
+        w_res = avs_coder.write_project_files(BASE_DIR, project, files or ({rel_path: content} if rel_path else {}))
+        if not w_res.get("ok"):
+            return w_res
+        slug = w_res["project"]
+        t_res = avs_coder.test_project(BASE_DIR, slug, entry=entry, test_code=test_code, timeout_sec=timeout)
+        z_res = avs_coder.pack_project_zip(BASE_DIR, slug, zip_name=zip_name)
+        _record_coder_artifact(slug, test_res=t_res, zip_res=z_res)
+        return {"ok": bool(t_res.get("ok") and z_res.get("ok")), "project": slug, "written": w_res.get("written"), "test": t_res, "zip": z_res}
+    return {"ok": False, "error": f"Unknown coder action '{action}'. Use create_files, write_file, read_file, list, test, run, pack_zip, or build_test_pack."}
 
 def execute_workbench_rpc_action(action: str, args: dict) -> dict:
     """Executes a `vault.*` helper call with two-tier safety gating (safe_auto vs full_pc)."""
@@ -1737,6 +1823,19 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
         return {"ok": True, "result": save_to_memory(str(args.get("category") or "active_state"), str(args.get("fact") or ""))}
     elif act == "memory_list":
         return {"ok": True, "result": list_memories()[:15]}
+    elif act == "coder":
+        res = execute_coder_action(
+            action=str(args.get("action") or "list"),
+            project=str(args.get("project") or ""),
+            rel_path=str(args.get("rel_path") or ""),
+            content=str(args.get("content") or ""),
+            files=args.get("files") if isinstance(args.get("files"), dict) else None,
+            entry=str(args.get("entry") or ""),
+            test_code=str(args.get("test_code") or ""),
+            zip_name=str(args.get("zip_name") or ""),
+            timeout=float(args.get("timeout") or 20.0),
+        )
+        return {"ok": bool(res.get("ok")), "result": res, "error": res.get("error", "")}
     elif act == "lore":
         txt, lbls = retrieve_relevant_lore(str(args.get("keywords") or ""), top_k=3)
         STATE["last_debug"]["lore_pulled"].extend(lbls)
@@ -3110,6 +3209,7 @@ WORKBENCH_HELP_TOPICS = {
     "knowledge": "vault.knowledge_list() | vault.knowledge_read(file) | vault.knowledge_write('lore/note.md', text, mode='lore') | vault.knowledge_mode(file, 'core'|'lore') | vault.knowledge_delete(file)",
     "media": "vault.generate_image('prompt') | vault.generate_music('prompt', duration=8) | vault.propose_core_fix(file, old, new, reason)",
     "language": "vault.spellcheck(text, lang='auto') | vault.translate(text, to='en', src='auto') | vault.detect_lang(text)",
+    "coder": "vault.coder.create(proj, {f: code}) | vault.coder.write(proj, f, code) | vault.coder.read(proj, f) | vault.coder.test(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {f: code})",
     "gauntlet": "vault.test_all(include_active=False) | vault.test_step('tool_name')"
 }
 
@@ -3609,6 +3709,21 @@ class _LiveInProcessVault:
             def relocate_app(self_f, src, dst, mode="junction", background=False):
                 return avs_fs_ops.relocate_app(str(src), str(dst), BASE_DIR, PROTECTED_CORE_FILES, mode=str(mode), temp_dir=TEMP_SESSION_DIR, background=bool(background))
         return _FSBridge()
+
+    @property
+    def coder(self):
+        class _CoderBridge:
+            def create(self_c, project, files): return execute_coder_action("create_files", project=str(project), files=dict(files))
+            def write(self_c, project, rel_path, content): return execute_coder_action("write_file", project=str(project), rel_path=str(rel_path), content=str(content))
+            def read(self_c, project, rel_path): return execute_coder_action("read_file", project=str(project), rel_path=str(rel_path))
+            def list(self_c, project=""): return execute_coder_action("list", project=str(project or ""))
+            def test(self_c, project, entry="", test_code="", timeout=20.0): return execute_coder_action("test", project=str(project), entry=str(entry or ""), test_code=str(test_code or ""), timeout=float(timeout))
+            def run(self_c, project, entry="main.py", timeout=20.0): return execute_coder_action("run", project=str(project), entry=str(entry or "main.py"), timeout=float(timeout))
+            def pack_zip(self_c, project, zip_name=""): return execute_coder_action("pack_zip", project=str(project), zip_name=str(zip_name or ""))
+            def build_test_pack(self_c, project, files, entry="", test_code=""): return execute_coder_action("build_test_pack", project=str(project), files=dict(files), entry=str(entry or ""), test_code=str(test_code or ""))
+        return _CoderBridge()
+
+    def toggles(self): return get_current_studio_toggles()
 
     @property
     def shortcuts(self):
@@ -4157,6 +4272,26 @@ AETHER_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "coder_project",
+            "description": "Write single or multi-file code projects in coded_projects/<project>/, automatically run syntax/AST/unittest checks in an isolated sandbox, and pack a downloadable .ZIP archive card right into chat.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["create_files", "write_file", "read_file", "list", "test", "run", "pack_zip", "build_test_pack"]},
+                    "project": {"type": "string", "description": "Short project folder name (e.g. 'snake_game' or 'budget_cli')."},
+                    "files": {"type": "object", "description": "Map of relative filename -> full file source code (for create_files / build_test_pack)."},
+                    "rel_path": {"type": "string", "description": "Relative file path (for write_file / read_file)."},
+                    "content": {"type": "string", "description": "File content (for write_file)."},
+                    "entry": {"type": "string", "description": "Optional Python entry script to run during test/run (e.g. 'main.py')."},
+                    "test_code": {"type": "string", "description": "Optional Python test script to verify the project."}
+                },
+                "required": ["action"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "update_user_profile",
             "description": "Modify any field on the persistent User Profile Card (user_name, location, zip_code, add_fact, remove_fact, custom_fields, clear_fields).",
             "parameters": {
@@ -4259,6 +4394,18 @@ def execute_unified_tool(tool_name: str, args: dict, session_id: str = "session_
             cat = str(args.get("category") or "active_state").strip()
             fact = str(args.get("fact") or "").strip()
             return save_to_memory(cat, fact), None, None
+
+        elif name == "coder_project":
+            c_res = execute_coder_action(
+                action=str(args.get("action") or "list"),
+                project=str(args.get("project") or ""),
+                rel_path=str(args.get("rel_path") or ""),
+                content=str(args.get("content") or ""),
+                files=args.get("files") if isinstance(args.get("files"), dict) else None,
+                entry=str(args.get("entry") or ""),
+                test_code=str(args.get("test_code") or ""),
+            )
+            return json.dumps(c_res, ensure_ascii=False), None, None
 
         elif name == "update_user_profile":
             return update_user_profile_full(
@@ -5667,6 +5814,12 @@ def list_local_models(force: bool = False):
     _LOCAL_MODELS_CACHE.update({"ts": now, "items": res})
     return list(res)
 
+def _is_gemma_family_model(model_name: str) -> bool:
+    """Detects Gemma 2/3/4 and Gemma-4-derived post-trains like NVIDIA Nemotron-3.5-Bolt-E4B."""
+    low = (model_name or "").lower()
+    return any(k in low for k in ("gemma", "gemma4", "bolt-e4b", "nemotron-3.5-bolt", "nemotron_3.5_bolt", "nemotron-bolt"))
+
+
 def load_local_model(filename: str):
     if Llama is None:
         format_predetermined_error("ERR_ENGINE_CRASH", "llama-cpp-python is not installed in .venv yet. Click 'Switch Engine Backend' or 'Setup .venv' in the Manager!")
@@ -5690,7 +5843,7 @@ def load_local_model(filename: str):
             gpu_layers = -1 if STATE["gpu_offload"] else 0
             try:
                 use_mmap_flag = False if (os.cpu_count() or 4) <= 2 else True
-                is_gemma_file = "gemma" in model_path.name.lower()
+                is_gemma_file = _is_gemma_family_model(model_path.name)
                 # Opt-in flash_attn & Q8_0 KV cache only (both cause 1-3 tok/s regressions on Vulkan/CPU & Gemma!)
                 use_fa = bool(WORKSPACE_CFG.get("flash_attn", False)) and bool(STATE["gpu_offload"])
                 use_q8_kv = bool(WORKSPACE_CFG.get("kv_cache_q8", False)) and use_fa and not is_gemma_file
@@ -6022,7 +6175,7 @@ def build_safe_messages(static_sys_prompt: str, dynamic_turn_context: str, recen
 
     messages = [{"role": "system", "content": static_sys_prompt}] + cleaned
     model_lower = (STATE["current_model"] or "").lower()
-    if ("gemma" in model_lower or "gemma4" in model_lower) and messages and messages[0]["role"] == "system":
+    if _is_gemma_family_model(model_lower) and messages and messages[0]["role"] == "system":
         sys_text = messages.pop(0)["content"]
         if messages and messages[0]["role"] == "user":
             messages[0]["content"] = f"[System Instructions]\n{sys_text}\n\n[User Request]\n{messages[0]['content']}"
@@ -7782,6 +7935,14 @@ def telegram_polling_worker():
                             if sticker_fid:
                                 _tg_api_post(_tok, "sendSticker", {"chat_id": _cid, "sticker": sticker_fid}, timeout=10)
                             _tg_send_media(_tok, _cid, img_url=img_url, audio_url=aud_url)
+                            for _art in list(STATE.get("last_turn_artifacts") or [])[:2]:
+                                _zp = Path(str(_art.get("zip_path") or ""))
+                                if _art.get("zip_ready") and _zp.exists() and _zp.is_file():
+                                    try:
+                                        with open(_zp, "rb") as _zf_bin:
+                                            requests.post(f"https://api.telegram.org/bot{_tok}/sendDocument", data={"chat_id": _cid, "caption": f"📦 {_art.get('project')} ({_art.get('file_count', 0)} files)"}, files={"document": (_zp.name, _zf_bin)}, timeout=30)
+                                    except Exception:
+                                        pass
                             TELEGRAM_QUEUE_STATE["processed_count"] = int(TELEGRAM_QUEUE_STATE.get("processed_count") or 0) + 1
                         finally:
                             hb_action.stop()
@@ -8493,8 +8654,8 @@ def api_terminal_exec(payload: dict):
         return {"ok": bool(chk.get("ok")), "output": "\n".join(lines), "check": chk}
     if cmd == "/update":
         if arg.strip().lower() in ("full", "all", "--full"):
-            return api_ota_full_download({"include_bootstrap": True})
-        return api_ota_update()
+            return _run_ota_full_download({"include_bootstrap": True})
+        return _run_ota_update()
     if cmd == "/tunnel":
         return {"ok": True, "output": (
             f"[REMOTE ACCESS]\n"
@@ -8590,9 +8751,7 @@ def api_ota_check(force: int = 0):
     return res
 
 
-@app.post("/api/ota/full_download")
-def api_ota_full_download(payload: dict = None):
-    """Full Update Download: pulls full verified GitHub archive, syntax-gates all .py files, and updates cleanly."""
+def _run_ota_full_download(payload: Optional[dict] = None):
     pl = payload if isinstance(payload, dict) else {}
     include_boot = bool(pl.get("include_bootstrap", True))
     slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
@@ -8617,8 +8776,13 @@ def api_ota_full_download(payload: dict = None):
     return res
 
 
-@app.post("/api/ota/update")
-def api_ota_update(payload: dict = None):
+@app.post("/api/ota/full_download")
+def api_ota_full_download(payload: Optional[dict] = Body(default=None)):
+    """Full Update Download: pulls full verified GitHub archive, syntax-gates all .py files, and updates cleanly."""
+    return _run_ota_full_download(payload)
+
+
+def _run_ota_update(payload: Optional[dict] = None):
     _ota_pl = payload if isinstance(payload, dict) else {}
     include_bootstrap = bool(_ota_pl.get("include_bootstrap", True))
     """
@@ -8798,6 +8962,12 @@ def api_ota_update(payload: dict = None):
     else:
         msg = f"{tag} Already up to date with {slug} (v{ver_new} via manifest fallback).{warn_suffix}"
     return {"ok": len(warnings_list) == 0, "mode": "manifest_fallback", "version": ver_new, "updated": updated, "warnings": warnings_list, "output": msg}
+
+
+@app.post("/api/ota/update")
+def api_ota_update(payload: Optional[dict] = Body(default=None)):
+    """Commit-Pinned GitHub Tree Sync + ETag 304 + Python Syntax Gate + Self-Updating Bootstrapper."""
+    return _run_ota_update(payload)
 
 @app.post("/api/system/restart")
 def api_system_restart():
@@ -9165,7 +9335,7 @@ def export_workspace_zip(include_keys: int = 0):
         for single_file in export_list:
             if single_file.exists():
                 zf.write(single_file, arcname=single_file.name)
-        for folder in (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR):
+        for folder in (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR):
             if folder.exists():
                 for f in folder.rglob("*"):
                     if f.is_file():
@@ -9653,6 +9823,7 @@ def chat_stream(payload: dict):
             turn_t0 = time.time()
             turn_trace_items = []
             STATE["last_turn_sources"] = []
+            STATE["last_turn_artifacts"] = []
             _active_gr = get_active_guardrails()
 
             def _record_trace(kind: str, **kw):
@@ -9668,6 +9839,7 @@ def chat_stream(payload: dict):
                     "image_url": img_u,
                     "audio_url": aud_u,
                     "sources": srcs[:12],
+                    "artifacts": list(STATE.get("last_turn_artifacts") or [])[:8],
                 }
 
             def emit_step(txt: str):
@@ -11308,6 +11480,7 @@ def api_download_specialist_model(payload: dict):
     if STATE["offline_mode"]:
         return {"ok": False, "error": "Cannot download while Offline Mode is enabled."}
     repo_id = (payload.get("repo_id") or "").strip()
+    filename = (payload.get("filename") or payload.get("file") or "").strip()
     mtype = (payload.get("type") or "image").strip().lower()
     if not repo_id:
         return {"ok": False, "error": "Missing Hugging Face repo_id."}
@@ -11322,10 +11495,15 @@ def api_download_specialist_model(payload: dict):
 
     def _dl_specialist():
         try:
-            from huggingface_hub import snapshot_download
-            STATE["download"].update({"active": True, "filename": repo_id, "percent": 15.0, "error": None})
-            set_step(f"Downloading Specialist {mtype.upper()} Model: {repo_id}...")
-            snapshot_download(repo_id=repo_id, local_dir=str(local_dir))
+            from huggingface_hub import snapshot_download, hf_hub_download
+            lbl = filename or repo_id
+            STATE["download"].update({"active": True, "filename": lbl, "percent": 15.0, "error": None})
+            set_step(f"Downloading Specialist {mtype.upper()} Model: {lbl}...")
+            if filename:
+                local_dir.mkdir(parents=True, exist_ok=True)
+                hf_hub_download(repo_id=repo_id, filename=filename, local_dir=str(local_dir))
+            else:
+                snapshot_download(repo_id=repo_id, local_dir=str(local_dir))
             STATE["download"].update({"active": False, "percent": 100.0})
             set_step("Idle")
         except Exception as e:
@@ -11364,6 +11542,13 @@ SPECIALIST_MODEL_BAG.extend([
         "name": "🗣️ Kokoro-82M Offline Neural Voice Pack (~115MB - Includes Female Voice 3)",
         "repo": "hexgrad/Kokoro-82M",
         "license": "Apache-2.0 (Kokoro Neural TTS)"
+    },
+    {
+        "type": "vision",
+        "name": "👁️ NVIDIA Nemotron-3.5-Bolt-E4B Vision/Audio Projector (992MB mmproj-BF16)",
+        "repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
+        "file": "Nemotron-3.5-Bolt-E4B-mmproj-BF16.gguf",
+        "license": "OpenMDW-1.1 (NVIDIA)"
     },
     {
         "type": "vision",
@@ -12205,7 +12390,7 @@ def api_geo_search(payload: dict):
 @app.post("/workbench/rpc")
 def api_workbench_rpc(request: Request, payload: dict):
     tok = request.headers.get("X-Workbench-Token") or ""
-    if tok != WORKBENCH_TOKEN:
+    if not secrets.compare_digest(tok, WORKBENCH_TOKEN):
         raise HTTPException(403, "Invalid Workbench RPC token.")
     return execute_workbench_rpc_action(payload.get("action") or "", payload.get("args") or {})
 
@@ -12645,7 +12830,7 @@ def _is_local_request(request: Request = None) -> bool:
     return ip in ("127.0.0.1", "::1", "localhost", "testclient", "")
 
 @app.get("/api/cloud_files/roots")
-def api_cloud_files_roots(request: Request = None):
+def api_cloud_files_roots(request: Request):
     is_loc = _is_local_request(request)
     vc = WORKSPACE_CFG.get("vault_cloud") or {}
     return {
@@ -12703,32 +12888,35 @@ def api_cloud_files_remove_root(payload: dict):
     return {"ok": True, "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG)}
 
 @app.get("/api/cloud_files/list")
-def api_cloud_files_list(root_id: str = "vault_files", path: str = "", search: str = "", kind: str = "all", request: Request = None):
+def api_cloud_files_list(request: Request, root_id: str = "vault_files", path: str = "", search: str = "", kind: str = "all"):
     if not bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True)):
         return {"ok": False, "error": "Vault Cloud File Server is toggled OFF."}
     return avs_cloud_files.list_directory(BASE_DIR, WORKSPACE_CFG, root_id=root_id, rel_path=path, search=search, kind_filter=kind, is_local_client=_is_local_request(request))
 
 @app.post("/api/cloud_files/mkdir")
-def api_cloud_files_mkdir(payload: dict):
+def api_cloud_files_mkdir(request: Request, payload: dict):
     root_id = str(payload.get("root_id") or "vault_files")
     rel = str(payload.get("rel_path") or "")
     folder_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(payload.get("name") or "").strip()).strip(" .")
     if not folder_name:
         return {"ok": False, "error": "Folder name required."}
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, f"{rel}/{folder_name}".strip("/"))
+    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, f"{rel}/{folder_name}".strip("/"), is_local_client=_is_local_request(request))
     if err or not target:
         return {"ok": False, "error": err or "Invalid path"}
     target.mkdir(parents=True, exist_ok=True)
     return {"ok": True, "path": str(target)}
 
 @app.post("/api/cloud_files/rename")
-def api_cloud_files_rename(payload: dict):
+def api_cloud_files_rename(request: Request, payload: dict):
+    is_loc = _is_local_request(request)
     root_id = str(payload.get("root_id") or "vault_files")
     rel = str(payload.get("rel_path") or "")
     new_name = Path(str(payload.get("new_name") or "").strip()).name
     if not new_name:
         return {"ok": False, "error": "New name required."}
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel)
+    root_obj, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel, is_local_client=is_loc)
+    if root_obj and root_obj.get("computer_wide") and not is_loc:
+        return {"ok": False, "error": "Renaming computer-wide files is restricted to localhost."}
     if err or not target or not target.exists():
         return {"ok": False, "error": err or "File not found"}
     dst = target.with_name(new_name)
@@ -12738,10 +12926,13 @@ def api_cloud_files_rename(payload: dict):
     return {"ok": True, "new_name": new_name}
 
 @app.post("/api/cloud_files/delete")
-def api_cloud_files_delete(payload: dict):
+def api_cloud_files_delete(request: Request, payload: dict):
+    is_loc = _is_local_request(request)
     root_id = str(payload.get("root_id") or "vault_files")
     rel = str(payload.get("rel_path") or "")
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel)
+    root_obj, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel, is_local_client=is_loc)
+    if root_obj and root_obj.get("computer_wide") and not is_loc:
+        return {"ok": False, "error": "Deleting computer-wide files is restricted to localhost."}
     if err or not target or not target.exists():
         return {"ok": False, "error": err or "File not found"}
     res = avs_fs_ops.trash_path(str(target), BASE_DIR, PROTECTED_CORE_FILES)
@@ -12751,7 +12942,7 @@ def api_cloud_files_delete(payload: dict):
 
 @app.post("/api/cloud_files/upload")
 async def api_cloud_files_upload(request: Request, root_id: str = "vault_files", rel_path: str = "", file: UploadFile = File(...)):
-    _, parent_dir, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path)
+    _, parent_dir, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=_is_local_request(request))
     if err or not parent_dir:
         raise HTTPException(400, err or "Invalid destination")
     parent_dir.mkdir(parents=True, exist_ok=True)
@@ -12772,11 +12963,11 @@ async def api_cloud_files_upload(request: Request, root_id: str = "vault_files",
     return {"ok": True, "filename": safe_name, "bytes": written}
 
 @app.post("/api/cloud_files/to_lore")
-def api_cloud_files_to_lore(payload: dict):
+def api_cloud_files_to_lore(request: Request, payload: dict):
     root_id = str(payload.get("root_id") or "vault_files")
     rel = str(payload.get("rel_path") or "")
     mode = "core" if str(payload.get("mode") or "lore").lower() == "core" else "lore"
-    _, src, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel)
+    _, src, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel, is_local_client=_is_local_request(request))
     if err or not src or not src.is_file():
         return {"ok": False, "error": err or "File not found"}
     if src.suffix.lower() not in avs_cloud_files.LORE_EXTS:
@@ -13003,6 +13194,7 @@ def api_export_manifest():
         ("custom_tools/ (Plugins)", CUSTOM_TOOLS_DIR),
         ("vault_files/ (Vault Cloud)", VAULT_FILES_DIR),
         ("downloaded_media/ (Search & Browser Downloads)", DOWNLOADED_MEDIA_DIR),
+        ("coded_projects/ (AI-Coded Projects & .ZIPs)", CODED_PROJECTS_DIR),
     ]
     items = []
     for lbl, p in single_files:
@@ -13260,14 +13452,13 @@ def api_source_preview(kind: str = "file", path: str = ""):
 # 18. v7.3 LAMPPOST: COMPUTER-WIDE MULTIMEDIA EXPLORER ACTIONS,
 #     SEARCH MEDIA DOWNLOADER, PORTABLE CHROMIUM & STEAM CLIENT
 # =====================================================================
-@app.post("/api/cloud_files/set_as_asset")
-def api_cloud_files_set_as_asset(payload: dict, request: Request = None):
+def _apply_cloud_file_as_asset(payload: dict, is_local: bool = True) -> dict:
     kind = str(payload.get("kind") or "avatar").strip().lower()
     if kind not in ("avatar", "wallpaper"):
         return {"ok": False, "error": "kind must be 'avatar' or 'wallpaper'."}
     root_id = str(payload.get("root_id") or "").strip()
     rel_path = str(payload.get("rel_path") or "").strip()
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=_is_local_request(request))
+    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=is_local)
     if err or not target or not target.is_file():
         return {"ok": False, "error": err or "Image file not found."}
     ext = target.suffix.lower()
@@ -13288,8 +13479,13 @@ def api_cloud_files_set_as_asset(payload: dict, request: Request = None):
     return {"ok": True, "kind": kind, "url": url, "message": f"Applied '{target.name}' as lossless {kind.title()}!"}
 
 
+@app.post("/api/cloud_files/set_as_asset")
+def api_cloud_files_set_as_asset(request: Request, payload: dict):
+    return _apply_cloud_file_as_asset(payload, is_local=_is_local_request(request))
+
+
 @app.post("/api/cloud_files/reveal")
-def api_cloud_files_reveal(payload: dict, request: Request = None):
+def api_cloud_files_reveal(request: Request, payload: dict):
     if not _is_local_request(request):
         return {"ok": False, "error": "Open in File Explorer is only available on the host PC."}
     root_id = str(payload.get("root_id") or "vault_files").strip()
@@ -13302,17 +13498,55 @@ def api_cloud_files_reveal(payload: dict, request: Request = None):
 
 
 @app.post("/api/web_search/download_media")
-def api_web_search_download_media(payload: dict, request: Request = None):
+def api_web_search_download_media(request: Request, payload: dict):
     url = str(payload.get("url") or "").strip()
     fname = str(payload.get("filename") or "").strip()
     set_as = str(payload.get("set_as") or "").strip().lower()
     res = avs_web_explorer.download_media_to_vault(url, DOWNLOADED_MEDIA_DIR, filename=fname, offline_mode=bool(STATE.get("offline_mode")))
     if res.get("ok") and set_as in ("avatar", "wallpaper") and res.get("kind") == "image":
-        apply_res = api_cloud_files_set_as_asset({"kind": set_as, "root_id": "downloaded_media", "rel_path": res["rel_path"]}, request=request)
+        apply_res = _apply_cloud_file_as_asset({"kind": set_as, "root_id": "downloaded_media", "rel_path": res["rel_path"]}, is_local=_is_local_request(request))
         res["asset_applied"] = apply_res
         if apply_res.get("ok"):
             res["message"] = f"Saved '{res['filename']}' & applied as {set_as.title()}!"
     return res
+
+
+@app.get("/api/map_tile/{z}/{x}/{y}.png")
+def api_cached_osm_map_tile(z: int, x: int, y: int):
+    """
+    OSM-Policy-Compliant Local Cached Tile Fallback:
+    Sends a valid unique User-Agent (`AetherVaultStudio/7.4`) + caches tiles on disk in
+    `stock_vault/tile_cache/` for 7 days so Leaflet maps NEVER show 403 Blocked Tiles even
+    under strict browser privacy shields or localhost referrer restrictions!
+    """
+    if z < 0 or z > 19 or x < 0 or y < 0 or x >= (1 << z) or y >= (1 << z):
+        raise HTTPException(400, "Invalid tile coordinates")
+    cache_dir = BASE_DIR / "stock_vault" / "tile_cache" / str(z) / str(x)
+    cache_file = cache_dir / f"{y}.png"
+    if cache_file.exists() and (time.time() - cache_file.stat().st_mtime) < (7 * 86400):
+        return FileResponse(str(cache_file), media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+    if STATE.get("offline_mode"):
+        raise HTTPException(503, "Offline Mode is ON")
+    tile_url = f"https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    try:
+        r = requests.get(
+            tile_url,
+            headers={
+                "User-Agent": f"AetherVaultStudio/{APP_VERSION} (+https://github.com/EnZeeeRu/AetherVault-Studio)",
+                "Referer": "https://github.com/EnZeeeRu/AetherVault-Studio",
+                "Accept": "image/png,image/*;q=0.9,*/*;q=0.5",
+            },
+            timeout=10,
+        )
+        if r.status_code == 200 and r.content and len(r.content) > 100:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cache_file.write_bytes(r.content)
+            return FileResponse(str(cache_file), media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+        raise HTTPException(r.status_code, f"Upstream tile server returned HTTP {r.status_code}")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"Tile fetch error: {e}")
 
 
 @app.get("/manifest.webmanifest")
@@ -13331,7 +13565,7 @@ def serve_pwa_manifest():
 
 
 @app.post("/api/system/download_portable_chromium")
-def api_download_portable_chromium(request: Request = None):
+def api_download_portable_chromium(request: Request):
     if not _is_local_request(request):
         return {"ok": False, "error": "Portable Chromium can only be installed on the host PC."}
     if STATE.get("offline_mode"):
@@ -13344,12 +13578,188 @@ def api_download_portable_chromium(request: Request = None):
 
 
 @app.post("/api/system/launch_app_window")
-def api_launch_chromium_app_window(request: Request = None):
+def api_launch_chromium_app_window(request: Request):
     if not _is_local_request(request):
         return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
     url = f"http://127.0.0.1:{SERVER_PORT}"
     ok, msg = avs_platform.launch_chromium_app_window(url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR)
     return {"ok": ok, "message": msg}
+
+
+
+
+# =====================================================================
+# 19. v7.5 LAMPPOST: AUTO-REFRESH AUTH TOKEN, SANDBOXED LIVE MINI-BROWSER
+#     PROXY & 1-CLICK LIVE SYSTEM HEALTH DIAGNOSTICS
+# =====================================================================
+@app.get("/api/auth/token")
+def api_get_boot_token(request: Request):
+    """
+    Issues the active per-boot X-AVS-Token to same-origin Studio tabs after a backend restart.
+    Protected by lan_guard Host/Origin/Sec-Fetch-Site validation so external websites can never read it.
+    """
+    return {"ok": True, "token": avs_security.BOOT_SESSION_TOKEN, "version": APP_VERSION}
+
+
+@app.get("/api/web_search/proxy")
+def api_web_search_live_proxy(url: str = ""):
+    """
+    SSRF-safe Sandboxed Live Mini-Browser Proxy: strips X-Frame-Options/frame-ancestors so sites
+    like DuckDuckGo, Wikipedia, and docs render inside AVS's sandboxed mini-browser instead of
+    showing 'refused to connect' — while keeping zero same-origin privileges inside the iframe.
+    """
+    res = avs_web_explorer.fetch_proxied_page_html(url, offline_mode=bool(STATE.get("offline_mode")))
+    if not res.get("ok"):
+        err_msg = html.escape(str(res.get("error") or "Could not load page"))
+        return HTMLResponse(
+            content=f"<!DOCTYPE html><html><body style='background:#0b0e17;color:#fca5a5;font-family:system-ui;padding:24px;'><h3>⚠️ Live Proxy Unavailable</h3><p>{err_msg}</p><p style='color:#9ca3af;'>Try <b>📖 Clean</b> reader mode or click <b>↗️ Browser</b> above.</p></body></html>",
+            status_code=200,
+        )
+    return HTMLResponse(content=res["html"], status_code=200)
+
+
+@app.get("/api/diagnostics/health_check")
+def api_diagnostics_health_check(request: Request):
+    """1-click Live Health Diagnostics verifying DB, Security, Search, Map Cache, Explorer, Chromium & Daemon."""
+    checks = []
+    # 1. SQLite DB
+    try:
+        with get_db() as conn:
+            sc = conn.execute("SELECT COUNT(*) FROM chat_sessions").fetchone()[0]
+            mc = conn.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0]
+        checks.append({"name": "SQLite Memory Core", "status": "PASS", "detail": f"{sc} sessions, {mc} messages"})
+    except Exception as e:
+        checks.append({"name": "SQLite Memory Core", "status": "FAIL", "detail": str(e)})
+
+    # 2. Security & Referrer Policy
+    rp = avs_security.SECURITY_RESPONSE_HEADERS.get("Referrer-Policy", "")
+    checks.append({
+        "name": "Mainframe Security & OSM Policy",
+        "status": "PASS" if rp == "strict-origin-when-cross-origin" else "WARN",
+        "detail": f"Host/Origin/SSRF Guard ON · Referrer-Policy={rp}",
+    })
+
+    # 3. Search Engine (`ddgs`)
+    ws_st = avs_web_explorer.get_search_engine_status()
+    checks.append({
+        "name": "Multi-Engine Search (ddgs)",
+        "status": "PASS" if ws_st.get("ddgs_modern") else "WARN",
+        "detail": f"ddgs={ws_st.get('ddgs_version')} · bs4={'OK' if ws_st.get('bs4_installed') else 'missing'} · {len(ws_st.get('engines') or [])} engines",
+    })
+
+    # 4. Brain / Model Readiness
+    has_api = bool([s for s in load_api_vault().get("slots", []) if s.get("enabled", True)])
+    has_local = bool(STATE.get("llm"))
+    checks.append({
+        "name": "Active AI Brain",
+        "status": "PASS" if (has_local or has_api) else "WARN",
+        "detail": f"Mode={WORKSPACE_CFG.get('brain_mode')} · Local={STATE.get('current_model') or 'Standby'} · Cloud Slots={'Ready' if has_api else 'None'} · Speed={WORKSPACE_CFG.get('speed_preset', 'balanced')}",
+    })
+
+    # 4.5 Coded Projects Studio
+    cp_cnt = len(avs_coder.list_all_projects(BASE_DIR))
+    checks.append({"name": "Coding Agent & .ZIP Packager", "status": "PASS", "detail": f"avs/coder.py ready · {cp_cnt} project(s) in coded_projects/"})
+
+    # 5. Computer-Wide Explorer & Downloaded Media
+    roots = avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=_is_local_request(request))
+    checks.append({
+        "name": "Explorer & Downloaded Media",
+        "status": "PASS" if DOWNLOADED_MEDIA_DIR.exists() else "FAIL",
+        "detail": f"{len(roots)} roots active · downloaded_media ready · DLNA={'ON' if DLNA_SERVER.running else 'OFF'}",
+    })
+
+    # 6. Map Tile Proxy Cache
+    tcache = BASE_DIR / "stock_vault" / "tile_cache"
+    tc_cnt = sum(1 for _ in tcache.rglob("*.png")) if tcache.exists() else 0
+    checks.append({
+        "name": "OpenStreetMap Cached Tile Proxy",
+        "status": "PASS",
+        "detail": f"/api/map_tile ready ({tc_cnt} cached tile(s))",
+    })
+
+    # 7. Standalone Chromium Client & Daemon
+    c_exe, c_lbl = avs_platform.detect_chromium_browser(BASE_DIR)
+    pid_p = BASE_DIR / "stock_vault" / "server.pid"
+    pid_s = pid_p.read_text(encoding="utf-8").strip() if pid_p.exists() else "foreground"
+    checks.append({
+        "name": "Standalone Client & Daemon",
+        "status": "PASS" if c_exe else "WARN",
+        "detail": f"Client={c_lbl or 'Default Browser'} · Launch={WORKSPACE_CFG.get('launch_mode', 'app')} · PID={pid_s}",
+    })
+
+    fails = sum(1 for c in checks if c["status"] == "FAIL")
+    warns = sum(1 for c in checks if c["status"] == "WARN")
+    return {"ok": fails == 0, "version": APP_VERSION, "codename": APP_CODENAME, "fails": fails, "warns": warns, "checks": checks}
+
+
+
+
+# =====================================================================
+# 20. v7.6 LAMPPOST: AGENT CODER STUDIO, SANDBOX TEST RUNNER &
+#     1-CLICK DOWNLOADABLE .ZIP PROJECT PACKAGER
+# =====================================================================
+@app.get("/api/projects")
+def api_list_coded_projects():
+    projs = avs_coder.list_all_projects(BASE_DIR)
+    return {"ok": True, "projects": projs, "count": len(projs)}
+
+
+@app.post("/api/projects/save_files")
+def api_save_coded_project_files(request: Request, payload: dict):
+    """Creates/updates a coded project (also powers 1-click Save & Pack from any chat code block!)."""
+    proj = str(payload.get("project") or f"snippet_{int(time.time()) % 10000}").strip()
+    files = payload.get("files") if isinstance(payload.get("files"), dict) else {}
+    if not files and payload.get("filename"):
+        files = {str(payload["filename"]): str(payload.get("content") or "")}
+    res = avs_coder.write_project_files(BASE_DIR, proj, files)
+    if res.get("ok") and bool(payload.get("auto_test", False)):
+        res["test"] = avs_coder.test_project(BASE_DIR, res["project"], entry=str(payload.get("entry") or ""))
+    if res.get("ok") and bool(payload.get("auto_pack", False)):
+        res["zip"] = avs_coder.pack_project_zip(BASE_DIR, res["project"])
+    return res
+
+
+@app.post("/api/projects/{project}/test")
+def api_test_coded_project(request: Request, project: str, payload: Optional[dict] = Body(default=None)):
+    pl = payload if isinstance(payload, dict) else {}
+    return avs_coder.test_project(
+        BASE_DIR,
+        project,
+        entry=str(pl.get("entry") or ""),
+        test_code=str(pl.get("test_code") or ""),
+        timeout_sec=float(pl.get("timeout") or 20.0),
+    )
+
+
+@app.post("/api/projects/{project}/pack")
+def api_pack_coded_project(request: Request, project: str, payload: Optional[dict] = Body(default=None)):
+    pl = payload if isinstance(payload, dict) else {}
+    return avs_coder.pack_project_zip(BASE_DIR, project, zip_name=str(pl.get("zip_name") or ""))
+
+
+@app.get("/api/projects/{project}/download_zip")
+def api_download_coded_project_zip(project: str):
+    slug = avs_coder.sanitize_project_name(project)
+    zip_path = avs_coder.get_zips_root(BASE_DIR) / f"{slug}.zip"
+    if not zip_path.exists():
+        pack_res = avs_coder.pack_project_zip(BASE_DIR, slug)
+        if not pack_res.get("ok"):
+            raise HTTPException(404, pack_res.get("error") or "Project not found")
+        zip_path = Path(pack_res["zip_path"])
+    return FileResponse(str(zip_path), filename=zip_path.name, media_type="application/zip")
+
+
+@app.get("/api/projects/{project}/preview/{rel_path:path}")
+def api_preview_coded_project_file(project: str, rel_path: str):
+    """Serves HTML/CSS/JS/SVG files from a coded project cleanly inside Studio's Live Artifact Preview Drawer."""
+    try:
+        _, _, target = avs_coder.resolve_project_file(BASE_DIR, project, rel_path, create_parent=False)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    if not target.exists() or not target.is_file():
+        raise HTTPException(404, "File not found in project")
+    mime = avs_cloud_files.guess_mime(target)
+    return FileResponse(str(target), media_type=mime)
 
 
 if __name__ == "__main__":

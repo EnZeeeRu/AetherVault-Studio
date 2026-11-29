@@ -1,5 +1,5 @@
 """
-avs/updater.py — GitHub Version Checker, Smart Delta Sync & Full Update Download Engine (v7.3 Lamppost).
+avs/updater.py — GitHub Version Checker, Smart Delta Sync & Full Update Download Engine (v7.6 Lamppost).
 100% Python standard library (`urllib.request`, `zipfile`, `hashlib`, `ast`, `json`).
 Features:
   - Uses GitHub REST API `X-GitHub-Api-Version: 2026-03-10` + ETag `If-None-Match` caching.
@@ -120,7 +120,7 @@ def _http_get_bytes(url: str, headers: Dict[str, str], timeout: float = 15.0) ->
         return int(he.code), (he.read() if he.fp else b""), hdrs
 
 
-def read_local_manifest_info(base_dir: Path, fallback_ver: str = "7.3", fallback_codename: str = "Lamppost") -> Tuple[str, str, Dict[str, str]]:
+def read_local_manifest_info(base_dir: Path, fallback_ver: str = "7.6", fallback_codename: str = "Lamppost") -> Tuple[str, str, Dict[str, str]]:
     m_p = base_dir / "manifest.json"
     if m_p.exists():
         try:
@@ -138,7 +138,7 @@ def read_local_manifest_info(base_dir: Path, fallback_ver: str = "7.3", fallback
 def check_github_updates(
     base_dir: Path,
     repo_slug: str = "EnZeeeRu/AetherVault-Studio",
-    local_version: str = "7.3",
+    local_version: str = "7.6",
     local_codename: str = "Lamppost",
     github_token: str = "",
     offline_mode: bool = False,

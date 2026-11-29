@@ -23,17 +23,27 @@
     document.querySelectorAll(".avs-view-btn").forEach(b => {
       b.classList.toggle("active", b.getAttribute("data-view") === viewName);
     });
+    // Give Search, Explorer & Telegram full widescreen breathing room by auto-hiding the right Control Sidebar
+    document.body.classList.toggle("avs-view-wide", !isChat);
     if (viewName === "cloud" && typeof window.refreshCloudView === "function") window.refreshCloudView();
     if (viewName === "telegram" && typeof window.renderTelegramMirror === "function") window.renderTelegramMirror();
     if (typeof closeAllMobileSidebars === "function") closeAllMobileSidebars();
   };
 
   window.toggleDesktopStudioDrawer = function () {
-    document.body.classList.toggle("studio-drawer-collapsed");
+    if (document.body.classList.contains("avs-view-wide")) {
+      document.body.classList.remove("avs-view-wide");
+      document.body.classList.remove("studio-drawer-collapsed");
+    } else {
+      document.body.classList.toggle("studio-drawer-collapsed");
+    }
     const collapsed = document.body.classList.contains("studio-drawer-collapsed");
     try { localStorage.setItem("avs_drawer_collapsed", collapsed ? "1" : "0"); } catch (e) {}
     const btn = document.getElementById("desktop-drawer-toggle-btn");
-    if (btn) btn.innerText = collapsed ? "🎛️ Show Controls" : "🎛️ Hide Controls";
+    if (btn) {
+      btn.title = collapsed ? "Show Right Studio Controls" : "Hide Right Studio Controls";
+      btn.style.borderColor = collapsed ? "var(--accent-soft)" : "";
+    }
   };
 
   window.toggleLeoPopover = function (popId, evt) {
@@ -185,7 +195,7 @@
     if (localStorage.getItem("avs_drawer_collapsed") === "1") {
       document.body.classList.add("studio-drawer-collapsed");
       const btn = document.getElementById("desktop-drawer-toggle-btn");
-      if (btn) btn.innerText = "🎛️ Show Controls";
+      if (btn) btn.title = "Show Right Studio Controls";
     }
   } catch (e) {}
 })();

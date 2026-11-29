@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.3 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.6 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.3 — Lamppost</h1>
+  <h1>AetherVault Studio v7.6 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.3%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.3 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.6%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.6 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.3 Lamppost`)
+## ✨ Key Features (`v7.6 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.3 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.6 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.3_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.6_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,22 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.3 — Lamppost` (Current Release — Steam-Style Standalone Client & Computer-Wide Explorer)
+### 🏮 `v7.6 — Lamppost` (Current Release — Coding Agent Studio, Sandbox Tester, .ZIP Project Packager & Bug Sweep)
+* **💻 Coding Agent Workspace, Isolated Sandbox Tester & `.ZIP` Packager (`avs/coder.py`, `vault.coder.*`, `coder_project` tool):** Ask your companion to write single or multi-file code projects (Python, HTML/CSS/JS, CLI tools, utilities) in `coded_projects/<name>/`, automatically run AST + `py_compile` + JSON/HTML checks + isolated `unittest`/script execution (`shell=False` with hard timeout), pack into CRC/SHA-256-verified `.zip` archives, and render sleek inline **📦 Project Artifact Cards** right in chat (**⬇️ Download .ZIP** · **▶️ Test** · **✨ Live Preview** · **📂 Explorer**) — plus auto-sending packed `.zip` projects on Telegram and adding **📦 Save & .ZIP** to every fenced code block in chat!
+* **⚡ Native NVIDIA Nemotron 3.5 Bolt E4B Support (`nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB`):** Added 1-click download for `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` (6.18 GB / ~4 GB active VRAM, 64K ctx) in both Studio `MODEL_BAG` and `manager.py` `QUICK_MODELS`, plus single-file 1-click download for its 992 MB `Nemotron-3.5-Bolt-E4B-mmproj-BF16.gguf` vision/audio projector, Gemma-4 KV-cache & system-prompt template recognition, and NVIDIA's official recommended sampling (`temperature=1.0`, `top_p=0.95`).
+* **🐛 Known-Bug & Security Sweep:** Fixed instant chat-bubble avatar refresh targeting wrong class (`.msg-avatar` → `.avatar-circle`), fixed HTML/SVG auto-preview detection on escaped `&lt;html`/`&lt;svg` code blocks, upgraded `BOOT_SESSION_TOKEN` & `WORKBENCH_TOKEN` checks to constant-time `secrets.compare_digest()`, exposed `coded_projects/` in Explorer + Web & `manager.py` `.ZIP` backups, and added `vault.coder.*` + `vault.toggles()` to the isolated subprocess RPC shim.
+
+#### Included from `v7.5 — Lamppost`
+* **🌐 Sandboxed Live Proxy Mini-Browser + Smart Omnibox (`avs/web_explorer.py`, `avs/ui/search.js`):** Added SSRF-guarded `GET /api/web_search/proxy?url=...` so Live mode loads real sites like DuckDuckGo, Wikipedia, and docs without `X-Frame-Options` `refused to connect` errors while running inside an opaque-origin sandbox (`sandbox="allow-scripts allow-forms"`, zero AVS API access). Typing a query in the URL bar auto-triggers multi-engine search.
+* **🔑 Auto-Recovering `X-AVS-Token` (`GET /api/auth/token`, `ui_studio.html`):** Open Studio windows now transparently refresh their security token if the backend restarts—preventing silent `403` failures across settings, explorer, and OTA routes.
+* **🖥️ Auto-Wide Search / Explorer / Telegram + Zero Topbar Clipping (`avs/ui/composer.js`, `avs/ui/studio.css`):** Auto-hides the right Control Sidebar outside Chat (+330px space), preserves the crisp 16px SVG toggle button, eliminates clipped top-bar pills, tidies the Search engine/type bar, restores the Cloud preview Download button after Source Chip previews, and adds **🩺 1-Click Live System Health Diagnostics** (`GET /api/diagnostics/health_check`).
+
+#### Included from `v7.4 — Lamppost`
+* **🗺️ OpenStreetMap 403 Blocked Tiles Fixed Permanently (`avs/security.py`, `assistant_server.py`, `ui_studio.html`):** Switched `Referrer-Policy` from `no-referrer` to `strict-origin-when-cross-origin`, added OSM-compliant cached local tile proxy `GET /api/map_tile/{z}/{x}/{y}.png` (proper `User-Agent`, 7-day `stock_vault/tile_cache/` disk cache), and wired automatic Leaflet fallback so map pin-drop works across Portable Chromium, Firefox, and Brave shields.
+* **⚙️ FastAPI Route Signature Hardening (9 Routes Fixed + Permanent Smoke Guard):** Replaced all `request: Request = None` and untyped `payload: dict = None` route signatures across OTA, Cloud Explorer, Media Downloader, and Portable Chromium endpoints with canonical `request: Request` and `Optional[dict] = Body(default=None)` (plus internal helpers), eliminating Pydantic/FastAPI 422 traps permanently.
+* **🔒 Explorer LAN Isolation, Daemon Stability & Modal UI Polish:** Added `is_local_client` guards to all Cloud Explorer mutating routes (`mkdir`/`rename`/`delete`/`upload`/`to_lore`), closed parent `server.log` handle in `manager.py` after spawning the detached daemon, protected `.temp_cache` from cleanup while the daemon is live, fixed squished Settings modal header/tabs wrapping, synced modal live heartbeat, and enabled instant chat-bubble avatar refresh.
+
+#### Included from `v7.3 — Lamppost`
 * **🖥️ Standalone Portable Chromium Client + Zero-Console Detached Daemon (`avs/platform_bridge.py`, `manager.py`, `Launch.bat`):** Keep Firefox (or any browser) untouched! Auto-downloads official Google **Chrome for Testing** into `stock_vault/chromium/` for a chromeless standalone desktop window (or open in your default browser tab anytime). Server runs as a **detached background daemon** (`stock_vault/server.pid` + `server.log`) with zero lingering CMD window on Windows (`pythonw.exe`) and instant window reopen on relaunch, plus Steam-style pre-launch eternal self-updating.
 * **💾 Computer-Wide Cross-Platform Multimedia Explorer (`avs/cloud_files.py`, `avs/ui/cloud.js`):** Browse Windows drives (`C:\`, `D:\`), macOS `/Volumes`, and Linux/Unix `/mnt` & `/media` right inside Studio (localhost-private by default) with media filter pills (**Images / Video / Audio / Docs**) and 1-click **👤 Set as Avatar**, **🌄 Set as Wallpaper**, **💬 Send to Chat**, and **📂 Open in File Explorer / Finder**.
 * **🎬 Search Mini-Browser Multimedia Downloader & Grounded AI Overviews (`avs/web_explorer.py`, `avs/ui/search.js`):** Harvests images/video/audio from opened pages (`🎬 Media (N)` tray) and Image Search cards to save into `downloaded_media/` (included in Vault Cloud, DLNA & portable `.ZIP` exports/imports), send to Chat, or apply directly as Avatar/Wallpaper; AI Overviews now read top full pages in parallel.

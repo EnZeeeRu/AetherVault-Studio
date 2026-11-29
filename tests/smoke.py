@@ -121,7 +121,22 @@ def main() -> int:
             elif isinstance(_n, ast.ClassDef):
                 for _it in _n.body:
                     if isinstance(_it, (ast.FunctionDef, ast.AsyncFunctionDef)): _chk_fn(_it, _mdefs)
-    print(f"[PASS 1/7] Syntax, AST & Undefined-Name scope check passed for {len(py_files)} Python files.")
+    # Permanent FastAPI Route Signature Guard (prevents Request=None & untyped dict=None 422 traps!)
+    _srv_tree = ast.parse((ROOT / "assistant_server.py").read_text(encoding="utf-8"), filename="assistant_server.py")
+    for _nd in _srv_tree.body:
+        if isinstance(_nd, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for _dec in _nd.decorator_list:
+                if isinstance(_dec, ast.Call) and isinstance(_dec.func, ast.Attribute) and isinstance(_dec.func.value, ast.Name) and _dec.func.value.id == "app" and _dec.func.attr in ("get", "post", "put", "delete", "patch"):
+                    _args = _nd.args.args
+                    _defs = _nd.args.defaults
+                    _off = len(_args) - len(_defs)
+                    for _i, _a in enumerate(_args):
+                        _ann = ast.unparse(_a.annotation) if _a.annotation else ""
+                        if _i >= _off:
+                            _dv = ast.unparse(_defs[_i - _off])
+                            assert not ("Request" in _ann), f"FastAPI route {_nd.name}() has Request with default (= {_dv})!"
+                            assert not (_ann == "dict" and _dv == "None"), f"FastAPI route {_nd.name}() has untyped 'dict = None' (use Optional[dict] = Body(default=None))!"
+    print(f"[PASS 1/7] Syntax, AST, Undefined-Name & FastAPI Route Signature checks passed for {len(py_files)} Python files.")
 
     # 2. Verify zero deprecated files or stale references
     for dep in ("Manager.ps1", "Windows_Defender_Patch.bat"):
@@ -137,6 +152,7 @@ def main() -> int:
         bridges,
         cloud_files,
         cloud_sync,
+        coder,
         contracts,
         dlna_server,
         fs_ops,
@@ -227,6 +243,10 @@ def main() -> int:
     assert not security.is_safe_public_url("http://192.168.1.1/admin")[0]
     assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="https://evil.com")[0] is False
     assert security.check_request_security("127.0.0.1", "POST", "/workbench/subprocess", "127.0.0.1:8000", origin_header="http://127.0.0.1:8000", avs_token_header=security.BOOT_SESSION_TOKEN)[0] is True
+    assert coder.sanitize_project_name("../bad proj!!") == "bad_proj"
+    assert model_polish.classify_model_family("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf") == "nemotron_bolt"
+    _bolt_h = model_polish.provider_profile_hints("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", "roleplay")
+    assert _bolt_h["temperature"] == 1.0 and _bolt_h["top_p"] == 0.95
     assert "google" in web_explorer.SUPPORTED_ENGINES and "yahoo" in web_explorer.SUPPORTED_ENGINES and "bing" in web_explorer.SUPPORTED_ENGINES
     assert updater.is_remote_version_newer("7.1", "7.2") and not updater.is_remote_version_newer("7.1", "7.1")
     assert updater.is_managed_ota_path("avs/updater.py") and not updater.is_managed_ota_path("memory_core.db") and not updater.is_managed_ota_path("custom_tools/my_plugin.py")
@@ -256,6 +276,24 @@ def main() -> int:
     assert manager._verify_python_bytes(b"x = 1 + 2\n", "ok.py")[0]
     assert not manager._verify_python_bytes(b"def broken(:\n", "bad.py")[0]
     assert (ROOT / ".gitattributes").exists(), "Missing .gitattributes"
+    # Permanent Windows CMD.exe & Unix Shell Launcher Linter (prevents flash-and-dip parse crashes!)
+    bat_raw = (ROOT / "Launch.bat").read_bytes()
+    assert b"\r\n" in bat_raw, "Launch.bat must use CRLF line endings for Windows cmd.exe!"
+    bat_lines = bat_raw.decode("utf-8").splitlines()
+    paren_depth = 0
+    for b_idx, b_ln in enumerate(bat_lines, 1):
+        s_ln = b_ln.strip()
+        if not s_ln or s_ln.upper().startswith("REM ") or s_ln.startswith("::"):
+            continue
+        if paren_depth > 0 and ")" in s_ln and s_ln != ")":
+            assert False, f"Launch.bat L{b_idx}: unescaped ')' inside parenthesized block breaks cmd.exe: {s_ln}"
+        if s_ln.endswith("("):
+            paren_depth += 1
+        elif s_ln == ")":
+            paren_depth = max(0, paren_depth - 1)
+    assert paren_depth == 0, "Launch.bat has unbalanced parenthesized blocks!"
+    sh_raw = (ROOT / "Launch.sh").read_bytes()
+    assert b"\r\n" not in sh_raw, "Launch.sh must use LF-only line endings for macOS/Linux!"
     print(f"[PASS 5/7] Bootstrapper (manager.py) + Commit-Pinned Tree Sync & Syntax Gate verified (runtime v{rt_ver}).")
 
     # 6. Verify ui_studio.html integrity
@@ -275,7 +313,8 @@ def main() -> int:
         "gr-delirium_guard", "gr-lore_referee", "gr-uncertainty_web_rescue", "gr-kv_prefix_lock",
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
-        "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium"
+        "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
+        "diag-health-card", "diag-health-results"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")

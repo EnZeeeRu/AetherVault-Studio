@@ -62,7 +62,7 @@
   window.forkActiveTelegramChat = async function () {
     const sid = window.activeTgMirrorSession;
     if (!sid) return alert("Select a Telegram thread first.");
-    const res = await fetch("/api/telegram/fork_session", {
+    try { const res = await fetch("/api/telegram/fork_session", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: sid }),
     });

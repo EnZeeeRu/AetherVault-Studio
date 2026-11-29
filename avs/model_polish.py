@@ -19,6 +19,7 @@ def normalize_model_output(
 
     # Strip internal reasoning tags, control tokens, and leaked turn headers across model families
     s = re.sub(r"<\|think\|>[\s\S]*?<\|/think\|>", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"<\|thought\|>[\s\S]*?<\|/thought\|>", "", s, flags=re.IGNORECASE)
     s = re.sub(r"<think>[\s\S]*?</think>", "", s, flags=re.IGNORECASE)
     if "<think>" in s and "</think>" not in s:
         s = s.split("<think>", 1)[0]
@@ -47,6 +48,8 @@ def normalize_model_output(
 def classify_model_family(model_or_provider: str) -> str:
     """Identifies the general model/provider family for adaptive tuning without hardcoding a single model."""
     low = (model_or_provider or "").lower()
+    if any(k in low for k in ("bolt-e4b", "nemotron-3.5-bolt", "nemotron_3.5_bolt", "nemotron-bolt")):
+        return "nemotron_bolt"
     if any(k in low for k in ("deepseek", "qwq", "r1")):
         return "reasoning_model"
     if any(k in low for k in ("coder", "codestral")):
@@ -64,6 +67,9 @@ def provider_profile_hints(model_or_provider: str, workspace_mode: str = "assist
     """Returns adaptive sampling & style hints across any model family and workspace mode."""
     family = classify_model_family(model_or_provider)
     is_rp = (workspace_mode or "").strip().lower() in ("roleplay", "rp")
+    if family == "nemotron_bolt":
+        # NVIDIA official recommended sampling for Nemotron 3.5 Bolt E4B (Gemma 4 E4B post-train)
+        return {"temperature": 1.0, "top_p": 0.95, "family": family, "style": "nemotron_bolt_agent"}
     if family == "reasoning_model":
         return {"temperature": 0.65, "top_p": 0.92, "family": family, "style": "careful_reasoning"}
     if family == "code_model":

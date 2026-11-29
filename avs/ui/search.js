@@ -264,9 +264,16 @@
   };
 
   window.loadMiniBrowserUrl = async function (rawUrl, pushHist = true) {
-    let url = (rawUrl || "").trim();
-    if (!url) return;
-    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    let raw = (rawUrl || "").trim();
+    if (!raw) return;
+    // Smart Omnibox: if user types a search query (spaces or no dot), run Multi-Engine Search automatically!
+    if (!/^https?:\/\//i.test(raw) && (/\s/.test(raw) || !raw.includes("."))) {
+      const sInp = document.getElementById("web-search-input");
+      if (sInp) sInp.value = raw;
+      window.runOnlineWebSearch();
+      return;
+    }
+    let url = /^https?:\/\//i.test(raw) ? raw : ("https://" + raw);
 
     const urlInp = document.getElementById("mini-browser-url");
     const frame = document.getElementById("mini-browser-frame");
@@ -280,10 +287,10 @@
     }
 
     if (window.webSearchState.viewMode === "frame") {
-      if (statusEl) statusEl.innerText = "🌐 Live Frame Mode (if a site refuses embedding, switch to 📖 Clean Browser or click ↗️ Default Browser)";
+      if (statusEl) statusEl.innerText = `🌐 Live Proxy Mode (${url}) — isolated sandbox with X-Frame-Options bypass!`;
       if (frame) {
         frame.removeAttribute("srcdoc");
-        frame.src = url;
+        frame.src = "/api/web_search/proxy?url=" + encodeURIComponent(url);
       }
       window.webSearchState.activePage = { url, title: url, plain_text: `[Live Web URL: ${url}]` };
       return;

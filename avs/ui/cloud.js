@@ -78,6 +78,7 @@
   window.toggleCloudServices = async function () {
     const dlnaEn = Boolean((document.getElementById("cloud-dlna-toggle") || {}).checked);
     const cloudEn = Boolean((document.getElementById("cloud-server-toggle") || {}).checked);
+    try {
     const res = await fetch("/api/dlna/toggle", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -226,7 +227,7 @@
     const dlEl = document.getElementById("cloud-prev-dl");
     if (!modal || !bodyEl) { window.open(streamUrl, "_blank"); return; }
     if (titleEl) titleEl.innerText = name;
-    if (dlEl) { dlEl.href = streamUrl + "?download=1"; dlEl.download = name; }
+    if (dlEl) { dlEl.style.display = "inline-block"; dlEl.href = streamUrl + "?download=1"; dlEl.download = name; }
     if (kind === "video") {
       bodyEl.innerHTML = `<video src="${escapeHtml(streamUrl)}" controls playsinline autoplay style="width:100%;max-height:70vh;border-radius:10px;background:#000;"></video>
         <div style="font-size:0.74rem;color:#9ca3af;margin-top:8px;">Direct HTTP 206 Byte-Range stream — works on iOS Safari, Android Chrome &amp; VLC.</div>`;

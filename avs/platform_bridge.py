@@ -253,7 +253,7 @@ def download_portable_chromium(
 
     try:
         log(f"[CHROMIUM] Checking latest official Google Chrome for Testing ({plat_key})...")
-        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.3"})
+        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.6"})
         with _ureq.urlopen(req, timeout=20) as resp:
             payload = _json.loads(resp.read().decode("utf-8"))
         stable = ((payload.get("channels") or {}).get("Stable")) or {}
@@ -285,7 +285,7 @@ def download_portable_chromium(
 
         zip_tmp = cdir / f"cft_{plat_key}_{ver}.zip"
         log(f"[CHROMIUM] Downloading Portable Chromium v{ver} ({plat_key}) from Google CDN...")
-        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.3"})
+        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.6"})
         with _ureq.urlopen(dreq, timeout=180) as r, open(zip_tmp, "wb") as out_f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0

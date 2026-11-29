@@ -1,5 +1,5 @@
 """
-avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.3 Lamppost).
+avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.6 Lamppost).
 Provides:
   - Unified Shared Roots (workspace folders + custom mounted PC folders/drives)
   - Directory listing (Grid/List metadata, mime types, media categories, breadcrumbs)
@@ -73,9 +73,12 @@ def get_cloud_roots(base_dir: Path, cfg: dict, is_local_client: bool = True) -> 
     vault_files.mkdir(parents=True, exist_ok=True)
     dl_media = base_dir / "downloaded_media"
     dl_media.mkdir(parents=True, exist_ok=True)
+    coded_dir = base_dir / "coded_projects"
+    coded_dir.mkdir(parents=True, exist_ok=True)
     roots: List[Dict[str, Any]] = [
         {"id": "vault_files", "label": "Vault Files", "icon": "☁️", "path": str(vault_files.resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
         {"id": "downloaded_media", "label": "Downloaded Media", "icon": "⬇️", "path": str(dl_media.resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
+        {"id": "coded_projects", "label": "Coded Projects", "icon": "💻", "path": str(coded_dir.resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": False},
         {"id": "priority_pdfs", "label": "Knowledge & Lore", "icon": "📚", "path": str((base_dir / "priority_pdfs").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": False},
         {"id": "generated_images", "label": "Generated Images", "icon": "🖼️", "path": str((base_dir / "generated_images").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
         {"id": "generated_audio", "label": "Generated Audio", "icon": "🎵", "path": str((base_dir / "generated_audio").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
