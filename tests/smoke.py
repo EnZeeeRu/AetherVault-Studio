@@ -230,8 +230,8 @@ def main() -> int:
     assert en_loc.get("ui", {}).get("btn_send") and es_loc.get("ui", {}).get("btn_send")
 
     # Visual manual assets (10 EN + 10 ES + valid XML SVGs) & logo SVG
-    assert len(manual_assets.get_manual_sections("en")) == 10
-    assert len(manual_assets.get_manual_sections("es")) == 10
+    assert len(manual_assets.get_manual_sections("en")) == 11
+    assert len(manual_assets.get_manual_sections("es")) == 11
     for sec in manual_assets.get_manual_sections("en"):
         if sec.get("svg"):
             ET.fromstring(sec["svg"])

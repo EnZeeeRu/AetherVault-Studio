@@ -20,7 +20,7 @@ SVG_ARCHITECTURE = """<svg viewBox="0 0 720 205" width="100%" xmlns="http://www.
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="716" height="201" rx="12" fill="url(#bgGrad1)" stroke="#2e334d" stroke-width="1.5"/>
-  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v7.15 LAMPPOST :: 3-LAYER PORTABLE ARCHITECTURE</text>
+  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v7.15.1 LAMPPOST :: 3-LAYER PORTABLE ARCHITECTURE</text>
 
   <!-- Layer 1: Frozen Bootstrapper -->
   <rect x="18" y="42" width="196" height="142" rx="10" fill="#14182a" stroke="#7c3aed" stroke-width="1.5"/>
@@ -257,7 +257,7 @@ MANUAL_SECTIONS_EN = [
         "summary": "How the permanent 3-file bootstrapper, modular avs/ runtime, and portable local vaults fit together.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v7.15 Lamppost is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
+            "AetherVault Studio v7.15.1 Lamppost is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
             "FROZEN 3-FILE BOOTSTRAPPER (ENTRY LAYER):\n"
             "- Launch.bat (Windows) & Launch.sh (macOS/Linux): Detect Python 3.10+, offer automatic install (winget/brew/apt/dnf/pacman), and launch manager.py.\n"
             "- manager.py: Permanent Bootstrapper & Control Center (tkinter GUI + automatic CLI fallback). Dynamically reads runtime version from manifest.json, builds the isolated .venv, auto-hydrates missing runtime files on first boot, and pulls SHA-256-verified GitHub OTA updates without overwriting your frozen bootstrapper or personal data.\n"
@@ -449,6 +449,34 @@ MANUAL_SECTIONS_EN = [
         ),
         "tip": "Stock Offline Vault (Option 5 in manager.py) caches Python .whl installers, golden scripts, and local GGUFs so you can rebuild .venv completely offline."
     },
+    {
+        "id": "lamppost_flagship_systems",
+        "badge": "LAMPPOST v7.8–v7.15",
+        "title": "11. Dual-Model Torch Relay, Telegram Pocket Remote, Multimedia Explorer & Versioning",
+        "summary": "Specialist model handoffs, in-place Telegram control, modular media playback, Context Crusher CCR, and AetherVault's MAJOR.MINOR.PATCH release standard.",
+        "svg": "",
+        "body": (
+            "DUAL-MODEL SPECIALIST PINS & 0ms TORCH RELAY:\n"
+            "- Pin separate local GGUFs for Assistant & Tools (default: Nemotron 3.5 Bolt E4B) and Roleplay & Lore (default: Gemma 4 E4B) inside the sidebar's Per-Mode Specialist Models drawer.\n"
+            "- Choose Single-Slot Hot-Swap (default, VRAM-safe) or opt-in Dual-Resident Preload (keeps both models in memory for 0ms instant switching).\n"
+            "- When chatting in Roleplay and a turn needs tools, files, or web research, AVS automatically relays the torch to the Assistant specialist and returns to Roleplay's post afterward (with a 1-handoff-per-turn Anti-Ping-Pong Guardrail).\n"
+            "STREAMLINED 5-TAB TELEGRAM POCKET REMOTE:\n"
+            "- Send /menu to open an in-place editing remote (Home, Mode & Models, Studio Toggles, Quick Actions, Chats) with zero chat spam.\n"
+            "- Direct commands: /models, /load <name|#>, /mode, /toggles, /sendfile <path> (up to 50 MB), /files, /getfile, /sync, /unload, /wake, /cancel.\n"
+            "MODULAR MULTIMEDIA EXPLORER & INTERACTIVE CROP POPUP:\n"
+            "- Browse Vault folders, mounted shares, and local PC drives with sorting, media counts, a Docked Persistent Audio Player, Video Studio (HTTP 206 seeking, speed, PiP), Gallery Lightbox, and inline safe text/code editing.\n"
+            "- Clicking Set Avatar or Set Wallpaper from Explorer, Lightbox, Chat, or Web Search opens the interactive Crop, Zoom & Position popup with live wallpaper opacity preview.\n"
+            "CONTEXT CRUSHER CCR, SMART API GATEWAY & BACKUP TELEMETRY:\n"
+            "- Context Crusher (Guardrails Wall) compresses noisy logs/JSON by 50–80% while preserving untouched originals for vault.retrieve(ref_id) and keeping llama.cpp KV-cache prefixes intact.\n"
+            "- Built-in OpenAI (/v1/chat/completions) and Anthropic (/v1/messages) gateway supports NVIDIA NIM, Cerebras, SambaNova, Groq, OpenRouter, and Gemini BYOK failover.\n"
+            "- Settings -> Backup / Import displays live progress bars, file counts, MB sizes, and elapsed timers for .ZIP exports, .ZIP imports, and folder imports.\n"
+            "VERSIONING STANDARD (MAJOR.MINOR.PATCH):\n"
+            "- MAJOR (with Codename, e.g. v7 Lamppost): Major architectural reworks.\n"
+            "- MINOR (e.g. v7.15): New features and capability updates.\n"
+            "- PATCH (e.g. v7.15.1): Hotfixes, debugging, docs/manual sync, and QoL polish."
+        ),
+        "tip": "Use Settings -> Guardrails Wall to toggle Context Crusher CCR, Frontend Design Craft, or switch between Evergreen Raw, Balanced, and Full Guardrails anytime."
+    },
 ]
 
 MANUAL_SECTIONS_ES = [
@@ -459,7 +487,7 @@ MANUAL_SECTIONS_ES = [
         "summary": "Cómo se conectan el lanzador permanente de 3 archivos, el runtime modular avs/ y tus bóvedas locales portables.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v7.15 Lamppost es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
+            "AetherVault Studio v7.15.1 Lamppost es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
             "BOOTSTRAPPER DE 3 ARCHIVOS (CAPA DE ENTRADA CONGELADA):\n"
             "- Launch.bat (Windows) y Launch.sh (macOS/Linux): Detectan Python 3.10+, ofrecen instalación automática y ejecutan manager.py.\n"
             "- manager.py: Centro de Control permanente (GUI tkinter + modo CLI automático). Lee la versión del runtime desde manifest.json, arma el entorno aislado .venv, auto-hidrata archivos faltantes al arrancar y descarga actualizaciones OTA verificadas con SHA-256 sin pisar tus datos personales.\n"
@@ -642,6 +670,34 @@ MANUAL_SECTIONS_ES = [
             "- Hecho con ❤️ en Argentina por Enzeru, en colaboración con Google Gemini."
         ),
         "tip": "La Opción 5 de manager.py (Stock Offline Vault) guarda instaladores .whl, copias doradas y modelos GGUF para reconstruir tu .venv sin internet."
+    },
+    {
+        "id": "lamppost_flagship_systems",
+        "badge": "LAMPPOST v7.8–v7.15",
+        "title": "11. Relevo Dual de Modelos, Control Remoto Telegram, Explorador Multimedia y Versionado",
+        "summary": "Especialistas por modo, menú remoto en Telegram, reproductor multimedia modular, Context Crusher CCR y estándar MAJOR.MINOR.PATCH.",
+        "svg": "",
+        "body": (
+            "MODELOS ESPECIALISTAS POR MODO Y RELEVO EN 0ms:\n"
+            "- Fijá un GGUF para Asistente y Herramientas (por defecto: Nemotron 3.5 Bolt E4B) y otro para Roleplay y Lore (por defecto: Gemma 4 E4B) desde el panel lateral.\n"
+            "- Elegí intercambio en ranura única (seguro para VRAM) o Precarga Dual en memoria para cambiar en 0ms.\n"
+            "- Si estás en Roleplay y pedís herramientas, archivos o búsqueda web, AVS pasa la posta al especialista de Asistente y regresa al puesto de Roleplay al terminar.\n"
+            "CONTROL REMOTO EN TELEGRAM (5 PESTAÑAS IN-PLACE):\n"
+            "- Enviá /menu para abrir el panel remoto sin ensuciar el chat (Inicio, Modelos, Toggles, Acciones, Chats).\n"
+            "- Comandos directos: /models, /load <nombre|#>, /mode, /toggles, /sendfile <ruta> (hasta 50 MB), /files, /getfile, /sync, /unload, /wake.\n"
+            "EXPLORADOR MULTIMEDIA MODULAR Y RECORTADOR INTERACTIVO:\n"
+            "- Incluye reproductor de audio acoplado con lista, Video Studio (HTTP 206, velocidad, PiP), galería Lightbox y editor seguro de texto/código.\n"
+            "- Aplicar Avatar o Fondo desde Explorador, Lightbox, Chat o Búsqueda abre el recorte interactivo con arrastre, zoom y opacidad en vivo.\n"
+            "CONTEXT CRUSHER CCR, GATEWAY API Y BARRAS DE RESPALDO:\n"
+            "- Context Crusher comprime logs/JSON ruidosos (50–80%) guardando los originales intactos para vault.retrieve(ref_id).\n"
+            "- Gateway nativo OpenAI (/v1/chat/completions) y Anthropic (/v1/messages) con respaldo NVIDIA NIM, Cerebras y SambaNova.\n"
+            "- Exportar/Importar .ZIP y carpetas ahora muestra barras de progreso en vivo, conteo de archivos y tiempo transcurrido.\n"
+            "ESTÁNDAR DE VERSIONADO (MAJOR.MINOR.PATCH):\n"
+            "- MAJOR (con nombre clave, ej. v7 Lamppost): Grandes cambios de arquitectura.\n"
+            "- MINOR (ej. v7.15): Nuevas funciones y mejoras de sistema.\n"
+            "- PATCH (ej. v7.15.1): Correcciones rápidas, depuración, manual y mejoras de calidad de vida."
+        ),
+        "tip": "Desde Ajustes -> Guardrails podés activar o pausar Context Crusher CCR, Diseño Frontend o cambiar entre Evergreen Raw, Balanced y Full Guardrails."
     },
 ]
 

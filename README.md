@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.15 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.15.1 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.15 — Lamppost</h1>
+  <h1>AetherVault Studio v7.15.1 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.15%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.15 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.15.1%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.15.1 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.15 Lamppost`)
+## ✨ Key Features (`v7.15.1 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.15 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.15.1 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.15_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.15.1_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,14 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.15 — Lamppost` (Current Release — Live Visual Progress Bars & Status Monitors for Workspace Export & Import)
+### 🏮 `v7.15.1 — Lamppost` (Current Release — Manual Sync, PDF Regeneration & Official `MAJOR.MINOR.PATCH` Versioning Standard)
+* **📐 Official Versioning & Delta-Patch Standard (`MAJOR.MINOR.PATCH`):**
+  * **`MAJOR` (with Codename, e.g. `v7 — Lamppost`):** Big architectural reworks or generation leaps.
+  * **`MINOR` (e.g. `v7.15`):** Feature updates and new capabilities.
+  * **`PATCH` (e.g. `v7.15.1`):** Hotfixes, debugging, documentation/manual sync, and QoL improvements (shipped as surgical delta patches touching only modified files).
+* **📖 Full Manual & PDF Sync (`avs/manual_assets.py`, `AetherVault_Studio_Manual.pdf`):** Added Section 11 (EN + ES) documenting Dual-Model Torch Relay, the 5-Tab Telegram Pocket Remote, Modular Multimedia Explorer & Crop Popup, Context Crusher CCR, Smart API `/v1/messages` Gateway, Live Backup Progress Bars, and the new versioning rules, and regenerated `AetherVault_Studio_Manual.pdf`.
+
+#### Included from `v7.15 — Lamppost`
 * **📊 Live Transfer Progress Telemetry (`GET /workspace/transfer_status`, `ui_studio.html`):** Added live animated progress bars, phase labels, file counters (`N/M files`), final MB size, and elapsed timers to **Export Workspace .ZIP** (replaces blind browser redirect with tracked Blob download), **Import Workspace .ZIP** (real `XMLHttpRequest` upload percentage `0–45%` + live server extraction/indexing `45–100%`), and **Import Prototype Folder** (backup → copy → migrate progress).
 
 #### Included from `v7.14 — Lamppost`
