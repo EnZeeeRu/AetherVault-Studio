@@ -1,5 +1,5 @@
 """
-avs/cloud_files.py — Modular Multimedia Computer & Vault Explorer Backend (v7.13 Lamppost).
+avs/cloud_files.py — Modular Multimedia Computer & Vault Explorer Backend (v7.15 Lamppost).
 Provides:
   - Unified Shared Roots (Vault workspace folders + Custom mounted shares + Local PC drives/places)
   - Full Multimedia Classification (image, video, audio, doc, code, other)

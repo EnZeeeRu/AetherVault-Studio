@@ -1,5 +1,5 @@
 """
-avs/fs_ops.py — Robust Filesystem, Cross-Drive App Relocation & Shortcut Engine (v7.13 Lamppost).
+avs/fs_ops.py — Robust Filesystem, Cross-Drive App Relocation & Shortcut Engine (v7.15 Lamppost).
 - Multi-threaded native OS transfers (`robocopy /E /MT:8` on Windows, `rsync -a` on Unix, safe shutil fallback)
 - Pre-flight free disk space & running-process lock checks via psutil
 - Safe Trash/Recycle Bin move (never hard-deletes by default)

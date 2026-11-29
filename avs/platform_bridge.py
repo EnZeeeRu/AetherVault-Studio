@@ -321,7 +321,7 @@ def download_portable_chromium(
 
     try:
         log(f"[UNGOOGLED] Checking latest open-source Ungoogled Chromium ({arch_tag})...")
-        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.13", "Accept": "application/vnd.github+json"})
+        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.15", "Accept": "application/vnd.github+json"})
         with _ureq.urlopen(req, timeout=20) as resp:
             payload = _json.loads(resp.read().decode("utf-8"))
 
@@ -343,7 +343,7 @@ def download_portable_chromium(
 
         zip_tmp = cdir / f"ungoogled_{ver}.zip"
         log(f"[UNGOOGLED] Downloading Ungoogled Chromium {ver} from GitHub Releases...")
-        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.13"})
+        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.15"})
         with _ureq.urlopen(dreq, timeout=240) as r, open(zip_tmp, "wb") as out_f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0

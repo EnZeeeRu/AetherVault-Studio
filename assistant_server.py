@@ -128,7 +128,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.13"
+APP_VERSION = "7.15"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -365,6 +365,7 @@ DEFAULT_CONFIG = {
     "assistant_model": "",
     "roleplay_model": "",
     "dual_model_preload": False,
+    "mode_pins_customized": False,
     "workbench_trust": "safe_auto",
     "auto_web_search": True,
     "unrestricted_tokens": True,
@@ -1697,6 +1698,7 @@ def build_assistant_workbench_system_prompt(ai_name: str, user_name: str, mem_co
         f"- Plugins/More: vault.create_tool(name, code, test_code) | vault.test_all() | vault.help('topic') for all remaining methods.\n"
         f"Example:\n```workbench\nprint(vault.web('latest news topic'))\n```\n\n"
         f"- Context & Project Memory: vault.retrieve('ref_id', query='') | vault.coder.remember(proj, note) | vault.coder.recall(proj)\n"
+        f"- Dual-Model Mode Handoff: vault.handoff('roleplay'|'assistant', reason='') | vault.models()\n"
         + (f"\n{avs_coder.FRONTEND_DESIGN_CRAFT_PROMPT}\n" if get_active_guardrails().get("frontend_design_craft", True) else "")
         + f"=== MEMORY VAULT ===\n{mem_context}"
     )
@@ -4713,7 +4715,7 @@ def build_reflex_persona_digest(full_core_text: str, ai_name: str, user_name: st
         f"{digest}\n"
         f"[REFLEX FAST-GEAR RULE: Today is {time.strftime('%B %Y')}. Reply naturally and completely in-character without cutting off mid-thought. "
         f"Your offline weights are small—if you don't know a fact, recent event (2024+), game, person, or topic, DO NOT GUESS: output [[SEARCH:clean keywords]] to look it up online! "
-        f"If answering requires local files, lore PDFs, or desktop tools, output ONLY [[DEEP]].]"
+        f"If answering requires local files, web research, coding, or desktop tools, output ONLY [[DEEP]] (passes the torch to the Assistant specialist, then returns to you).]"
     )
 
 def export_chats_to_txt_files():
@@ -6079,6 +6081,118 @@ def unload_local_model(reason: str = "Manual unload") -> dict:
     if prev_name:
         print(f"[IDLE SLEEP] Unloaded '{prev_name}' ({reason}) -> RAM/VRAM freed!", flush=True)
     return {"ok": True, "unloaded": prev_name, "reason": reason}
+
+def auto_detect_default_mode_models(force: bool = False) -> dict:
+    """
+    Auto-assigns Nemotron Bolt as default Assistant/Tools model and Gemma as default Roleplay model
+    whenever both/either are installed in /models and the user has not explicitly customized/cleared pins.
+    """
+    if not force and bool(WORKSPACE_CFG.get("mode_pins_customized", False)):
+        return {"assistant_model": WORKSPACE_CFG.get("assistant_model", ""), "roleplay_model": WORKSPACE_CFG.get("roleplay_model", "")}
+    avail = list_local_models()
+    if not avail:
+        return {"assistant_model": WORKSPACE_CFG.get("assistant_model", ""), "roleplay_model": WORKSPACE_CFG.get("roleplay_model", "")}
+    changed = False
+    cur_a = str(WORKSPACE_CFG.get("assistant_model") or "").strip()
+    cur_r = str(WORKSPACE_CFG.get("roleplay_model") or "").strip()
+    if not cur_a:
+        a_hit = (
+            next((m for m in avail if "nemotron" in m.lower() or "bolt" in m.lower()), "")
+            or next((m for m in avail if "coder" in m.lower() or "deepseek-r1" in m.lower()), "")
+        )
+        if a_hit:
+            WORKSPACE_CFG["assistant_model"] = a_hit
+            changed = True
+    if not cur_r:
+        r_hit = next((m for m in avail if "gemma" in m.lower()), "")
+        if r_hit:
+            WORKSPACE_CFG["roleplay_model"] = r_hit
+            changed = True
+    if changed:
+        save_workspace_config(WORKSPACE_CFG)
+    return {"assistant_model": WORKSPACE_CFG.get("assistant_model", ""), "roleplay_model": WORKSPACE_CFG.get("roleplay_model", "")}
+
+
+def _trim_messages_to_ctx_budget(messages: list, max_ctx_tokens: int = 4096, reserve_output: int = 768) -> list:
+    """
+    Prevents llama.cpp `ValueError: Requested tokens exceed context window` during multi-round Workbench loops
+    by keeping the static system prompt + latest user/tool turns within safe token headroom (~3.1 chars/tok).
+    """
+    if not messages:
+        return messages
+    budget_chars = max(2400, int((max(2048, int(max_ctx_tokens)) - max(384, int(reserve_output))) * 3.1))
+
+    def _msg_chars(m: dict) -> int:
+        c = m.get("content")
+        return len(c) if isinstance(c, str) else len(str(c or ""))
+
+    def _total(ms: list) -> int:
+        return sum(_msg_chars(x) + 28 for x in ms)
+
+    out = [dict(m) for m in messages]
+    if _total(out) <= budget_chars:
+        return out
+
+    while len(out) > 4 and _total(out) > budget_chars:
+        drop_idx = 1 if out[0].get("role") == "system" else 0
+        out.pop(drop_idx)
+
+    if _total(out) > budget_chars:
+        excess = _total(out) - budget_chars + 160
+        for idx in range(len(out) - 1, 0, -1):
+            c_txt = str(out[idx].get("content") or "")
+            if len(c_txt) > 900:
+                keep_n = max(600, len(c_txt) - excess)
+                out[idx]["content"] = c_txt[:keep_n] + "\n...[trimmed to fit local context window]..."
+                if _total(out) <= budget_chars:
+                    break
+    return out
+
+
+def _relay_torch_to_specialist(target_role: str) -> tuple:
+    """
+    Temporarily hands the torch to the pinned specialist model (`assistant` or `roleplay`) for the current turn.
+    Returns `(previous_model_name_or_None, notice_string)` so the caller can return the torch to its post afterward!
+    """
+    b_mode = WORKSPACE_CFG.get("brain_mode", "local_only")
+    if b_mode == "smart_api":
+        return None, ""
+    auto_detect_default_mode_models()
+    pinned = get_mode_pinned_model(target_role)
+    if not pinned:
+        return None, ""
+    prev_m = STATE.get("current_model")
+    if prev_m == pinned and STATE.get("llm") is not None:
+        return None, ""
+    pool = STATE.get("llm_pool") or {}
+    if pinned not in pool and not resolve_local_model_path(pinned).exists():
+        return None, ""
+    is_instant = (pinned in pool and pool[pinned] is not None)
+    loaded = load_local_model(pinned)
+    if loaded:
+        STATE["last_debug"]["model"] = loaded
+        tag = "⚡ 0ms Torch Relay" if is_instant else "🔄 Torch Relay"
+        return prev_m, f"{tag} -> {loaded} ({target_role.title()} Specialist)"
+    return None, ""
+
+
+def _return_torch_to_post(saved_prev_model: str, initial_ws_mode: str) -> str:
+    """Returns the torch back to the resting mode's model after a temporary tool/info relay (unless mode was explicitly flipped)."""
+    if not saved_prev_model:
+        return ""
+    if WORKSPACE_CFG.get("workspace_mode", "assistant") != initial_ws_mode:
+        return ""
+    if STATE.get("current_model") == saved_prev_model and STATE.get("llm") is not None:
+        return ""
+    pool = STATE.get("llm_pool") or {}
+    if saved_prev_model in pool and pool[saved_prev_model] is not None:
+        load_local_model(saved_prev_model)
+        return f"🤝 Returned to post -> {saved_prev_model} ({initial_ws_mode.title()})"
+    if bool(WORKSPACE_CFG.get("dual_model_preload", False)) and resolve_local_model_path(saved_prev_model).exists():
+        load_local_model(saved_prev_model)
+        return f"🤝 Returned to post -> {saved_prev_model} ({initial_ws_mode.title()})"
+    return ""
+
 
 def get_mode_pinned_model(mode: str = None) -> str:
     m = (mode or WORKSPACE_CFG.get("workspace_mode") or "assistant").strip().lower()
@@ -7638,6 +7752,8 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
         cleaned = re.sub(r"<(?:think|\|think\||\|thought\|)>[\s\S]*?</(?:think|\|think\||\|thought\|)>", "", raw_txt or "", flags=re.IGNORECASE)
         return cleaned.strip()
 
+    _tg_init_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
+    _tg_torch_return = None
     STATE["generating"] = True
     try:
         if gear == "reflex":
@@ -7689,6 +7805,11 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
 
         if gear != "reflex":
             is_op = (gear == "operator")
+            if is_op:
+                _tg_prev_m, _tg_rnote = _relay_torch_to_specialist("assistant")
+                if _tg_rnote:
+                    _tg_torch_return = _tg_prev_m
+                    _notify(_tg_rnote, major=True)
             _notify("🛠️ Preparing Assistant & Python Workbench..." if is_op else "🧠 Gear 2 Deep Context + Workbench...", major=False)
             mem_context = format_memories_for_prompt(limit=4 if is_op else 12)
             if is_op:
@@ -7821,6 +7942,12 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
         return _ret(f"⚠️ Telegram turn encountered an issue: {err_s[:240]}")
     finally:
         STATE["generating"] = False
+        try:
+            _tg_ret = _return_torch_to_post(_tg_torch_return or "", _tg_init_mode)
+            if _tg_ret:
+                print(f"[TG TORCH RELAY] {_tg_ret}", flush=True)
+        except Exception:
+            pass
         TELEGRAM_QUEUE_STATE["last_step"] = "Idle"
         set_step("Idle")
 def telegram_polling_worker():
@@ -8598,7 +8725,7 @@ def get_status():
         "config": WORKSPACE_CFG,
         "lan_ip": get_local_lan_ip(),
         "lan_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}",
-        "models": list_local_models(),
+        "models": (auto_detect_default_mode_models() and list_local_models()),
         "model_bag": MODEL_BAG,
         "specialist_bag": SPECIALIST_MODEL_BAG,
         "voice_profiles": VOICE_PROFILES,
@@ -9831,43 +9958,124 @@ def api_spotify_test():
 # =====================================================================
 # 12. UNIVERSAL .ZIP EXPORT / IMPORT & LEGACY FOLDER IMPORTER
 # =====================================================================
+WORKSPACE_TRANSFER_STATE = {
+    "active": False,
+    "op": "",
+    "phase": "Idle",
+    "percent": 0,
+    "files_done": 0,
+    "files_total": 0,
+    "current_item": "",
+    "bytes_processed": 0,
+    "started_ts": 0.0,
+    "elapsed_sec": 0.0,
+    "status": "idle",
+    "message": "",
+    "error": "",
+}
+
+
+def _set_transfer_state(**kw):
+    WORKSPACE_TRANSFER_STATE.update(kw)
+    if WORKSPACE_TRANSFER_STATE.get("started_ts"):
+        WORKSPACE_TRANSFER_STATE["elapsed_sec"] = round(max(0.0, time.time() - float(WORKSPACE_TRANSFER_STATE["started_ts"])), 1)
+
+
+@app.get("/workspace/transfer_status")
+def get_workspace_transfer_status():
+    snap = dict(WORKSPACE_TRANSFER_STATE)
+    if snap.get("active") and snap.get("started_ts"):
+        snap["elapsed_sec"] = round(max(0.0, time.time() - float(snap["started_ts"])), 1)
+    return snap
+
+
 @app.get("/workspace/export_zip")
 def export_workspace_zip(include_keys: int = 0):
     stamp = time.strftime("%Y%m%d_%H%M%S")
     safe_ai = re.sub(r"[^a-zA-Z0-9_-]", "_", WORKSPACE_CFG.get("ai_name", "Aether"))
     zip_path = BACKUPS_DIR / f"AetherVault_{safe_ai}_{stamp}.zip"
-
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    t0 = time.time()
+    _set_transfer_state(
+        active=True, op="export_zip", status="running", phase="Scanning workspace files...",
+        percent=4, files_done=0, files_total=0, current_item="", bytes_processed=0,
+        started_ts=t0, message="", error="",
+    )
+    try:
         export_list = [DB_PATH, CONFIG_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH, ERROR_AUDIT_LOG_PATH, MANUAL_PDF_PATH, CUSTOM_REQS_PATH, STICKERS_PATH, SKILLS_PATH, BASE_DIR / "aethervault_logo.svg"]
         if include_keys and API_VAULT_PATH.exists():
             export_list.append(API_VAULT_PATH)
+        items_to_pack = []
         for single_file in export_list:
-            if single_file.exists():
-                zf.write(single_file, arcname=single_file.name)
+            if single_file.exists() and single_file.is_file():
+                items_to_pack.append((single_file, single_file.name))
         for folder in (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR):
             if folder.exists():
                 for f in folder.rglob("*"):
                     if f.is_file():
-                        zf.write(f, arcname=f.relative_to(BASE_DIR).as_posix())
+                        items_to_pack.append((f, f.relative_to(BASE_DIR).as_posix()))
 
-    return FileResponse(str(zip_path), filename=zip_path.name, media_type="application/zip")
+        total_n = max(1, len(items_to_pack))
+        bytes_acc = 0
+        _set_transfer_state(phase=f"Compressing {len(items_to_pack)} files into {zip_path.name}...", files_total=len(items_to_pack), percent=8)
+
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for idx_f, (src_f, arc_n) in enumerate(items_to_pack, 1):
+                try:
+                    bytes_acc += int(src_f.stat().st_size)
+                except Exception:
+                    pass
+                zf.write(src_f, arcname=arc_n)
+                if idx_f == len(items_to_pack) or (idx_f % 5 == 0):
+                    pct = min(96, 8 + int((idx_f / total_n) * 88))
+                    _set_transfer_state(
+                        files_done=idx_f, percent=pct, current_item=arc_n,
+                        bytes_processed=bytes_acc, phase=f"Packing {idx_f}/{len(items_to_pack)}: {arc_n[:46]}",
+                    )
+
+        zip_mb = round(zip_path.stat().st_size / (1024 * 1024), 2) if zip_path.exists() else 0.0
+        msg = f"Packed {len(items_to_pack)} files into {zip_path.name} ({zip_mb} MB in {round(time.time() - t0, 1)}s)"
+        _set_transfer_state(active=False, status="done", phase="Export complete!", percent=100, files_done=len(items_to_pack), current_item=zip_path.name, message=msg)
+        return FileResponse(str(zip_path), filename=zip_path.name, media_type="application/zip", headers={"X-AVS-Export-Files": str(len(items_to_pack))})
+    except Exception as exp_err:
+        _set_transfer_state(active=False, status="error", phase="Export failed", error=str(exp_err))
+        raise HTTPException(500, f"Workspace export failed: {exp_err}")
+
 
 @app.post("/workspace/import_zip")
 async def import_workspace_zip(file: UploadFile = File(...)):
     global WORKSPACE_CFG
+    t0 = time.time()
     temp_zip = BACKUPS_DIR / f"import_{int(time.time())}.zip"
-    content = await file.read()
-    temp_zip.write_bytes(content)
+    _set_transfer_state(
+        active=True, op="import_zip", status="running", phase=f"Receiving {file.filename or 'workspace.zip'}...",
+        percent=12, files_done=0, files_total=0, current_item=file.filename or "", bytes_processed=0,
+        started_ts=t0, message="", error="",
+    )
     try:
+        content = await file.read()
+        temp_zip.write_bytes(content)
+        _set_transfer_state(phase="Inspecting .ZIP archive...", percent=22, bytes_processed=len(content))
+
         base_res = BASE_DIR.resolve()
+        extracted_n = 0
         with zipfile.ZipFile(temp_zip, "r") as zf:
-            for member in zf.namelist():
-                if ".." in member or member.startswith("/") or member.startswith("\\") or ":" in member:
-                    continue
+            members = [m for m in zf.namelist() if not (".." in m or m.startswith("/") or m.startswith("\\") or ":" in m)]
+            total_m = max(1, len(members))
+            _set_transfer_state(phase=f"Extracting {len(members)} files...", files_total=len(members), percent=26)
+            for idx_m, member in enumerate(members, 1):
                 target_out = (BASE_DIR / member).resolve()
                 if base_res not in target_out.parents and target_out != base_res:
                     continue
                 zf.extract(member, BASE_DIR)
+                extracted_n += 1
+                if idx_m == len(members) or (idx_m % 5 == 0):
+                    pct = min(78, 26 + int((idx_m / total_m) * 52))
+                    _set_transfer_state(
+                        files_done=idx_m, percent=pct, current_item=member,
+                        phase=f"Extracting {idx_m}/{len(members)}: {member[:46]}",
+                    )
+
+        _set_transfer_state(phase="Syncing Database, Memory Vault & Lore index...", percent=84)
         init_db()
         WORKSPACE_CFG = load_workspace_config()
         sync_memory_vault_file()
@@ -9880,10 +10088,16 @@ async def import_workspace_zip(file: UploadFile = File(...)):
                 DLNA_SERVER.start(vc.get("dlna_name") or "AetherVault Media")
             else:
                 DLNA_SERVER.stop()
-        return {"ok": True, "message": "Workspace .ZIP imported (DB, Persona, Stickers, /Skills, Custom Tools, Vault Files, Assets & Lore synced)!"}
+        done_msg = f"Imported {extracted_n} files in {round(time.time() - t0, 1)}s (DB, Persona, Stickers, Skills, Tools, Vault & Lore synced)!"
+        _set_transfer_state(active=False, status="done", phase="Import complete!", percent=100, files_done=extracted_n, message=done_msg)
+        return {"ok": True, "files_imported": extracted_n, "elapsed_sec": round(time.time() - t0, 1), "message": done_msg}
+    except Exception as imp_err:
+        _set_transfer_state(active=False, status="error", phase="Import failed", error=str(imp_err))
+        return {"ok": False, "error": f"Import failed: {imp_err}"}
     finally:
         if temp_zip.exists():
             temp_zip.unlink()
+
 
 @app.post("/workspace/import_folder")
 def import_legacy_folder(payload: dict):
@@ -10330,6 +10544,8 @@ def chat_stream(payload: dict):
                 user_msg = f"{user_msg}\n\n[Attached File: {attached_name}]\n{attached_text[:att_lim]}".strip()
 
             turn_t0 = time.time()
+            _initial_ws_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
+            _torch_return_model = None
             turn_trace_items = []
             STATE["last_turn_sources"] = []
             STATE["last_turn_artifacts"] = []
@@ -10460,7 +10676,7 @@ def chat_stream(payload: dict):
                         _g1_tok_cnt += 1
                         _g1_recent = (_g1_recent + delta)[-120:]
 
-                        if any(tag in _g1_recent for tag in ("[[DEEP]]", "[DEEP]", "<tool_call>", "```workbench", "vault.", "[[FILES:", "[[LORE:", "[[OSWORLD:", "[[SPOTIFY:", "[[CHATS:", "[[SELF:", "[[MUSIC:", "[[IMAGE:", "[[PCINFO", "[[PYTHON:")):
+                        if any(tag in _g1_recent for tag in ("[[DEEP]]", "[DEEP]", "[[HANDOFF:", "<tool_call>", "```workbench", "vault.", "[[FILES:", "[[LORE:", "[[OSWORLD:", "[[SPOTIFY:", "[[CHATS:", "[[SELF:", "[[MUSIC:", "[[IMAGE:", "[[PCINFO", "[[PYTHON:")):
                             escalated_to_deep = True
                             bracket_hold = ""
                             break
@@ -10566,6 +10782,12 @@ def chat_stream(payload: dict):
             # GEAR 2 / OPERATOR MODE (NATIVE JSON TOOLS + LORE-ISOLATION)
             # =================================================================
             is_operator = (gear == "operator")
+            if is_operator:
+                _prev_m_r, _relay_note = _relay_torch_to_specialist("assistant")
+                if _relay_note:
+                    if _torch_return_model is None:
+                        _torch_return_model = _prev_m_r
+                    yield emit_step(_relay_note)
             STATE["last_debug"]["gear_used"] = f"Operator Mode ({gear_reason})" if is_operator else f"Gear 2: Deep ({gear_reason})"
             mem_context = format_memories_for_prompt(limit=4 if is_operator else 12)
             core_files = ["OPERATOR_VOICE_CARD"] if is_operator else (PRIORITY_CACHE["core_file_names"] or ["CORE_PERSONA.txt"])
@@ -10846,6 +11068,9 @@ def chat_stream(payload: dict):
                         WORKSPACE_CFG.get("workspace_mode", "assistant")
                     )
                     _g2_temp = (_g2_hints["temperature"] if (agent_round > 0 or is_gauntlet_req) else min(0.42, _g2_hints["temperature"])) if is_operator else _g2_hints["temperature"]
+                    _ctx_lim = int(STATE["llm"].n_ctx()) if (STATE.get("llm") is not None and hasattr(STATE["llm"], "n_ctx") and callable(STATE["llm"].n_ctx)) else int(cfg.get("n_ctx") or 4096)
+                    if WORKSPACE_CFG.get("brain_mode", "local_only") == "local_only" or STATE.get("llm") is not None:
+                        agent_messages = _trim_messages_to_ctx_budget(agent_messages, max_ctx_tokens=_ctx_lim, reserve_output=min(1024, max(512, int(cfg.get("max_tokens") or 768))))
                     stream_iter = dispatch_brain_stream(
                         messages=agent_messages,
                         max_tokens=cfg["max_tokens"],
@@ -11298,6 +11523,12 @@ def chat_stream(payload: dict):
             }) + "\n"
         finally:
             STATE["generating"] = False
+            try:
+                _ret_note = _return_torch_to_post(locals().get("_torch_return_model") or "", locals().get("_initial_ws_mode") or "assistant")
+                if _ret_note:
+                    print(f"[TORCH RELAY] {_ret_note}", flush=True)
+            except Exception:
+                pass
             set_step("Idle")
 
     return StreamingResponse(event_generator(), media_type="application/x-ndjson")
@@ -12356,32 +12587,46 @@ def api_import_folder_v4(payload: dict):
     if src.resolve() == BASE_DIR.resolve():
         return {"ok": False, "error": "Source folder is already the currently running workspace folder!"}
 
-    # Auto-backup current state before importing
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    if DB_PATH.exists():
-        shutil.copy2(DB_PATH, BACKUPS_DIR / f"pre_import_memory_core_{stamp}.db")
-    if CONFIG_PATH.exists():
-        shutil.copy2(CONFIG_PATH, BACKUPS_DIR / f"pre_import_workspace_config_{stamp}.json")
+    t0 = time.time()
+    _set_transfer_state(
+        active=True, op="import_folder", status="running", phase="Auto-backing up current workspace...",
+        percent=12, files_done=0, files_total=0, current_item=src.name, bytes_processed=0,
+        started_ts=t0, message="", error="",
+    )
+    try:
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        if DB_PATH.exists():
+            shutil.copy2(DB_PATH, BACKUPS_DIR / f"pre_import_memory_core_{stamp}.db")
+        if CONFIG_PATH.exists():
+            shutil.copy2(CONFIG_PATH, BACKUPS_DIR / f"pre_import_workspace_config_{stamp}.json")
 
-    res = import_legacy_folder({"source_path": str(src)})
-    imported_list = res.get("imported", []) if isinstance(res, dict) else []
+        _set_transfer_state(phase="Copying core DB, config, lore & assets...", percent=36)
+        res = import_legacy_folder({"source_path": str(src)})
+        imported_list = res.get("imported", []) if isinstance(res, dict) else []
 
-    for extra_f in ("partner_evolution.json", "pseudo_memory_index.json"):
-        if (src / extra_f).exists():
-            shutil.copy2(src / extra_f, BASE_DIR / extra_f)
-            imported_list.append(extra_f)
+        for extra_f in ("partner_evolution.json", "pseudo_memory_index.json"):
+            if (src / extra_f).exists():
+                shutil.copy2(src / extra_f, BASE_DIR / extra_f)
+                imported_list.append(extra_f)
 
-    if include_models:
-        for gguf_p in src.rglob("*.gguf"):
-            if gguf_p.is_file():
+        if include_models:
+            ggufs = [p for p in src.rglob("*.gguf") if p.is_file()]
+            for gi, gguf_p in enumerate(ggufs, 1):
                 dest_m = MODEL_DIR / gguf_p.name
                 if not dest_m.exists():
+                    _set_transfer_state(phase=f"Copying model {gi}/{len(ggufs)}: {gguf_p.name}...", percent=60 + int((gi / max(1, len(ggufs))) * 22), current_item=gguf_p.name)
                     shutil.copy2(gguf_p, dest_m)
                     imported_list.append(f"Model:{gguf_p.name}")
 
-    run_silent_legacy_migration()
-    sync_pseudo_memory_and_index()
-    return {"ok": True, "imported": imported_list, "backup_stamp": stamp}
+        _set_transfer_state(phase="Running migration & re-indexing memory...", percent=88)
+        run_silent_legacy_migration()
+        sync_pseudo_memory_and_index()
+        done_m = f"Imported {len(imported_list)} item(s) in {round(time.time() - t0, 1)}s (backup {stamp})"
+        _set_transfer_state(active=False, status="done", phase="Folder import complete!", percent=100, files_done=len(imported_list), files_total=len(imported_list), message=done_m)
+        return {"ok": True, "imported": imported_list, "backup_stamp": stamp, "elapsed_sec": round(time.time() - t0, 1), "message": done_m}
+    except Exception as fe:
+        _set_transfer_state(active=False, status="error", phase="Folder import failed", error=str(fe))
+        return {"ok": False, "error": str(fe)}
 
 @app.post("/chat/regenerate")
 def api_regenerate_last(payload: dict):
@@ -12853,6 +13098,7 @@ def api_set_mode_model_pins(payload: dict):
                 if k != cur_m:
                     pool.pop(k, None)
             gc.collect()
+    WORKSPACE_CFG["mode_pins_customized"] = True
     save_workspace_config(WORKSPACE_CFG)
     STATE["ui_sync_needed"] = True
     return {

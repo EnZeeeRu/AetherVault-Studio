@@ -1,4 +1,4 @@
-/* avs/ui/telegram.js — Separated Telegram Mirror (+ Fork to Web Chat), Live Status, Guided 3-Step Setup & Stickers (v7.13 Lamppost) */
+/* avs/ui/telegram.js — Separated Telegram Mirror (+ Fork to Web Chat), Live Status, Guided 3-Step Setup & Stickers (v7.15 Lamppost) */
 (function () {
   window.activeTgMirrorSession = "";
   window.tgStickersConfig = { enabled: true, cooldown_turns: 3, stickers: [] };

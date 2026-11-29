@@ -1,4 +1,4 @@
-/* avs/ui/explorer_player.js — Modular Multimedia Player, Docked Audio Bar, Video Studio & Doc/Code Editor (v7.13 Lamppost) */
+/* avs/ui/explorer_player.js — Modular Multimedia Player, Docked Audio Bar, Video Studio & Doc/Code Editor (v7.15 Lamppost) */
 (function () {
   window.explorerMediaState = {
     audioQueue: [],

@@ -1,4 +1,4 @@
-/* avs/ui/cloud.js — Modular Computer & Vault Multimedia Explorer Controller (v7.13 Lamppost) */
+/* avs/ui/cloud.js — Modular Computer & Vault Multimedia Explorer Controller (v7.15 Lamppost) */
 (function () {
   window.cloudState = {
     rootId: "vault_files",

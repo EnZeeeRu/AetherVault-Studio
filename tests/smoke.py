@@ -329,7 +329,7 @@ def main() -> int:
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
         "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
-        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn", "avs-asset-crop-modal", "crop-pop-canvas", "crop-pop-zoom", "crop-pop-x", "crop-pop-y", "crop-pop-opacity", "pin-assistant-model", "pin-roleplay-model", "cfg-dual-preload", "dual-pool-pill"
+        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn", "avs-asset-crop-modal", "crop-pop-canvas", "crop-pop-zoom", "crop-pop-x", "crop-pop-y", "crop-pop-opacity", "pin-assistant-model", "pin-roleplay-model", "cfg-dual-preload", "dual-pool-pill", "export-progress-box", "export-prog-bar", "zip-import-progress-box", "folder-import-progress-box"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     # Permanent Strict JavaScript Tokenizer & Syntax Gate (catches unclosed try/catch, braces, strings & templates!)
