@@ -273,7 +273,9 @@ def main() -> int:
         "update-avail-pill", "ota-check-box", "ota-include-bootstrap", "cfg-auto-check-updates",
         "tab-advanced", "telemetry-popover", "top-speed-pill", "sidebar-speed-preset",
         "gr-delirium_guard", "gr-lore_referee", "gr-uncertainty_web_rescue", "gr-kv_prefix_lock",
-        "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner"
+        "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
+        "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
+        "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     print("[PASS 6/7] ui_studio.html DOM & structure verified.")

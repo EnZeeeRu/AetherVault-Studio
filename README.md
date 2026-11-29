@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.2 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.3 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.2 — Lamppost</h1>
+  <h1>AetherVault Studio v7.3 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.2%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.2 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.3%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.3 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.2 Lamppost`)
+## ✨ Key Features (`v7.3 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.2 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.3 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.2_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.3_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,13 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.2 — Lamppost` (Current Release — Flagship Revamp)
+### 🏮 `v7.3 — Lamppost` (Current Release — Steam-Style Standalone Client & Computer-Wide Explorer)
+* **🖥️ Standalone Portable Chromium Client + Zero-Console Detached Daemon (`avs/platform_bridge.py`, `manager.py`, `Launch.bat`):** Keep Firefox (or any browser) untouched! Auto-downloads official Google **Chrome for Testing** into `stock_vault/chromium/` for a chromeless standalone desktop window (or open in your default browser tab anytime). Server runs as a **detached background daemon** (`stock_vault/server.pid` + `server.log`) with zero lingering CMD window on Windows (`pythonw.exe`) and instant window reopen on relaunch, plus Steam-style pre-launch eternal self-updating.
+* **💾 Computer-Wide Cross-Platform Multimedia Explorer (`avs/cloud_files.py`, `avs/ui/cloud.js`):** Browse Windows drives (`C:\`, `D:\`), macOS `/Volumes`, and Linux/Unix `/mnt` & `/media` right inside Studio (localhost-private by default) with media filter pills (**Images / Video / Audio / Docs**) and 1-click **👤 Set as Avatar**, **🌄 Set as Wallpaper**, **💬 Send to Chat**, and **📂 Open in File Explorer / Finder**.
+* **🎬 Search Mini-Browser Multimedia Downloader & Grounded AI Overviews (`avs/web_explorer.py`, `avs/ui/search.js`):** Harvests images/video/audio from opened pages (`🎬 Media (N)` tray) and Image Search cards to save into `downloaded_media/` (included in Vault Cloud, DLNA & portable `.ZIP` exports/imports), send to Chat, or apply directly as Avatar/Wallpaper; AI Overviews now read top full pages in parallel.
+* **🎛️ Full AI Prompt Self-Toggle Control (`vault.toggle`):** Tell your companion in plain English to switch speed presets, 4K/8K context, individual guardrails, live streaming vs. status updates, search engine, language, standalone app mode, background daemon, or DLNA/Cloud.
+
+#### Included from `v7.2 — Lamppost`
 * **🔄 Self-Updating Smart OTA (Bootstrapper Included):** Both **⚡ Smart Update** (`/update`) and **📦 Full Update Download** (`/update full`) now automatically update `Launch.bat`, `Launch.sh`, and `manager.py` alongside runtime files—protected by pre-flight Python AST/syntax verification, atomic swaps, and automatic `stock_vault/*.good` golden backups (opt-out checkbox available anytime).
 
 #### Included from `v7.1 — Lamppost` Base

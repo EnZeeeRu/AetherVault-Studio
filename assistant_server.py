@@ -124,7 +124,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.2"
+APP_VERSION = "7.3"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -164,6 +164,7 @@ VISION_MODEL_DIR = MODEL_DIR / "vision"
 ASSETS_DIR = BASE_DIR / "custom_assets"
 CHAT_MEDIA_DIR = ASSETS_DIR / "chat_media"
 VAULT_FILES_DIR = BASE_DIR / "vault_files"
+DOWNLOADED_MEDIA_DIR = BASE_DIR / "downloaded_media"
 UI_ASSETS_DIR = BASE_DIR / "avs" / "ui"
 STICKERS_PATH = BASE_DIR / "telegram_stickers.json"
 SKILLS_PATH = BASE_DIR / "custom_skills.json"
@@ -181,7 +182,7 @@ CONFIG_PATH = BASE_DIR / "workspace_config.json"
 UI_HTML_PATH = BASE_DIR / "ui_studio.html"
 
 TRANSLATE_MODEL_DIR = MODEL_DIR / "translate"
-for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
+for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
     d.mkdir(parents=True, exist_ok=True)
 avs_lang.configure_portable_argos_dir(MODEL_DIR)
 
@@ -333,6 +334,8 @@ DEFAULT_CONFIG = {
         "enabled": True,
         "dlna_enabled": False,
         "dlna_name": "AetherVault Media",
+        "computer_wide_explorer": True,
+        "share_pc_drives_on_lan": False,
         "custom_roots": []
     },
     "bluesky": {
@@ -362,6 +365,10 @@ DEFAULT_CONFIG = {
     "translate_bridge_mode": "native",
     "stream_tokens": False,
     "auto_check_updates": True,
+    "bootstrap_auto_update": True,
+    "launch_mode": "app",
+    "auto_download_portable_chromium": True,
+    "background_daemon": True,
     "speed_preset": "balanced",
     "local_ctx_size": 4096,
     "guardrails": {
@@ -2180,12 +2187,132 @@ def apply_studio_toggle(setting: str, value) -> str:
         STATE["ui_sync_needed"] = True
         return f"Switched Vault Cloud LAN File Server -> {'ON' if b else 'OFF'}."
 
-    return f"Unknown toggle '{setting}'. Available toggles: workspace_mode, workbench_trust, offline_mode, auto_web_search, unrestricted_tokens, brain_mode, performance_mode, osworld_enabled, theme_preset, voice_profile, dlna_enabled, cloud_enabled."
+    if key in ("speed_preset", "speed", "speed_mode", "preset", "evergreen_raw", "raw_speed", "full_guardrails"):
+        if key in ("evergreen_raw", "raw_speed") and _to_bool(value):
+            target_p = "evergreen_raw"
+        elif key == "full_guardrails" and _to_bool(value):
+            target_p = "full_guardrails"
+        elif any(k in val_str for k in ("raw", "evergreen", "fast", "max")):
+            target_p = "evergreen_raw"
+        elif any(k in val_str for k in ("full", "strict", "max_verify", "all")):
+            target_p = "full_guardrails"
+        else:
+            target_p = "balanced"
+        res_p = api_set_speed_preset({"speed_preset": target_p})
+        STATE["ui_sync_needed"] = True
+        return res_p.get("message") or f"Switched Speed Preset -> '{target_p}'."
+
+    if key in ("local_ctx_size", "ctx", "context", "context_size", "n_ctx", "vram_ctx"):
+        m_num = re.search(r"(\d+)", val_str)
+        raw_n = int(m_num.group(1)) if m_num else 4096
+        if raw_n <= 16:
+            raw_n = raw_n * 1024
+        res_c = api_set_speed_preset({"local_ctx_size": raw_n})
+        STATE["ui_sync_needed"] = True
+        return res_c.get("message") or f"Set local context window -> {raw_n} tokens."
+
+    guardrail_aliases = {
+        "delirium_guard": ("delirium_guard", "delirium", "loop_guard", "repetition_guard"),
+        "lore_referee": ("lore_referee", "referee", "lore_guard", "grounding_referee"),
+        "uncertainty_web_rescue": ("uncertainty_web_rescue", "web_rescue_pass", "uncertainty_rescue", "second_pass_web"),
+        "output_polisher": ("output_polisher", "polisher", "model_polish", "theatrics_cleaner"),
+        "kv_prefix_lock": ("kv_prefix_lock", "kv_lock", "prefix_lock", "static_kv"),
+        "show_sources": ("show_sources", "sources", "inline_sources", "source_chips"),
+    }
+    for gr_key, aliases in guardrail_aliases.items():
+        if key in aliases:
+            b = _to_bool(value)
+            api_set_speed_preset({"guardrails": {gr_key: b}})
+            STATE["ui_sync_needed"] = True
+            return f"Switched Guardrail '{gr_key}' -> {'ON' if b else 'OFF'}."
+
+    if key in ("stream_tokens", "stream", "streaming", "live_stream", "status_mode", "status_updates"):
+        b = (not _to_bool(value)) if key in ("status_mode", "status_updates") else _to_bool(value)
+        WORKSPACE_CFG["stream_tokens"] = b
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched Output Delivery -> {'🌊 Live Token Streaming ON' if b else '📋 Status Updates Mode (Default)'}."
+
+    if key in ("ui_language", "language", "lang"):
+        code = "es" if any(k in val_str for k in ("es", "span", "espa")) else "en"
+        WORKSPACE_CFG["ui_language"] = code
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched Studio Language -> '{code.upper()}'."
+
+    if key in ("spellcheck_enabled", "spellcheck", "spell_check"):
+        b = _to_bool(value)
+        WORKSPACE_CFG["spellcheck_enabled"] = b
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched Spellcheck -> {'ON' if b else 'OFF'}."
+
+    if key in ("search_engine", "default_engine", "engine", "web_engine"):
+        eng = next((e for e in avs_web_explorer.SUPPORTED_ENGINES if e in val_str or val_str in e), None)
+        if not eng and "ddg" in val_str:
+            eng = "duckduckgo"
+        if not eng:
+            return f"Unknown search engine '{value}'. Available: {', '.join(avs_web_explorer.SUPPORTED_ENGINES.keys())}."
+        api_set_speed_preset({"search_config": {"default_engine": eng}})
+        STATE["ui_sync_needed"] = True
+        return f"Switched Default Search Engine -> '{eng.title()}'."
+
+    if key in ("launch_mode", "chromium_app", "app_mode", "steam_mode", "browser_mode"):
+        if key == "browser_mode":
+            lm = "browser" if _to_bool(value) else "app"
+        elif key in ("chromium_app", "app_mode", "steam_mode"):
+            lm = "app" if _to_bool(value) else "browser"
+        else:
+            lm = "browser" if ("browser" in val_str or "tab" in val_str or "firefox" in val_str) else "app"
+        WORKSPACE_CFG["launch_mode"] = lm
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched Client Launch Mode -> '{'Standalone App Window' if lm == 'app' else 'Default Browser Tab'}'."
+
+    if key in ("background_daemon", "daemon", "background_mode", "auto_download_portable_chromium", "portable_chromium", "auto_check_updates", "bootstrap_auto_update", "auto_update"):
+        b = _to_bool(value)
+        field_map = {
+            "background_daemon": "background_daemon", "daemon": "background_daemon", "background_mode": "background_daemon",
+            "auto_download_portable_chromium": "auto_download_portable_chromium", "portable_chromium": "auto_download_portable_chromium",
+            "bootstrap_auto_update": "bootstrap_auto_update", "auto_update": "bootstrap_auto_update",
+            "auto_check_updates": "auto_check_updates",
+        }
+        field = field_map[key]
+        WORKSPACE_CFG[field] = b
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched {field} -> {'ON' if b else 'OFF'}."
+
+    if key in ("computer_wide_explorer", "pc_explorer", "share_pc_drives_on_lan", "lan_pc_drives"):
+        b = _to_bool(value)
+        vc = WORKSPACE_CFG.setdefault("vault_cloud", {"enabled": True, "dlna_enabled": False, "dlna_name": "AetherVault Media", "custom_roots": []})
+        field = "share_pc_drives_on_lan" if "lan" in key else "computer_wide_explorer"
+        vc[field] = b
+        save_workspace_config(WORKSPACE_CFG)
+        STATE["ui_sync_needed"] = True
+        return f"Switched {field} -> {'ON' if b else 'OFF'}."
+
+    return (
+        f"Unknown toggle '{setting}'. Available toggles: workspace_mode, workbench_trust, speed_preset, local_ctx_size, "
+        "delirium_guard, lore_referee, uncertainty_web_rescue, output_polisher, kv_prefix_lock, show_sources, "
+        "stream_tokens, search_engine, ui_language, spellcheck_enabled, offline_mode, auto_web_search, "
+        "unrestricted_tokens, brain_mode, performance_mode, osworld_enabled, theme_preset, voice_profile, "
+        "dlna_enabled, cloud_enabled, computer_wide_explorer, share_pc_drives_on_lan, launch_mode, "
+        "background_daemon, auto_download_portable_chromium, auto_check_updates, bootstrap_auto_update."
+    )
 
 def get_current_studio_toggles() -> dict:
+    vc = WORKSPACE_CFG.get("vault_cloud") or {}
     return {
         "workspace_mode": WORKSPACE_CFG.get("workspace_mode", "assistant"),
         "workbench_trust": WORKSPACE_CFG.get("workbench_trust", "safe_auto"),
+        "speed_preset": WORKSPACE_CFG.get("speed_preset", "balanced"),
+        "local_ctx_size": int(WORKSPACE_CFG.get("local_ctx_size") or 4096),
+        "guardrails": get_active_guardrails(),
+        "stream_tokens": bool(WORKSPACE_CFG.get("stream_tokens", False)),
+        "search_engine": str((WORKSPACE_CFG.get("search_config") or {}).get("default_engine") or "auto"),
+        "ui_language": WORKSPACE_CFG.get("ui_language", "en"),
+        "spellcheck_enabled": bool(WORKSPACE_CFG.get("spellcheck_enabled", True)),
         "offline_mode": bool(STATE.get("offline_mode", False)),
         "brain_mode": WORKSPACE_CFG.get("brain_mode", "local_only"),
         "performance_mode": STATE.get("performance_mode", "Balanced"),
@@ -2194,8 +2321,15 @@ def get_current_studio_toggles() -> dict:
         "voice_profile": WORKSPACE_CFG.get("voice_profile", "af_nicole_river"),
         "auto_web_search": bool(WORKSPACE_CFG.get("auto_web_search", True)),
         "unrestricted_tokens": bool(WORKSPACE_CFG.get("unrestricted_tokens", True)),
-        "dlna_enabled": bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("dlna_enabled", False)),
-        "cloud_enabled": bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True))
+        "dlna_enabled": bool(vc.get("dlna_enabled", False)),
+        "cloud_enabled": bool(vc.get("enabled", True)),
+        "computer_wide_explorer": bool(vc.get("computer_wide_explorer", True)),
+        "share_pc_drives_on_lan": bool(vc.get("share_pc_drives_on_lan", False)),
+        "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"),
+        "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True)),
+        "auto_download_portable_chromium": bool(WORKSPACE_CFG.get("auto_download_portable_chromium", True)),
+        "auto_check_updates": bool(WORKSPACE_CFG.get("auto_check_updates", True)),
+        "bootstrap_auto_update": bool(WORKSPACE_CFG.get("bootstrap_auto_update", True)),
     }
 
 WORKBENCH_PERSISTENT_NS = {}
@@ -7957,6 +8091,7 @@ def get_status():
         "api_templates": API_PROVIDER_TEMPLATES,
         "telegram_status": STATE["telegram_status"],
         "ota_check": STATE.get("ota_check"),
+        "chromium_browser": (lambda _p, _c: {"portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_c[0]), "name": _c[1], "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
         "telegram_detected_chat_id": STATE.get("telegram_detected_chat_id", ""),
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
         "telegram_stickers_count": len(load_telegram_stickers().get("stickers") or []),
@@ -9030,7 +9165,7 @@ def export_workspace_zip(include_keys: int = 0):
         for single_file in export_list:
             if single_file.exists():
                 zf.write(single_file, arcname=single_file.name)
-        for folder in (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, VAULT_FILES_DIR):
+        for folder in (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR):
             if folder.exists():
                 for f in folder.rglob("*"):
                     if f.is_file():
@@ -12503,14 +12638,22 @@ def api_telegram_fork_session(payload: dict):
     export_chats_to_txt_files()
     return {"ok": True, "session_id": new_id, "title": new_title, "copied_messages": len(rows)}
 
+def _is_local_request(request: Request = None) -> bool:
+    if request is None or not getattr(request, "client", None):
+        return True
+    ip = str(request.client.host or "").strip().strip("[]").replace("::ffff:", "")
+    return ip in ("127.0.0.1", "::1", "localhost", "testclient", "")
+
 @app.get("/api/cloud_files/roots")
-def api_cloud_files_roots():
+def api_cloud_files_roots(request: Request = None):
+    is_loc = _is_local_request(request)
+    vc = WORKSPACE_CFG.get("vault_cloud") or {}
     return {
-        "ok": True,
-        "enabled": bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True)),
-        "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG),
-        "dlna": DLNA_SERVER.status(),
-        "lan_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}",
+        "ok": True, "enabled": bool(vc.get("enabled", True)), "is_local_client": is_loc,
+        "computer_wide_explorer": bool(vc.get("computer_wide_explorer", True)),
+        "share_pc_drives_on_lan": bool(vc.get("share_pc_drives_on_lan", False)),
+        "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=is_loc),
+        "dlna": DLNA_SERVER.status(), "lan_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}",
     }
 
 @app.post("/api/cloud_files/roots/add")
@@ -12560,10 +12703,10 @@ def api_cloud_files_remove_root(payload: dict):
     return {"ok": True, "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG)}
 
 @app.get("/api/cloud_files/list")
-def api_cloud_files_list(root_id: str = "vault_files", path: str = "", search: str = ""):
+def api_cloud_files_list(root_id: str = "vault_files", path: str = "", search: str = "", kind: str = "all", request: Request = None):
     if not bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True)):
         return {"ok": False, "error": "Vault Cloud File Server is toggled OFF."}
-    return avs_cloud_files.list_directory(BASE_DIR, WORKSPACE_CFG, root_id=root_id, rel_path=path, search=search)
+    return avs_cloud_files.list_directory(BASE_DIR, WORKSPACE_CFG, root_id=root_id, rel_path=path, search=search, kind_filter=kind, is_local_client=_is_local_request(request))
 
 @app.post("/api/cloud_files/mkdir")
 def api_cloud_files_mkdir(payload: dict):
@@ -12653,7 +12796,7 @@ def api_cloud_files_to_lore(payload: dict):
 
 @app.get("/cloud/stream/{root_id}/{rel_path:path}")
 def stream_cloud_file(root_id: str, rel_path: str, request: Request, download: int = 0):
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path)
+    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=_is_local_request(request))
     if err or not target or not target.is_file():
         raise HTTPException(404, err or "File not found")
     file_size = target.stat().st_size
@@ -12859,6 +13002,7 @@ def api_export_manifest():
         ("generated_audio/", GEN_AUDIO_DIR),
         ("custom_tools/ (Plugins)", CUSTOM_TOOLS_DIR),
         ("vault_files/ (Vault Cloud)", VAULT_FILES_DIR),
+        ("downloaded_media/ (Search & Browser Downloads)", DOWNLOADED_MEDIA_DIR),
     ]
     items = []
     for lbl, p in single_files:
@@ -12898,7 +13042,15 @@ def api_web_search_explore(payload: dict):
         has_api = bool([s for s in load_api_vault().get("slots", []) if s.get("enabled", True)]) and not STATE.get("offline_mode")
         can_llm = bool(STATE.get("llm")) or (b_mode in ("smart_api", "hybrid") and has_api)
         if can_llm and not STATE.get("generating") and not STATE.get("loading_model"):
-            src_lines = [f"[{r['index']}] {r['title']} ({r['domain']}): {r['snippet']}" for r in results[:6]]
+            page_excerpts = {}
+            def _fetch_top(item):
+                txt = avs_web_explorer.fetch_page_summary_text(item.get("url") or "", max_chars=1200, offline_mode=bool(STATE.get("offline_mode")))
+                if txt:
+                    page_excerpts[item["index"]] = txt
+            _ex_threads = [threading.Thread(target=_fetch_top, args=(it,), daemon=True) for it in results[:2]]
+            for _th in _ex_threads: _th.start()
+            for _th in _ex_threads: _th.join(timeout=3.8)
+            src_lines = [f"[{r['index']}] {r['title']} ({r['domain']}): {(page_excerpts.get(r['index']) or r['snippet'])[:900]}" for r in results[:6]]
             sys_p = (
                 "You are an AI Search Overview assistant inside AetherVault Studio. "
                 "Synthesize a clear, direct, factual overview answering the user's search query using ONLY the numbered web sources below. "
@@ -13100,6 +13252,104 @@ def api_source_preview(kind: str = "file", path: str = ""):
     if target.exists() and target.is_file():
         return {"ok": True, "title": target.name, "kind": k, "path": str(target), "content": read_pc_file_silently(str(target), max_chars=8000)}
     return {"ok": False, "error": f"Source file '{raw_p}' not found on disk."}
+
+
+
+
+# =====================================================================
+# 18. v7.3 LAMPPOST: COMPUTER-WIDE MULTIMEDIA EXPLORER ACTIONS,
+#     SEARCH MEDIA DOWNLOADER, PORTABLE CHROMIUM & STEAM CLIENT
+# =====================================================================
+@app.post("/api/cloud_files/set_as_asset")
+def api_cloud_files_set_as_asset(payload: dict, request: Request = None):
+    kind = str(payload.get("kind") or "avatar").strip().lower()
+    if kind not in ("avatar", "wallpaper"):
+        return {"ok": False, "error": "kind must be 'avatar' or 'wallpaper'."}
+    root_id = str(payload.get("root_id") or "").strip()
+    rel_path = str(payload.get("rel_path") or "").strip()
+    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=_is_local_request(request))
+    if err or not target or not target.is_file():
+        return {"ok": False, "error": err or "Image file not found."}
+    ext = target.suffix.lower()
+    if ext not in avs_cloud_files.IMAGE_EXTS:
+        return {"ok": False, "error": f"'{target.name}' is not a supported image format."}
+    out_name = f"{kind}{ext if ext in ('.png', '.jpg', '.jpeg', '.webp', '.gif') else '.png'}"
+    dest = ASSETS_DIR / out_name
+    shutil.copy2(target, dest)
+    url = f"/custom_assets/{out_name}?t={int(time.time())}"
+    if kind == "avatar":
+        WORKSPACE_CFG["avatar_url"] = url
+    else:
+        WORKSPACE_CFG["wallpaper_url"] = url
+        if float(WORKSPACE_CFG.get("wallpaper_opacity", 0)) < 0.08:
+            WORKSPACE_CFG["wallpaper_opacity"] = 0.25
+    save_workspace_config(WORKSPACE_CFG)
+    STATE["ui_sync_needed"] = True
+    return {"ok": True, "kind": kind, "url": url, "message": f"Applied '{target.name}' as lossless {kind.title()}!"}
+
+
+@app.post("/api/cloud_files/reveal")
+def api_cloud_files_reveal(payload: dict, request: Request = None):
+    if not _is_local_request(request):
+        return {"ok": False, "error": "Open in File Explorer is only available on the host PC."}
+    root_id = str(payload.get("root_id") or "vault_files").strip()
+    rel_path = str(payload.get("rel_path") or "").strip()
+    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=True)
+    if err or not target or not target.exists():
+        return {"ok": False, "error": err or "Path not found."}
+    ok, msg = avs_platform.reveal_in_file_explorer(str(target))
+    return {"ok": ok, "message": msg, "path": str(target)}
+
+
+@app.post("/api/web_search/download_media")
+def api_web_search_download_media(payload: dict, request: Request = None):
+    url = str(payload.get("url") or "").strip()
+    fname = str(payload.get("filename") or "").strip()
+    set_as = str(payload.get("set_as") or "").strip().lower()
+    res = avs_web_explorer.download_media_to_vault(url, DOWNLOADED_MEDIA_DIR, filename=fname, offline_mode=bool(STATE.get("offline_mode")))
+    if res.get("ok") and set_as in ("avatar", "wallpaper") and res.get("kind") == "image":
+        apply_res = api_cloud_files_set_as_asset({"kind": set_as, "root_id": "downloaded_media", "rel_path": res["rel_path"]}, request=request)
+        res["asset_applied"] = apply_res
+        if apply_res.get("ok"):
+            res["message"] = f"Saved '{res['filename']}' & applied as {set_as.title()}!"
+    return res
+
+
+@app.get("/manifest.webmanifest")
+def serve_pwa_manifest():
+    ai_n = WORKSPACE_CFG.get("ai_name", "AetherVault")
+    bg = (WORKSPACE_CFG.get("theme_colors") or {}).get("bg", "#0d0e12")
+    acc = (WORKSPACE_CFG.get("theme_colors") or {}).get("accent", "#7c3aed")
+    return JSONResponse(
+        content={
+            "name": f"AetherVault Studio — {ai_n}", "short_name": "AetherVault", "start_url": "/",
+            "display": "standalone", "background_color": bg, "theme_color": acc,
+            "icons": [{"src": "/logo.svg", "sizes": "any", "type": "image/svg+xml"}],
+        },
+        media_type="application/manifest+json",
+    )
+
+
+@app.post("/api/system/download_portable_chromium")
+def api_download_portable_chromium(request: Request = None):
+    if not _is_local_request(request):
+        return {"ok": False, "error": "Portable Chromium can only be installed on the host PC."}
+    if STATE.get("offline_mode"):
+        return {"ok": False, "error": "Offline Mode is ON."}
+    def _prog(pct, mb):
+        STATE["download"] = {"active": pct < 100, "filename": "Portable Chromium (Official Google CfT)", "percent": pct, "speed_mbps": round(mb, 1), "status": f"Downloading Portable Chromium ({pct}%)..."}
+    res = avs_platform.download_portable_chromium(BASE_DIR, progress_cb=_prog)
+    STATE["download"]["active"] = False
+    return res
+
+
+@app.post("/api/system/launch_app_window")
+def api_launch_chromium_app_window(request: Request = None):
+    if not _is_local_request(request):
+        return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
+    url = f"http://127.0.0.1:{SERVER_PORT}"
+    ok, msg = avs_platform.launch_chromium_app_window(url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR)
+    return {"ok": ok, "message": msg}
 
 
 if __name__ == "__main__":

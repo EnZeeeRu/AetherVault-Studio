@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>AetherVault Studio v7.2 Lamppost — Portable Local AI & OSWorld Workspace</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<title>AetherVault Studio v7.3 Lamppost — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -1176,7 +1177,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.2
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.3
         </div>
       </div>
     </div>
@@ -1194,7 +1195,7 @@
       <svg class="avs-svg-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Search</span>
     </button>
     <button class="avs-view-btn" data-view="cloud" onclick="switchMainView('cloud')" title="Vault Cloud &amp; Roku/VLC DLNA">
-      <svg class="avs-svg-ico" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>Cloud</span>
+      <svg class="avs-svg-ico" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>Explorer</span>
     </button>
     <button class="avs-view-btn" data-view="telegram" onclick="switchMainView('telegram')" title="Telegram Mirror (+ Fork to Web Chat)">
       <svg class="avs-svg-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg><span>Telegram</span>
@@ -1341,10 +1342,12 @@
           <input id="mini-browser-url" placeholder="https://..." style="flex:1;min-width:140px;padding:4px 8px;font-size:0.75rem;font-family:monospace;color:#38bdf8;" onkeydown="if(event.key==='Enter') loadMiniBrowserUrl(this.value, true)">
           <button class="secondary small-btn mb-mode-btn active" id="mb-mode-clean" onclick="setMiniBrowserViewMode('clean')" title="Clean Interactive Browser (strips trackers &amp; works on X-Frame-Options sites)">📖 Clean</button>
           <button class="secondary small-btn mb-mode-btn" id="mb-mode-frame" onclick="setMiniBrowserViewMode('frame')" title="Sandboxed Live Frame (isolated from AVS)">🌐 Live</button>
+          <button class="secondary small-btn" id="mb-media-tray-btn" onclick="toggleMiniBrowserMediaTray()" title="Inspect &amp; download images/video/audio from this page">🎬 Media (0)</button>
           <button class="secondary small-btn" onclick="sendMiniBrowserPageToChat()" title="Attach this page to AI Chat">💬 To Chat</button>
           <button class="small-btn" onclick="openUrlInDefaultBrowser()" title="Open current page in your default browser">↗️ Browser</button>
         </div>
         <div id="mini-browser-status" style="padding:4px 10px;font-size:0.71rem;color:#9ca3af;background:var(--bg);border-bottom:1px solid var(--border);">Ready — pick an engine above or enter any URL to browse safely.</div>
+        <div id="mini-browser-media-tray" style="display:none;padding:8px 10px;background:var(--sidebar);border-bottom:1px solid var(--border);"></div>
         <iframe id="mini-browser-frame" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
       </div>
     </div>
@@ -1353,7 +1356,7 @@
   <div id="view-cloud" class="avs-main-view">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <h2 style="margin:0;font-size:1.1rem;color:#fff;">☁️ Vault Cloud &amp; LAN Media Server</h2>
+        <h2 style="margin:0;font-size:1.1rem;color:#fff;">💾 Computer &amp; Vault Multimedia Explorer</h2>
         <span class="gear-pill" id="cloud-dlna-status-pill">📺 DLNA OFF (0% CPU)</span>
         <button class="help-q-btn" onclick="showQuickTip('Vault Cloud & Roku/VLC DLNA', 'Browse & upload PC files from any phone on Wi-Fi, stream videos with HTTP 206 support (works on iPhone Safari & Android), or flip DLNA ON to watch on Roku Media Player & VLC — you can even ask your companion in chat to turn DLNA on or off!')" title="How Vault Cloud & DLNA work">?</button>
       </div>
@@ -1383,6 +1386,14 @@
             <button class="secondary small-btn" onclick="setCloudViewMode('grid')" title="Thumbnail Grid">⊞</button>
             <button class="secondary small-btn" onclick="setCloudViewMode('list')" title="Detailed List">☰</button>
           </div>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:4px 0 6px 0;">
+          <button class="cloud-kind-pill active" data-kind="all" onclick="setCloudKindFilter('all')">All</button>
+          <button class="cloud-kind-pill" data-kind="image" onclick="setCloudKindFilter('image')">🖼️ Images</button>
+          <button class="cloud-kind-pill" data-kind="video" onclick="setCloudKindFilter('video')">🎬 Video</button>
+          <button class="cloud-kind-pill" data-kind="audio" onclick="setCloudKindFilter('audio')">🎵 Audio</button>
+          <button class="cloud-kind-pill" data-kind="doc" onclick="setCloudKindFilter('doc')">📄 Docs</button>
+          <button class="secondary small-btn" style="margin-left:auto;" onclick="revealCloudEntryInExplorer(cloudState.rootId, cloudState.relPath)" title="Open current folder in Windows Explorer / Finder / Linux File Manager">📂 Open in Explorer</button>
         </div>
         <div id="cloud-entries-box" class="cloud-grid"></div>
       </div>
@@ -1476,6 +1487,17 @@
           <button id="send-btn" data-i18n-title="btn_send" onclick="sendMessage()" title="Send" aria-label="Send">↑</button>
         </div>
       </div>
+    </div>
+  </div>
+  <div id="steam-client-footer">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+      <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
+      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v7.3 Lamppost</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
+      <button onclick="openStudioModal('tab-terminal'); checkForGithubUpdates(true);" title="Check GitHub for Updates">🔄 Check Updates</button>
+      <button onclick="launchStandaloneAppWindow()" class="hide-on-mobile" title="Open in Chromeless Desktop Window">🪟 App Window</button>
     </div>
   </div>
 </div>
@@ -1712,7 +1734,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.2 Lamppost — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.3 Lamppost — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -1914,7 +1936,7 @@
         <div class="card" style="margin-bottom:12px;">
           <h3>📤 1. Export Entire Workspace to a Single Portable .ZIP</h3>
           <p style="font-size:0.76rem; color:#9ca3af; margin:6px 0;">
-            Packs <b>all</b> your custom data into one portable <code>.zip</code>: <code>memory_core.db</code>, <code>workspace_config.json</code>, <code>user_profile_card.json</code>, <code>telegram_stickers.json</code>, <code>custom_skills.json</code>, <code>custom_tools/</code> plugins, <code>vault_files/</code>, <code>/priority_pdfs</code>, <code>/memory_vault</code>, <code>/chat_logs</code>, full-res <code>/custom_assets</code> (avatars, wallpapers &amp; chat media), and generated art/audio.
+            Packs <b>all</b> your custom data into one portable <code>.zip</code>: <code>memory_core.db</code>, <code>workspace_config.json</code>, <code>user_profile_card.json</code>, <code>telegram_stickers.json</code>, <code>custom_skills.json</code>, <code>custom_tools/</code> plugins, <code>vault_files/</code>, <code>downloaded_media/</code>, <code>/priority_pdfs</code>, <code>/memory_vault</code>, <code>/chat_logs</code>, full-res <code>/custom_assets</code> (avatars, wallpapers &amp; chat media), and generated art/audio.
           </p>
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button onclick="exportWorkspaceZipWithOptions()" style="padding:9px 14px;">⬇️ Download Portable Workspace .ZIP</button>
@@ -2152,6 +2174,29 @@
           </div>
         </div>
 
+        <div class="card" id="adv-client-runtime" style="margin-bottom:12px;">
+          <div class="card-header">
+            <h3>🖥️ Steam-Style Standalone Client, Portable Chromium &amp; Background Daemon</h3>
+            <span class="gear-pill" id="adv-chromium-badge">Checking...</span>
+          </div>
+          <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
+            Prefer Firefox as your daily browser? Keep it! AetherVault downloads Google's official portable <b>Chrome for Testing</b> inside <code>stock_vault/chromium/</code> for a standalone frameless desktop window without installing Chrome/Brave on your OS — and runs as a <b>detached background daemon</b> so closing any terminal keeps Telegram, Vault Cloud &amp; DLNA alive!
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+            <button class="small-btn" onclick="launchStandaloneAppWindow()">🪟 Launch Standalone App Window</button>
+            <button class="secondary small-btn" onclick="downloadPortableChromiumUI()">⬇️ Download / Update Portable Chromium</button>
+            <select id="cfg-launch-mode" onchange="saveClientModeSettings()" style="padding:5px 8px;font-size:0.76rem;">
+              <option value="app">Default Launch: Standalone App Window</option>
+              <option value="browser">Default Launch: Default Browser Tab (e.g. Firefox)</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.74rem;color:#cbd5e1;">
+            <label style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="cfg-bg-daemon" checked onchange="saveClientModeSettings()"> Detached Background Daemon (keep running when terminal closes)</label>
+            <label style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="cfg-bootstrap-auto-upd" checked onchange="saveClientModeSettings()"> Eternal Bootstrapper Auto-Update before launch</label>
+            <label style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="cfg-auto-dl-chromium" checked onchange="saveClientModeSettings()"> Auto-download Portable Chromium if missing</label>
+          </div>
+        </div>
+
         <div class="card" id="adv-search-engine">
           <div class="card-header">
             <h3>🔍 Multi-Engine Web Search &amp; Power Backends</h3>
@@ -2305,7 +2350,7 @@
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.2 Lamppost</span>
+            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.3 Lamppost</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -2502,7 +2547,7 @@
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.2 Lamppost</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.3 Lamppost</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -2538,7 +2583,7 @@
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.2 Lamppost Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.3 Lamppost Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -2559,7 +2604,7 @@
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v7.2 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v7.3 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -2644,7 +2689,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.2 Lamppost — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.3 Lamppost — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -2680,15 +2725,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v7.2 Lamppost Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v7.3 Lamppost Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" style="width:74px; height:74px; filter:drop-shadow(0 0 12px rgba(124,58,237,0.55));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Release Emblem Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.2</h2>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.3</h2>
               <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">🏮 CODENAME: LAMPPOST</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.2 Lamppost Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.3 Lamppost Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -2728,7 +2773,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <text x="475" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">Fast Prefix &amp; /thought</text>
             <!-- Node 4: Lamppost (Current) -->
             <circle cx="645" cy="42" r="16" fill="#78350f" stroke="#fbbf24" stroke-width="2.6"/>
-            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.2</text>
+            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.3</text>
             <text x="645" y="72" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">Lamppost ★</text>
             <text x="645" y="84" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="Segoe UI,sans-serif">Cloud Sync &amp; Emblem Art</text>
           </svg>
@@ -3891,7 +3936,7 @@ async function runSystemSelfTest() {
   try {
     const res = await fetch('/diagnostics/selftest');
     const data = await res.json();
-    const lines = ['=== 🩺 AETHERVAULT v7.2 SELF-TEST REPORT ==='];
+    const lines = ['=== 🩺 AETHERVAULT v7.3 SELF-TEST REPORT ==='];
     (data.checks || []).forEach(c => {
       lines.push(`${c.ok ? '✅' : '⚠️'} ${c.system}: ${c.detail}`);
     });
@@ -4384,7 +4429,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.2 Lamppost`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.3 Lamppost`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -4395,7 +4440,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v7.2 Lamppost — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v7.3 Lamppost — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -4426,6 +4471,10 @@ async function refreshStatus() {
 
     if (data.config) {
       if (typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(data.config);
+      const cbEl = document.getElementById('adv-chromium-badge');
+      if (cbEl && data.chromium_browser) {
+        cbEl.innerText = data.chromium_browser.found ? `✅ ${data.chromium_browser.name}` : '🌐 Default Browser (Click Download for Portable Chromium)';
+      }
       window.workspaceConfig = data.config;
       applyThemeObject(
         data.config.theme_colors,
@@ -5287,7 +5336,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.2 Lamppost!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.3 Lamppost!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -6727,8 +6776,47 @@ function syncGuardrailWallFromConfig(cfg) {
   if (engSel && document.activeElement !== engSel && sc.default_engine) engSel.value = sc.default_engine;
   const sxInp = document.getElementById('cfg-searxng-url');
   if (sxInp && document.activeElement !== sxInp && sc.searxng_url !== undefined) sxInp.value = sc.searxng_url || '';
+  const lmSel = document.getElementById('cfg-launch-mode');
+  if (lmSel && document.activeElement !== lmSel && c.launch_mode) lmSel.value = c.launch_mode;
+  const bgChk = document.getElementById('cfg-bg-daemon');
+  if (bgChk && c.background_daemon !== undefined) bgChk.checked = Boolean(c.background_daemon);
+  const bauChk = document.getElementById('cfg-bootstrap-auto-upd');
+  if (bauChk && c.bootstrap_auto_update !== undefined) bauChk.checked = Boolean(c.bootstrap_auto_update);
+  const adcChk = document.getElementById('cfg-auto-dl-chromium');
+  if (adcChk && c.auto_download_portable_chromium !== undefined) adcChk.checked = Boolean(c.auto_download_portable_chromium);
   const brInp = document.getElementById('cfg-brave-api-key');
   if (brInp && document.activeElement !== brInp && sc.brave_api_key !== undefined) brInp.value = sc.brave_api_key || '';
+}
+
+async function launchStandaloneAppWindow() {
+  try {
+    const r = await fetch('/api/system/launch_app_window', { method: 'POST' });
+    const d = await r.json();
+    showToast(d.ok ? `🪟 ${d.message}` : `⚠️ ${d.error || 'Could not launch window'}`);
+  } catch (e) { showToast('⚠️ Launch error: ' + e); }
+}
+
+async function downloadPortableChromiumUI() {
+  if (!confirm('Download official Google Chrome for Testing portable runtime into stock_vault/chromium/?\n\nYour Firefox/system browser stays 100% untouched and AetherVault gets its own standalone desktop window!')) return;
+  showToast('⏳ Downloading official Portable Chromium from Google CDN...');
+  try {
+    const r = await fetch('/api/system/download_portable_chromium', { method: 'POST' });
+    const d = await r.json();
+    showToast(d.ok ? `✅ Portable Chromium v${d.version || ''} ready!` : `⚠️ ${d.error || 'Download failed'}`);
+    refreshStatus();
+  } catch (e) { showToast('❌ Download error: ' + e); }
+}
+
+async function saveClientModeSettings() {
+  const payload = {
+    launch_mode: (document.getElementById('cfg-launch-mode') || {}).value || 'app',
+    background_daemon: Boolean((document.getElementById('cfg-bg-daemon') || {}).checked),
+    bootstrap_auto_update: Boolean((document.getElementById('cfg-bootstrap-auto-upd') || {}).checked),
+    auto_download_portable_chromium: Boolean((document.getElementById('cfg-auto-dl-chromium') || {}).checked),
+  };
+  await fetch('/config/update', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+  if (window.workspaceConfig) Object.assign(window.workspaceConfig, payload);
+  showToast('🖥️ Saved Standalone Client & Daemon settings!');
 }
 
 async function applySpeedPreset(preset) {
@@ -6861,6 +6949,8 @@ function closeSpecPulseModal() {
   <div class="lb-topbar">
     <span id="lb-meta" style="font-size:0.82rem;color:#e5e7eb;font-weight:600;">Full-Resolution Image</span>
     <div style="display:flex;gap:8px;align-items:center;">
+      <button class="secondary small-btn" onclick="applyLightboxImageAsAsset('avatar')" title="Set as Companion Avatar (Lossless)">👤 Set Avatar</button>
+      <button class="secondary small-btn" onclick="applyLightboxImageAsAsset('wallpaper')" title="Set as Background Wallpaper (Lossless)">🌄 Set Wallpaper</button>
       <button class="secondary small-btn" onclick="toggleLightboxZoom()">🔍 Toggle 1:1 Zoom</button>
       <a id="lb-dl-link" href="#" download><button class="small-btn">⬇️ Download Original</button></a>
       <button class="secondary small-btn" onclick="closeMediaLightbox()">✖ Close (Esc)</button>

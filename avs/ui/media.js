@@ -155,7 +155,9 @@
     if (inputEl) inputEl.value = "";
   };
 
-  window.openMediaLightbox = function (src, title) {
+  window._lbActiveMeta = null;
+  window.openMediaLightbox = function (src, title, metaObj) {
+    window._lbActiveMeta = Object.assign({ src, title }, metaObj || {});
     const lb = document.getElementById("avs-lightbox");
     const img = document.getElementById("lb-img");
     const meta = document.getElementById("lb-meta");
@@ -263,4 +265,17 @@
       return _origRenderCrop(type);
     };
   }
+
+  window.applyLightboxImageAsAsset = async function (kind) {
+    const info = window._lbActiveMeta || {};
+    if (info.rootId && info.relPath && typeof window.setCloudImageAsAsset === "function") {
+      await window.setCloudImageAsAsset(info.rootId, info.relPath, kind);
+      return;
+    }
+    if (info.src && /^https?:\/\//i.test(info.src) && typeof window.downloadSearchMedia === "function") {
+      await window.downloadSearchMedia(info.src, info.title || "image", kind);
+      return;
+    }
+    if (typeof showToast === "function") showToast("ℹ️ Open Explorer or Search to apply external images directly.");
+  };
 })();

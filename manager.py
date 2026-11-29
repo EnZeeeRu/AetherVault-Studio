@@ -159,19 +159,154 @@ def find_available_port(preferred: int, max_tries: int = 20) -> int:
     return int(preferred)
 
 
-def _auto_open_browser_when_ready(port: int, timeout_sec: float = 35.0):
-    url = f"http://127.0.0.1:{int(port)}"
-    status_url = f"{url}/status"
-    deadline = time.time() + timeout_sec
-    while time.time() < deadline:
+PID_FILE = STOCK_VAULT / "server.pid"
+SERVER_LOG_FILE = STOCK_VAULT / "server.log"
+
+
+def _read_workspace_cfg_safe() -> dict:
+    cfg_p = ROOT_DIR / "workspace_config.json"
+    if cfg_p.exists():
         try:
-            with urllib.request.urlopen(status_url, timeout=1.0) as resp:
-                if resp.status == 200:
-                    webbrowser.open(url)
-                    return
+            return json.loads(cfg_p.read_text(encoding="utf-8"))
         except Exception:
             pass
-        time.sleep(0.5)
+    return {}
+
+
+def _is_server_alive(port: int) -> bool:
+    for ep in ("/heartbeat", "/status"):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{int(port)}{ep}", timeout=0.9) as resp:
+                if resp.status == 200:
+                    return True
+        except Exception:
+            pass
+    return False
+
+
+def _stop_background_daemon(port: int, log_fn=print) -> bool:
+    stopped = False
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{int(port)}/system/shutdown", method="POST", data=b"{}", headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3.0) as r:
+            if r.status == 200:
+                stopped = True
+                log_fn("[DAEMON] Sent Safe Save & Shutdown signal to background server.")
+    except Exception:
+        pass
+    if PID_FILE.exists():
+        try:
+            pid = int(PID_FILE.read_text(encoding="utf-8").strip())
+            if not stopped and pid > 0:
+                if IS_WINDOWS:
+                    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5)
+                else:
+                    os.kill(pid, 15)
+                stopped = True
+                log_fn(f"[DAEMON] Stopped background server PID {pid}.")
+        except Exception:
+            pass
+        try:
+            PID_FILE.unlink()
+        except Exception:
+            pass
+    return stopped
+
+
+def _ensure_portable_chromium_if_needed(log_fn=print):
+    cfg = _read_workspace_cfg_safe()
+    prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
+    auto_dl = bool(cfg.get("auto_download_portable_chromium", True))
+    if not prefer_app:
+        return
+    try:
+        if str(ROOT_DIR) not in sys.path:
+            sys.path.insert(0, str(ROOT_DIR))
+        from avs import platform_bridge as _pb
+        exe, lbl = _pb.detect_chromium_browser(ROOT_DIR)
+        if exe:
+            return
+        if auto_dl:
+            log_fn("[CLIENT] No Chromium runtime found — downloading Official Portable Google Chrome for Testing (Firefox stays untouched)...")
+            _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
+    except Exception as e:
+        log_fn(f"[CLIENT] Portable Chromium check skipped: {e}")
+
+
+def _open_studio_client(url: str, log_fn=print):
+    cfg = _read_workspace_cfg_safe()
+    prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
+    try:
+        if str(ROOT_DIR) not in sys.path:
+            sys.path.insert(0, str(ROOT_DIR))
+        from avs import platform_bridge as _pb
+        ok, msg = _pb.launch_chromium_app_window(url, STOCK_VAULT / "app_profile", prefer_app_mode=prefer_app, base_dir=ROOT_DIR)
+        if ok:
+            log_fn(f"[CLIENT] {msg}")
+            return
+    except Exception:
+        pass
+    webbrowser.open(url)
+    log_fn(f"[CLIENT] Opened {url} in default browser.")
+
+
+def _auto_open_browser_when_ready(port: int, timeout_sec: float = 35.0, log_fn=print):
+    url = f"http://127.0.0.1:{int(port)}"
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        if _is_server_alive(port):
+            _open_studio_client(url, log_fn=log_fn)
+            return
+        time.sleep(0.45)
+
+
+def maybe_auto_update_before_launch(log_fn=print) -> bool:
+    cfg = _read_workspace_cfg_safe()
+    if not bool(cfg.get("bootstrap_auto_update", True)):
+        return False
+    if os.environ.get("AVS_SKIP_AUTO_UPDATE", "").strip() in ("1", "true", "yes"):
+        return False
+    try:
+        mgr_before = (ROOT_DIR / "manager.py").read_bytes() if (ROOT_DIR / "manager.py").exists() else b""
+        chk = check_for_github_updates(log_fn=lambda _m: None, force=False)
+        if chk.get("ok") and chk.get("update_available"):
+            log_fn(f"[STEAM-OTA] {chk.get('summary')} — auto-updating before launch...")
+            sync_from_github_ota(log_fn=log_fn, include_bootstrap=True)
+            mgr_after = (ROOT_DIR / "manager.py").read_bytes() if (ROOT_DIR / "manager.py").exists() else b""
+            if mgr_after and mgr_after != mgr_before:
+                log_fn("[STEAM-OTA] manager.py self-updated (golden backup saved to stock_vault/manager.py.good)!")
+            return True
+    except Exception as e:
+        log_fn(f"[STEAM-OTA] Skipped pre-launch check ({type(e).__name__}).")
+    return False
+
+
+def start_server_detached_daemon(vpy: Path, srv: Path, active_port: int, log_fn=print) -> int:
+    STOCK_VAULT.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["PIP_CACHE_DIR"] = str(ROOT_DIR / "pip_cache")
+    env["HF_HOME"] = str(ROOT_DIR / "hf_cache")
+    env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    env["AVS_PORT"] = str(active_port)
+
+    log_f = open(SERVER_LOG_FILE, "a", encoding="utf-8", errors="replace")
+    log_f.write(f"\n=== [AVS DAEMON BOOT {time.strftime('%Y-%m-%d %H:%M:%S')} | port={active_port}] ===\n")
+    log_f.flush()
+    kwargs = {"stdout": log_f, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": env, "cwd": str(ROOT_DIR)}
+    if IS_WINDOWS:
+        kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        )
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen([str(vpy), "-u", str(srv)], **kwargs)
+    PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+    log_fn(f"[DAEMON] Started detached background server (PID {proc.pid}) at http://127.0.0.1:{active_port} — you can safely close this window anytime!")
+    return proc.pid
 
 
 def check_python_syntax(script_path: Path, log_fn=print) -> bool:
@@ -370,7 +505,7 @@ def export_workspace_zip(log_fn=print) -> Path:
         "glossary_index.json", "pseudo_memory_index.json", "partner_evolution.json",
         "telegram_stickers.json", "custom_skills.json", "custom_requirements.txt",
         "priority_pdfs", "memory_vault", "chat_logs", "custom_assets",
-        "generated_images", "generated_audio", "custom_tools", "vault_files"
+        "generated_images", "generated_audio", "custom_tools", "vault_files", "downloaded_media"
     ]
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         for rel in targets:
@@ -1011,19 +1146,29 @@ def launch_desktop_gui(snap_info: str) -> bool:
         return b
 
     def on_launch_server():
-        if server_proc_holder["proc"] and server_proc_holder["proc"].poll() is None:
-            ui_log("[INFO] Server is already running!")
+        if _is_server_alive(active_port_box["port"]):
+            ui_log(f"[CLIENT] AetherVault Daemon is already running at http://127.0.0.1:{active_port_box['port']} — reopening app window...")
+            _open_studio_client(f"http://127.0.0.1:{active_port_box['port']}", log_fn=ui_log)
             return
         def _task():
             if not ensure_runtime_hydrated(log_fn=ui_log):
                 return
+            maybe_auto_update_before_launch(log_fn=ui_log)
             vpy = ensure_environment(log_fn=ui_log, force_install=False)
+            _ensure_portable_chromium_if_needed(log_fn=ui_log)
             srv = ROOT_DIR / "assistant_server.py"
             if not check_python_syntax(srv, log_fn=ui_log):
                 return
             active_port = find_available_port(SERVER_PORT)
             if active_port != SERVER_PORT:
                 ui_log(f"[PORT AUTO-RECOVERY] Port {SERVER_PORT} busy -> switched to {active_port}")
+            active_port_box["port"] = active_port
+            cfg = _read_workspace_cfg_safe()
+            use_daemon = bool(cfg.get("background_daemon", True))
+            threading.Thread(target=_auto_open_browser_when_ready, args=(active_port, 35.0, ui_log), daemon=True).start()
+            if use_daemon:
+                start_server_detached_daemon(vpy, srv, active_port, log_fn=ui_log)
+                return
             env = os.environ.copy()
             env["PIP_CACHE_DIR"] = str(ROOT_DIR / "pip_cache")
             env["HF_HOME"] = str(ROOT_DIR / "hf_cache")
@@ -1031,9 +1176,7 @@ def launch_desktop_gui(snap_info: str) -> bool:
             env["PYTHONIOENCODING"] = "utf-8"
             env["PYTHONUTF8"] = "1"
             env["AVS_PORT"] = str(active_port)
-            active_port_box["port"] = active_port
             ui_log(f"[LAUNCH] Starting AetherVault Studio at http://127.0.0.1:{active_port} ...")
-            threading.Thread(target=_auto_open_browser_when_ready, args=(active_port,), daemon=True).start()
             proc = subprocess.Popen(
                 [str(vpy), "-u", str(srv)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, env=env
@@ -1050,6 +1193,8 @@ def launch_desktop_gui(snap_info: str) -> bool:
         if p and p.poll() is None:
             p.terminate()
             ui_log("[SERVER] Sent terminate signal to AetherVault Server.")
+        elif _stop_background_daemon(active_port_box["port"], log_fn=ui_log):
+            pass
         else:
             ui_log("[INFO] No active server process running from this window.")
 
@@ -1434,11 +1579,32 @@ def run_cli(snap_info: str) -> int:
     return 0
 
 
+def run_direct_steam_launch():
+    ensure_dirs()
+    if _is_server_alive(SERVER_PORT):
+        _open_studio_client(f"http://127.0.0.1:{SERVER_PORT}", log_fn=print)
+        return 0
+    if not ensure_runtime_hydrated(log_fn=print):
+        return 1
+    maybe_auto_update_before_launch(log_fn=print)
+    vpy = ensure_environment(log_fn=print, force_install=False)
+    _ensure_portable_chromium_if_needed(log_fn=print)
+    srv = ROOT_DIR / "assistant_server.py"
+    if not check_python_syntax(srv, log_fn=print):
+        return 1
+    active_port = find_available_port(SERVER_PORT)
+    start_server_detached_daemon(vpy, srv, active_port, log_fn=print)
+    _auto_open_browser_when_ready(active_port, timeout_sec=35.0, log_fn=print)
+    return 0
+
+
 def main():
     os.chdir(ROOT_DIR)
     snap_info = boot_stock_check()
     if "--boot-check-only" in sys.argv:
         return 0
+    if "--direct" in sys.argv or "--app" in sys.argv:
+        return run_direct_steam_launch()
     force_cli = ("--cli" in sys.argv) or (not sys.stdin.isatty() and not IS_WINDOWS)
     if not force_cli:
         if launch_desktop_gui(snap_info):

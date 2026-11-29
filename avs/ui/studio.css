@@ -1,4 +1,4 @@
-/* avs/ui/studio.css — AetherVault Studio v7.2 Lamppost Modern UI Layer */
+/* avs/ui/studio.css — AetherVault Studio v7.3 Lamppost Modern UI Layer */
 #chat-box { padding: 22px 24px 12px 24px !important; gap: 16px !important; }
 #chat-box > .msg-row, #chat-box > .avs-welcome-stage { width: 100%; max-width: 840px; margin-left: auto; margin-right: auto; }
 .msg-row { max-width: 840px !important; }
@@ -398,7 +398,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   animation: cfgPulseRing 1.4s ease-out 2;
 }
 /* ============================================================================
- * v7.2 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
+ * v7.3 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
  * Unified glass surfaces, 48px single-row topbar, crisp SVG iconography,
  * inline AI source chips, Guardrails Toggle Wall & Multi-Engine SERP.
  * 100% token-driven so custom wallpapers, portraits & themes wrap seamlessly!
@@ -693,3 +693,25 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   #top-status { padding: 0 8px !important; gap: 5px !important; }
   .hide-on-mobile { display: none !important; }
 }
+/* === v7.3 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
+.cloud-sec-hdr {
+  font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+  color: var(--accent-soft); margin: 8px 4px 3px 4px; opacity: 0.9;
+}
+.cloud-kind-pill {
+  padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+  background: var(--surface-2); border: 1px solid var(--hairline); color: var(--text); cursor: pointer;
+}
+.cloud-kind-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+#steam-client-footer {
+  height: 26px; min-height: 26px; padding: 0 12px;
+  background: color-mix(in srgb, var(--sidebar) 94%, #05070c);
+  border-top: 1px solid var(--hairline);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 0.7rem; color: #9ca3af; z-index: 20;
+}
+#steam-client-footer button {
+  background: transparent; border: none; color: #cbd5e1; font-size: 0.7rem;
+  cursor: pointer; padding: 1px 6px; border-radius: 5px;
+}
+#steam-client-footer button:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: #fff; }

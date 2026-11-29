@@ -1,7 +1,7 @@
 /* avs/ui/cloud.js — Nextcloud-Style Vault Cloud Drive + Toggleable DLNA (Roku/VLC) + Phone Connect */
 (function () {
   window.cloudState = {
-    rootId: "vault_files", relPath: "", viewMode: "grid",
+    rootId: "vault_files", relPath: "", viewMode: "grid", kindFilter: "all", isLocalClient: true,
     roots: [], dlna: { enabled: false }, cloudEnabled: true, lanUrl: window.location.origin,
   };
 
@@ -33,6 +33,7 @@
         window.cloudState.dlna = d.dlna || { enabled: false };
         window.cloudState.cloudEnabled = Boolean(d.enabled);
         window.cloudState.lanUrl = d.lan_url || window.location.origin;
+        window.cloudState.isLocalClient = Boolean(d.is_local_client !== false);
         renderCloudRootsAndSwitches();
       }
     } catch (e) {}
@@ -54,16 +55,24 @@
       dlnaBadge.style.color = window.cloudState.dlna.enabled ? "#a7f3d0" : "#9ca3af";
     }
     if (!rootsBox) return;
-    rootsBox.innerHTML = (window.cloudState.roots || []).map(r => {
+    const allR = window.cloudState.roots || [];
+    const vaultR = allR.filter(r => r.section === "vault" || (!r.section && r.builtin && !r.computer_wide));
+    const mountR = allR.filter(r => r.section === "mounted" || (!r.builtin && !r.computer_wide));
+    const pcR = allR.filter(r => r.section === "computer" || r.computer_wide);
+    const renderItem = (r) => {
       const active = r.id === window.cloudState.rootId ? "active" : "";
       const rmBtn = !r.builtin ? `<span class="del-btn" onclick="event.stopPropagation(); removeCloudRoot('${escapeHtml(r.id)}')" title="Unmount folder">✖</span>` : "";
       const dlnaTag = r.dlna ? '<span title="Shared over DLNA (Roku/VLC)" style="font-size:0.68rem;">📺</span>' : "";
       return `
-        <button class="cloud-root-btn ${active}" onclick="loadCloudDir('${escapeHtml(r.id)}', '')">
+        <button class="cloud-root-btn ${active}" onclick="loadCloudDir('${escapeHtml(r.id)}', '')" title="${escapeHtml(r.path || '')}">
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.icon || '📁')} ${escapeHtml(r.label)}</span>
           <span style="display:flex;align-items:center;gap:4px;">${dlnaTag}${rmBtn}</span>
         </button>`;
-    }).join("");
+    };
+    let html = `<div class="cloud-sec-hdr">Vault &amp; Downloaded</div>` + vaultR.map(renderItem).join("");
+    if (mountR.length) html += `<div class="cloud-sec-hdr">Mounted Shares</div>` + mountR.map(renderItem).join("");
+    if (pcR.length) html += `<div class="cloud-sec-hdr">This Computer (Local)</div>` + pcR.map(renderItem).join("");
+    rootsBox.innerHTML = html;
   }
 
   window.toggleCloudServices = async function () {
@@ -128,7 +137,7 @@
     if (!box) return;
     box.innerHTML = '<div style="color:#9ca3af;padding:12px;">⏳ Loading files...</div>';
     try {
-      const res = await fetch(`/api/cloud_files/list?root_id=${encodeURIComponent(window.cloudState.rootId)}&path=${encodeURIComponent(window.cloudState.relPath)}&search=${encodeURIComponent(q)}`);
+      const res = await fetch(`/api/cloud_files/list?root_id=${encodeURIComponent(window.cloudState.rootId)}&path=${encodeURIComponent(window.cloudState.relPath)}&search=${encodeURIComponent(q)}&kind=${encodeURIComponent(window.cloudState.kindFilter || "all")}`);
       const d = await res.json();
       if (!d.ok) {
         box.innerHTML = `<div class="issue-alert">${escapeHtml(d.error || 'Vault Cloud unavailable')}</div>`;
@@ -153,9 +162,15 @@
           const loreBtns = it.can_lore
             ? `<button class="secondary small-btn" onclick="event.stopPropagation(); pinCloudFileToLore('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'core')" title="Pin as 24/7 CORE">🟣</button>
                <button class="secondary small-btn" onclick="event.stopPropagation(); pinCloudFileToLore('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'lore')" title="Add to LORE RAG">🟢</button>` : "";
+          const imgListBtns = it.can_visual_asset
+            ? `<button class="secondary small-btn" onclick="event.stopPropagation(); setCloudImageAsAsset('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'avatar')" title="Set as Avatar (Lossless)">👤</button>
+               <button class="secondary small-btn" onclick="event.stopPropagation(); setCloudImageAsAsset('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'wallpaper')" title="Set as Wallpaper (Lossless)">🌄</button>` : "";
+          const revListBtn = window.cloudState.isLocalClient
+            ? `<button class="secondary small-btn" onclick="event.stopPropagation(); revealCloudEntryInExplorer('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}')" title="Open / Reveal in File Explorer">📂</button>` : "";
           const chatBtn = !it.is_dir
             ? `<button class="small-btn" onclick="event.stopPropagation(); attachCloudFileToChat('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', '${escapeHtml(it.name)}', '${escapeHtml(it.kind)}', '${escapeHtml(it.stream_url)}')" title="Attach to Chat">💬</button>
-               <a href="${escapeHtml(it.stream_url)}?download=1" onclick="event.stopPropagation()"><button class="secondary small-btn" title="Download">⬇️</button></a>` : "";
+               ${imgListBtns}${revListBtn}
+               <a href="${escapeHtml(it.stream_url)}?download=1" onclick="event.stopPropagation()"><button class="secondary small-btn" title="Download">⬇️</button></a>` : revListBtn;
           return `
             <div class="cloud-list-row" onclick="${clickAct}" style="cursor:pointer;">
               <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
@@ -175,11 +190,16 @@
           const clickAct = it.is_dir
             ? `loadCloudDir('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}')`
             : `previewCloudEntry('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', '${escapeHtml(it.name)}', '${escapeHtml(it.kind)}', '${escapeHtml(it.stream_url)}')`;
-          const actions = it.is_dir ? "" : `
+          const imgBtns = it.can_visual_asset ? `
+              <button class="secondary small-btn" style="padding:3px 6px;" onclick="setCloudImageAsAsset('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'avatar')" title="Set as Companion Avatar (Lossless)">👤</button>
+              <button class="secondary small-btn" style="padding:3px 6px;" onclick="setCloudImageAsAsset('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'wallpaper')" title="Set as Background Wallpaper (Lossless)">🌄</button>` : "";
+          const revealBtn = window.cloudState.isLocalClient ? `<button class="secondary small-btn" style="padding:3px 6px;" onclick="revealCloudEntryInExplorer('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}')" title="Open / Reveal in File Explorer">📂</button>` : "";
+          const actions = it.is_dir ? (window.cloudState.isLocalClient ? `<div style="display:flex;gap:4px;margin-top:2px;" onclick="event.stopPropagation()">${revealBtn}</div>` : "") : `
             <div style="display:flex;gap:4px;margin-top:2px;flex-wrap:wrap;" onclick="event.stopPropagation()">
-              <button class="small-btn" style="flex:1;" onclick="attachCloudFileToChat('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', '${escapeHtml(it.name)}', '${escapeHtml(it.kind)}', '${escapeHtml(it.stream_url)}')">💬 Chat</button>
-              ${it.can_lore ? `<button class="secondary small-btn" onclick="pinCloudFileToLore('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'lore')" title="Pin to LORE">🟢</button>` : ""}
-              <a href="${escapeHtml(it.stream_url)}?download=1"><button class="secondary small-btn" title="Download">⬇️</button></a>
+              <button class="small-btn" style="flex:1;" onclick="attachCloudFileToChat('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', '${escapeHtml(it.name)}', '${escapeHtml(it.kind)}', '${escapeHtml(it.stream_url)}')">💬</button>
+              ${imgBtns}
+              ${it.can_lore ? `<button class="secondary small-btn" style="padding:3px 6px;" onclick="pinCloudFileToLore('${escapeHtml(window.cloudState.rootId)}', '${escapeHtml(it.rel_path)}', 'lore')" title="Pin to LORE">🟢</button>` : ""}
+              ${revealBtn}
             </div>`;
           return `
             <div class="cloud-card" onclick="${clickAct}">
@@ -199,7 +219,7 @@
   };
 
   window.previewCloudEntry = function (rootId, relPath, name, kind, streamUrl) {
-    if (kind === "image") { window.openMediaLightbox(streamUrl, name); return; }
+    if (kind === "image") { window.openMediaLightbox(streamUrl, name, { rootId, relPath }); return; }
     const modal = document.getElementById("cloud-preview-modal");
     const titleEl = document.getElementById("cloud-prev-title");
     const bodyEl = document.getElementById("cloud-prev-body");
@@ -304,5 +324,38 @@
         </div>
       </div>`;
     modal.style.display = "flex";
+  };
+
+  window.setCloudKindFilter = function (kind) {
+    window.cloudState.kindFilter = kind || "all";
+    document.querySelectorAll(".cloud-kind-pill").forEach(b => b.classList.toggle("active", b.getAttribute("data-kind") === window.cloudState.kindFilter));
+    window.loadCloudDir(window.cloudState.rootId, window.cloudState.relPath);
+  };
+
+  window.setCloudImageAsAsset = async function (rootId, relPath, kind) {
+    try {
+      const r = await fetch("/api/cloud_files/set_as_asset", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ root_id: rootId, rel_path: relPath, kind }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        if (typeof refreshStatus === "function") refreshStatus();
+        if (typeof showToast === "function") showToast(`✨ ${d.message}`);
+      } else {
+        alert(d.error || "Could not set image.");
+      }
+    } catch (e) { alert("Error: " + e); }
+  };
+
+  window.revealCloudEntryInExplorer = async function (rootId, relPath) {
+    try {
+      const r = await fetch("/api/cloud_files/reveal", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ root_id: rootId, rel_path: relPath || "" }),
+      });
+      const d = await r.json();
+      if (typeof showToast === "function") showToast(d.ok ? `📂 ${d.message}` : `⚠️ ${d.error || "Failed"}`);
+    } catch (e) {}
   };
 })();

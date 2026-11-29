@@ -1,12 +1,13 @@
 """
 avs/web_explorer.py — Multi-Engine Web Search (Google, DuckDuckGo, Bing, Yahoo, Brave, Wikipedia),
-AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.2 Lamppost).
+AI Overview & SSRF-Safe Contained Mini-Browser Engine (v7.3 Lamppost).
 """
 from __future__ import annotations
 
 import html
 import importlib.metadata
 import re
+from pathlib import Path
 import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
@@ -199,7 +200,7 @@ def _search_brave_api(api_key: str, query: str, mode: str, max_results: int) -> 
 
 def _search_google_news_rss(query: str, max_results: int = 8) -> List[Dict[str, Any]]:
     url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en"
-    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.2"}, timeout=9)
+    r = requests.get(url, headers={"User-Agent": "AetherVaultStudio/7.3"}, timeout=9)
     if r.status_code != 200 or not r.content:
         return []
     root = ET.fromstring(r.content)
@@ -220,7 +221,7 @@ def _search_wikipedia_api(query: str, max_results: int = 6) -> List[Dict[str, An
     wk = requests.get(
         "https://en.wikipedia.org/w/api.php",
         params={"action": "query", "list": "search", "srsearch": query, "srlimit": max_results, "utf8": 1, "format": "json"},
-        headers={"User-Agent": "AetherVaultStudio/7.2"},
+        headers={"User-Agent": "AetherVaultStudio/7.3"},
         timeout=8,
     )
     if wk.status_code != 200:
@@ -490,10 +491,45 @@ def fetch_clean_page_html(url: str, offline_mode: bool = False) -> Dict[str, Any
         plain_text = ""
         body_inner = ""
 
+        extracted_media: List[Dict[str, str]] = []
+        seen_media_urls = set()
+
+        def _push_media(m_url: str, m_kind: str, m_title: str = ""):
+            if not m_url:
+                return
+            abs_u = urllib.parse.urljoin(final_url, m_url.strip())
+            if not abs_u.startswith(("http://", "https://")) or abs_u in seen_media_urls:
+                return
+            if any(skip in abs_u.lower() for skip in ("data:image", "1x1", "spacer.gif", "pixel.", "doubleclick", "google-analytics")):
+                return
+            seen_media_urls.add(abs_u)
+            fname = urllib.parse.unquote(urllib.parse.urlparse(abs_u).path.rsplit("/", 1)[-1] or "")
+            extracted_media.append({"url": abs_u, "kind": m_kind, "title": (m_title or fname or m_kind)[:90], "domain": _extract_domain(abs_u)})
+
         if BeautifulSoup is not None:
             soup = BeautifulSoup(raw_html, "html.parser")
             if soup.title and soup.title.string:
                 title = re.sub(r"\s+", " ", soup.title.string).strip()[:140]
+            for meta in soup.find_all("meta"):
+                prop = (meta.get("property") or meta.get("name") or "").lower()
+                if prop in ("og:image", "twitter:image", "og:video", "og:audio") and meta.get("content"):
+                    _push_media(meta["content"], "video" if "video" in prop else ("audio" if "audio" in prop else "image"), title)
+            for vtag in soup.find_all("video"):
+                if vtag.get("src"): _push_media(vtag["src"], "video", vtag.get("title") or title)
+                for src_t in vtag.find_all("source"):
+                    if src_t.get("src"): _push_media(src_t["src"], "video", title)
+            for atag in soup.find_all("audio"):
+                if atag.get("src"): _push_media(atag["src"], "audio", atag.get("title") or title)
+                for src_t in atag.find_all("source"):
+                    if src_t.get("src"): _push_media(src_t["src"], "audio", title)
+            for img_t in soup.find_all("img"):
+                src_u = img_t.get("src") or img_t.get("data-src") or ""
+                if src_u: _push_media(src_u, "image", img_t.get("alt") or "")
+            for lk in soup.find_all("a", href=True):
+                h_low = lk["href"].split("?", 1)[0].lower()
+                if h_low.endswith((".mp4", ".webm", ".mov", ".mkv")): _push_media(lk["href"], "video", lk.get_text(" ", strip=True))
+                elif h_low.endswith((".mp3", ".wav", ".ogg", ".flac", ".m4a")): _push_media(lk["href"], "audio", lk.get_text(" ", strip=True))
+                elif h_low.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")): _push_media(lk["href"], "image", lk.get_text(" ", strip=True))
             for bad in soup(["script", "style", "noscript", "iframe", "object", "embed", "svg", "canvas", "form", "nav", "footer", "aside"]):
                 bad.decompose()
             for a in soup.find_all("a", href=True):
@@ -563,6 +599,94 @@ document.addEventListener('click', function(e) {{
             "clean_html": contained_doc,
             "plain_text": plain_text[:20000],
             "word_count": len(plain_text.split()),
+            "media": extracted_media[:36],
         }
     except Exception as e:
         return {"ok": False, "url": u, "error": f"Could not load page: {type(e).__name__}: {e}"}
+def fetch_page_summary_text(url: str, max_chars: int = 2200, offline_mode: bool = False) -> str:
+    if offline_mode or not url:
+        return ""
+    ok_u, _ = avs_security.is_safe_public_url(url)
+    if not ok_u:
+        return ""
+    try:
+        r = requests.get(url, headers=UA_HEADERS, timeout=5.5, allow_redirects=True)
+        if r.status_code != 200 or "html" not in (r.headers.get("Content-Type") or "").lower():
+            return ""
+        ok_f, _ = avs_security.is_safe_public_url(str(r.url or url))
+        if not ok_f:
+            return ""
+        if BeautifulSoup is not None:
+            soup = BeautifulSoup(r.text[:250000], "html.parser")
+            for bad in soup(["script", "style", "noscript", "nav", "footer", "aside", "header", "form"]):
+                bad.decompose()
+            main_el = soup.find("article") or soup.find("main") or soup.body or soup
+            txt = re.sub(r"\s+", " ", main_el.get_text(" ", strip=True)).strip()
+        else:
+            txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text[:120000])).strip()
+        return txt[:max_chars]
+    except Exception:
+        return ""
+
+
+def download_media_to_vault(url: str, dest_dir: Path, filename: str = "", offline_mode: bool = False, max_bytes: int = 100 * 1024 * 1024) -> Dict[str, Any]:
+    if offline_mode:
+        return {"ok": False, "error": "Offline Mode is ON."}
+    raw_u = (url or "").strip()
+    if not raw_u:
+        return {"ok": False, "error": "Missing media URL."}
+    if not re.match(r"^https?://", raw_u, flags=re.IGNORECASE):
+        raw_u = "https://" + raw_u
+    ok_u, err_u = avs_security.is_safe_public_url(raw_u)
+    if not ok_u:
+        return {"ok": False, "error": err_u}
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with requests.get(raw_u, headers=UA_HEADERS, timeout=25, stream=True, allow_redirects=True) as r:
+            r.raise_for_status()
+            final_u = str(r.url or raw_u)
+            ok_f, err_f = avs_security.is_safe_public_url(final_u)
+            if not ok_f:
+                return {"ok": False, "error": err_f}
+            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            ext_map = {
+                "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "image/svg+xml": ".svg",
+                "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
+                "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/flac": ".flac",
+                "application/pdf": ".pdf",
+            }
+            url_name = urllib.parse.unquote(urllib.parse.urlparse(final_u).path.rsplit("/", 1)[-1] or "")
+            base_name = re.sub(r"[^a-zA-Z0-9._\- ]+", "_", (filename or url_name or "media_download").strip()).strip(" ._")[:80] or "media_download"
+            if "." not in base_name or len(Path(base_name).suffix) > 6:
+                base_name += ext_map.get(ctype, ".bin")
+            out_path = dest_dir / base_name
+            if out_path.exists():
+                stem, suf = out_path.stem, out_path.suffix
+                idx = 1
+                while (dest_dir / f"{stem}_{idx}{suf}").exists():
+                    idx += 1
+                out_path = dest_dir / f"{stem}_{idx}{suf}"
+            total = 0
+            chunks = []
+            for ch in r.iter_content(chunk_size=65536):
+                if not ch:
+                    continue
+                total += len(ch)
+                if total > max_bytes:
+                    return {"ok": False, "error": f"File exceeds {max_bytes // (1024*1024)} MB safety limit."}
+                chunks.append(ch)
+            out_path.write_bytes(b"".join(chunks))
+        ext = out_path.suffix.lower()
+        kind = "image" if ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp", ".avif"} else (
+            "video" if ext in {".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi"} else (
+                "audio" if ext in {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus"} else "doc"
+            )
+        )
+        return {
+            "ok": True, "filename": out_path.name, "rel_path": out_path.name, "root_id": "downloaded_media",
+            "abs_path": str(out_path.resolve()), "size": total, "kind": kind,
+            "stream_url": f"/cloud/stream/downloaded_media/{urllib.parse.quote(out_path.name)}",
+            "message": f"Saved '{out_path.name}' ({total:,} bytes) to Downloaded Media!",
+        }
+    except Exception as e:
+        return {"ok": False, "error": f"Download failed: {type(e).__name__}: {e}"}

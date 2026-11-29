@@ -148,6 +148,12 @@
           <div class="web-img-card" onclick="openMediaLightbox('${safeSrc}', '${safeTitle}')">
             <img src="${escapeHtml(imgSrc)}" loading="lazy" alt="${escapeHtml(r.title)}">
             <div class="web-img-cap" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</div>
+            <div style="display:flex;gap:3px;padding:0 5px 5px 5px;" onclick="event.stopPropagation()">
+              <button class="small-btn" style="flex:1;padding:2px 4px;font-size:0.65rem;" onclick="downloadSearchMedia('${safeSrc}', '${safeTitle}', '')" title="Save to Downloaded Media">⬇️</button>
+              <button class="secondary small-btn" style="padding:2px 5px;font-size:0.65rem;" onclick="downloadSearchMedia('${safeSrc}', '${safeTitle}', 'avatar')" title="Save &amp; Set as Avatar">👤</button>
+              <button class="secondary small-btn" style="padding:2px 5px;font-size:0.65rem;" onclick="downloadSearchMedia('${safeSrc}', '${safeTitle}', 'wallpaper')" title="Save &amp; Set as Wallpaper">🌄</button>
+              <button class="secondary small-btn" style="padding:2px 5px;font-size:0.65rem;" onclick="downloadSearchMediaAndAttach('${safeSrc}', '${safeTitle}')" title="Save &amp; Send to Chat">💬</button>
+            </div>
           </div>`;
       }).join("") + `</div>`;
       return;
@@ -306,6 +312,7 @@
       if (urlInp && d.final_url) urlInp.value = d.final_url;
       if (statusEl) statusEl.innerText = `📖 ${d.domain || ""} · ${d.word_count || 0} words · Click any link inside to keep browsing!`;
       if (frame) frame.srcdoc = d.clean_html || "";
+      window.renderMiniBrowserMediaTray(d.media || []);
     } catch (e) {
       if (statusEl) statusEl.innerText = `❌ Fetch error: ${e}`;
     }
@@ -396,6 +403,7 @@
     { tab: "tab-backup", elId: "export-include-keys", title: "Export & Import Portable Workspace .ZIP (All Custom Data)", keys: "zip export import backup migrate stickers skills custom tools vault files api keys" },
     { tab: "tab-backup", elId: "legacy-folder-input", title: "Import Legacy Workspace Folder", keys: "folder import migrate legacy prototype" },
     { tab: "tab-advanced", elId: "adv-speed-presets", title: "Speed Presets (Balanced / Evergreen Raw / Full) & 4K/8K Context", keys: "speed fast slow evergreen raw balanced guardrails context vram 4096 8192 kv prefix delirium referee" },
+    { tab: "tab-advanced", elId: "adv-client-runtime", title: "Standalone Portable Chromium Client, Firefox Tab Mode & Background Daemon", keys: "chromium portable firefox steam app window daemon background terminal close auto update" },
     { tab: "tab-advanced", elId: "adv-search-engine", title: "Search Engine Defaults (Google, DDG, Bing, Yahoo, Brave, SearXNG)", keys: "search engine google duckduckgo bing yahoo brave wikipedia searxng mini browser ddgs" },
     { tab: "tab-smartapi", elId: "modal-brain-mode", title: "Brain Mode (Local GGUF / Hybrid / Smart API) & Failsafe", keys: "brain mode local gguf hybrid smart api failsafe quota gemma" },
     { tab: "tab-smartapi", elId: "new-api-provider", title: "Add BYOK API Keys (Gemini, Groq, Hugging Face, OpenRouter)", keys: "api key ring gemini groq huggingface openrouter deepseek mistral openai custom lan" },
@@ -520,5 +528,66 @@
         target.focus();
       }
     }, 90);
+  };
+
+  window.toggleMiniBrowserMediaTray = function () {
+    const tray = document.getElementById("mini-browser-media-tray");
+    if (tray) tray.style.display = (tray.style.display === "block") ? "none" : "block";
+  };
+
+  window.renderMiniBrowserMediaTray = function (mediaList) {
+    const btn = document.getElementById("mb-media-tray-btn");
+    const tray = document.getElementById("mini-browser-media-tray");
+    const arr = Array.isArray(mediaList) ? mediaList : [];
+    if (btn) btn.innerText = `🎬 Media (${arr.length})`;
+    if (!tray) return;
+    if (!arr.length) {
+      tray.innerHTML = '<div style="font-size:0.75rem;color:#9ca3af;padding:6px;">No downloadable media detected on this page yet.</div>';
+      return;
+    }
+    tray.innerHTML = `<div style="display:flex;gap:8px;overflow-x:auto;padding:4px 0;">` + arr.slice(0, 20).map((m) => {
+      const su = escapeHtml(m.url).replace(/'/g, "&#39;");
+      const st = escapeHtml(m.title || m.kind).replace(/'/g, "&#39;");
+      const prev = m.kind === "image"
+        ? `<img src="${escapeHtml(m.url)}" style="width:100%;height:72px;object-fit:cover;border-radius:6px;cursor:pointer;" onclick="openMediaLightbox('${su}', '${st}')" onerror="this.style.display='none'">`
+        : `<div style="height:72px;display:flex;align-items:center;justify-content:center;font-size:1.7rem;background:#090c14;border-radius:6px;">${m.kind === 'video' ? '🎬' : '🎵'}</div>`;
+      return `<div style="min-width:146px;max-width:146px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:6px;display:flex;flex-direction:column;gap:4px;">
+        ${prev}
+        <div style="font-size:0.69rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</div>
+        <div style="display:flex;gap:3px;">
+          <button class="small-btn" style="flex:1;padding:2px 4px;font-size:0.65rem;" onclick="downloadSearchMedia('${su}', '${st}', '')" title="Save to Downloaded Media">⬇️</button>
+          <button class="secondary small-btn" style="padding:2px 5px;font-size:0.65rem;" onclick="downloadSearchMediaAndAttach('${su}', '${st}')" title="Save &amp; Send to Chat">💬</button>
+          ${m.kind === "image" ? `<button class="secondary small-btn" style="padding:2px 5px;font-size:0.65rem;" onclick="downloadSearchMedia('${su}', '${st}', 'avatar')" title="Set as Avatar">👤</button><button class="secondary small-btn" style="padding:2px 5px;font-size:0.65rem;" onclick="downloadSearchMedia('${su}', '${st}', 'wallpaper')" title="Set as Wallpaper">🌄</button>` : ""}
+        </div>
+      </div>`;
+    }).join("") + `</div>`;
+  };
+
+  window.downloadSearchMedia = async function (url, title, setAs) {
+    if (typeof showToast === "function") showToast("⏳ Downloading media into Downloaded Media...");
+    try {
+      const r = await fetch("/api/web_search/download_media", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, filename: title || "", set_as: setAs || "" }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        if (typeof showToast === "function") showToast(`✅ ${d.message}`);
+        if (setAs && typeof refreshStatus === "function") refreshStatus();
+      } else {
+        if (typeof showToast === "function") showToast(`⚠️ ${d.error || "Download failed"}`);
+      }
+      return d;
+    } catch (e) {
+      if (typeof showToast === "function") showToast("❌ Download error: " + e);
+      return { ok: false };
+    }
+  };
+
+  window.downloadSearchMediaAndAttach = async function (url, title) {
+    const d = await window.downloadSearchMedia(url, title, "");
+    if (d && d.ok && typeof window.attachCloudFileToChat === "function") {
+      await window.attachCloudFileToChat("downloaded_media", d.rel_path, d.filename, d.kind, d.stream_url);
+    }
   };
 })();

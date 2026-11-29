@@ -1,5 +1,5 @@
 """
-avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.2 Lamppost).
+avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.3 Lamppost).
 Provides:
   - Unified Shared Roots (workspace folders + custom mounted PC folders/drives)
   - Directory listing (Grid/List metadata, mime types, media categories, breadcrumbs)
@@ -13,6 +13,7 @@ import mimetypes
 import re
 import urllib.parse
 from pathlib import Path
+from avs import platform_bridge as avs_platform
 from typing import Any, Dict, List, Optional, Tuple
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".avif"}
@@ -67,16 +68,19 @@ def sanitize_rel(rel_path: str) -> str:
     return "/".join(parts)
 
 
-def get_cloud_roots(base_dir: Path, cfg: dict) -> List[Dict[str, Any]]:
+def get_cloud_roots(base_dir: Path, cfg: dict, is_local_client: bool = True) -> List[Dict[str, Any]]:
     vault_files = base_dir / "vault_files"
     vault_files.mkdir(parents=True, exist_ok=True)
+    dl_media = base_dir / "downloaded_media"
+    dl_media.mkdir(parents=True, exist_ok=True)
     roots: List[Dict[str, Any]] = [
-        {"id": "vault_files", "label": "Vault Files", "icon": "☁️", "path": str(vault_files.resolve()), "builtin": True, "cloud": True, "dlna": True},
-        {"id": "priority_pdfs", "label": "Knowledge & Lore", "icon": "📚", "path": str((base_dir / "priority_pdfs").resolve()), "builtin": True, "cloud": True, "dlna": False},
-        {"id": "generated_images", "label": "Generated Images", "icon": "🖼️", "path": str((base_dir / "generated_images").resolve()), "builtin": True, "cloud": True, "dlna": True},
-        {"id": "generated_audio", "label": "Generated Audio", "icon": "🎵", "path": str((base_dir / "generated_audio").resolve()), "builtin": True, "cloud": True, "dlna": True},
-        {"id": "chat_media", "label": "Chat Media", "icon": "📎", "path": str((base_dir / "custom_assets" / "chat_media").resolve()), "builtin": True, "cloud": True, "dlna": True},
-        {"id": "chat_logs", "label": "Chat Exports", "icon": "📄", "path": str((base_dir / "chat_logs").resolve()), "builtin": True, "cloud": True, "dlna": False},
+        {"id": "vault_files", "label": "Vault Files", "icon": "☁️", "path": str(vault_files.resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
+        {"id": "downloaded_media", "label": "Downloaded Media", "icon": "⬇️", "path": str(dl_media.resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
+        {"id": "priority_pdfs", "label": "Knowledge & Lore", "icon": "📚", "path": str((base_dir / "priority_pdfs").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": False},
+        {"id": "generated_images", "label": "Generated Images", "icon": "🖼️", "path": str((base_dir / "generated_images").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
+        {"id": "generated_audio", "label": "Generated Audio", "icon": "🎵", "path": str((base_dir / "generated_audio").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
+        {"id": "chat_media", "label": "Chat Media", "icon": "📎", "path": str((base_dir / "custom_assets" / "chat_media").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": True},
+        {"id": "chat_logs", "label": "Chat Exports", "icon": "📄", "path": str((base_dir / "chat_logs").resolve()), "builtin": True, "section": "vault", "cloud": True, "dlna": False},
     ]
     custom_roots = ((cfg or {}).get("vault_cloud") or {}).get("custom_roots") or []
     seen_ids = {r["id"] for r in roots}
@@ -102,15 +106,30 @@ def get_cloud_roots(base_dir: Path, cfg: dict) -> List[Dict[str, Any]]:
             "dlna": bool(cr.get("dlna", True)),
         })
     for r in roots:
+        r.setdefault("section", "mounted")
         if "exists" not in r:
             p_obj = Path(r["path"])
             p_obj.mkdir(parents=True, exist_ok=True)
             r["exists"] = True
+
+    vc_cfg = (cfg or {}).get("vault_cloud") or {}
+    allow_pc_wide = bool(vc_cfg.get("computer_wide_explorer", True)) and (is_local_client or bool(vc_cfg.get("share_pc_drives_on_lan", False)))
+    if allow_pc_wide:
+        for pc_p in avs_platform.list_computer_drives_and_places():
+            rid = pc_p["id"]
+            if rid in seen_ids:
+                continue
+            seen_ids.add(rid)
+            roots.append({
+                "id": rid, "label": pc_p["label"], "icon": pc_p["icon"], "path": pc_p["path"],
+                "exists": True, "builtin": True, "section": "computer", "computer_wide": True,
+                "cloud": bool(vc_cfg.get("share_pc_drives_on_lan", False)), "dlna": False,
+            })
     return roots
 
 
-def resolve_root_path(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "") -> Tuple[Optional[Dict[str, Any]], Optional[Path], str]:
-    roots = get_cloud_roots(base_dir, cfg)
+def resolve_root_path(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", is_local_client: bool = True) -> Tuple[Optional[Dict[str, Any]], Optional[Path], str]:
+    roots = get_cloud_roots(base_dir, cfg, is_local_client=is_local_client)
     root = next((r for r in roots if r["id"] == root_id), None)
     if not root:
         return None, None, f"Unknown root '{root_id}'."
@@ -126,8 +145,8 @@ def resolve_root_path(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "
     return root, target, ""
 
 
-def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", search: str = "") -> Dict[str, Any]:
-    root, target, err = resolve_root_path(base_dir, cfg, root_id, rel_path)
+def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", search: str = "", kind_filter: str = "all", is_local_client: bool = True) -> Dict[str, Any]:
+    root, target, err = resolve_root_path(base_dir, cfg, root_id, rel_path, is_local_client=is_local_client)
     if err or not target:
         return {"ok": False, "error": err or "Invalid path"}
     if not target.exists() or not target.is_dir():
@@ -136,8 +155,9 @@ def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", 
     root_dir = Path(root["path"]).resolve()
     q_low = (search or "").strip().lower()
     entries: List[Dict[str, Any]] = []
+    kf = (kind_filter or "all").strip().lower()
     try:
-        items = list(target.rglob("*") if q_low else target.iterdir())
+        items = list(target.rglob("*") if (q_low and not root.get("computer_wide")) else target.iterdir())
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -154,17 +174,14 @@ def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", 
             ext = "" if is_dir else p.suffix.lower()
             kind = "folder" if is_dir else classify_ext(ext)
             stream_url = "" if is_dir else f"/cloud/stream/{urllib.parse.quote(root_id)}/{urllib.parse.quote(rel)}"
+            if kf != "all" and not is_dir and kind != kf:
+                continue
             entries.append({
-                "name": name,
-                "rel_path": rel,
-                "is_dir": is_dir,
-                "size": 0 if is_dir else int(st.st_size),
-                "mtime": int(st.st_mtime),
-                "ext": ext,
-                "kind": kind,
-                "mime": "inode/directory" if is_dir else guess_mime(p),
-                "stream_url": stream_url,
-                "can_lore": (not is_dir) and (ext in LORE_EXTS),
+                "name": name, "rel_path": rel, "abs_path": str(p.resolve()) if is_local_client else "",
+                "is_dir": is_dir, "size": 0 if is_dir else int(st.st_size), "mtime": int(st.st_mtime),
+                "ext": ext, "kind": kind, "mime": "inode/directory" if is_dir else guess_mime(p),
+                "stream_url": stream_url, "can_lore": (not is_dir) and (ext in LORE_EXTS),
+                "can_visual_asset": (not is_dir) and (kind == "image"),
             })
         except Exception:
             continue
