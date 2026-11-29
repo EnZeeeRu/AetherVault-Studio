@@ -1,5 +1,5 @@
 """
-avs/api_gateway.py — Clean-Room Dual Protocol API Gateway for AetherVault Studio (v7.9 Lamppost).
+avs/api_gateway.py — Clean-Room Dual Protocol API Gateway for AetherVault Studio (v7.10 Lamppost).
 Translates Anthropic Messages API (`/v1/messages`, streaming SSE & non-streaming) and OpenAI
 Chat Completions (`/v1/chat/completions`, streaming SSE & non-streaming) over AetherVault's
 Zero-Drop BYOK Waterfall (NVIDIA NIM, Groq, OpenRouter, Gemini, Cerebras, SambaNova) & Local GGUFs.

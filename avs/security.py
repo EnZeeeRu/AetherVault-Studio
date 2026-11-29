@@ -1,5 +1,5 @@
 """
-avs/security.py — Zero-Friction Localhost & Home-LAN Security Hardening (v7.9 Lamppost).
+avs/security.py — Zero-Friction Localhost & Home-LAN Security Hardening (v7.10 Lamppost).
 Protects high-privilege local endpoints without adding login friction for normal local/LAN use:
   1. Host Header Validation (blocks DNS Rebinding attacks from external web pages).
   2. Origin / Sec-Fetch-Site Validation (blocks cross-site CSRF from hostile browser tabs).
@@ -38,6 +38,7 @@ PRIVILEGED_PATH_PREFIXES = (
     "/workspace/import",
     "/api/cloud_files/set_as_asset",
     "/api/cloud_files/reveal",
+    "/api/cloud_files/save_text",
     "/api/web_search/download_media",
     "/api/system/launch_app_window",
     "/api/system/download_portable_chromium",

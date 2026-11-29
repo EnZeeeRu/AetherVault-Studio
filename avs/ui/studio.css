@@ -1,4 +1,4 @@
-/* avs/ui/studio.css — AetherVault Studio v7.9 Lamppost Modern UI Layer */
+/* avs/ui/studio.css — AetherVault Studio v7.10 Lamppost Modern UI Layer */
 #chat-box { padding: 22px 24px 12px 24px !important; gap: 16px !important; }
 #chat-box > .msg-row, #chat-box > .avs-welcome-stage { width: 100%; max-width: 840px; margin-left: auto; margin-right: auto; }
 .msg-row { max-width: 840px !important; }
@@ -398,7 +398,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   animation: cfgPulseRing 1.4s ease-out 2;
 }
 /* ============================================================================
- * v7.9 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
+ * v7.10 LAMPPOST FLAGSHIP COCKPIT CHASSIS ("Modern Mercedes / McLaren" Polish)
  * Unified glass surfaces, 48px single-row topbar, crisp SVG iconography,
  * inline AI source chips, Guardrails Toggle Wall & Multi-Engine SERP.
  * 100% token-driven so custom wallpapers, portraits & themes wrap seamlessly!
@@ -693,7 +693,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   #top-status { padding: 0 8px !important; gap: 5px !important; }
   .hide-on-mobile { display: none !important; }
 }
-/* === v7.9 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
+/* === v7.10 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
 .cloud-sec-hdr {
   font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
   color: var(--accent-soft); margin: 8px 4px 3px 4px; opacity: 0.9;
@@ -715,7 +715,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   cursor: pointer; padding: 1px 6px; border-radius: 5px;
 }
 #steam-client-footer button:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: #fff; }
-/* === v7.9 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
+/* === v7.10 LAMPPOST BUGFIX POLISH: MODAL HEADER & SINGLE-LINE SCROLLABLE TABS === */
 .modal-top {
   gap: 12px !important;
   flex-wrap: nowrap !important;
@@ -752,7 +752,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   font-size: 0.74rem !important;
   border-radius: 999px !important;
 }
-/* === v7.9 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
+/* === v7.10 LAMPPOST DEEP STABILIZATION: AUTO-WIDE VIEWS & ZERO TOPBAR CLIPPING === */
 body.avs-view-wide #control-sidebar { display: none !important; }
 #top-status .topbar-group { flex-wrap: nowrap; }
 #top-status .topbar-chip { flex-shrink: 0; max-width: none; }
@@ -772,7 +772,7 @@ body.avs-view-wide #control-sidebar { display: none !important; }
   gap: 5px;
   flex-wrap: wrap;
 }
-/* === v7.9 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
+/* === v7.10 LAMPPOST CODING AGENT PROJECT ARTIFACT CARDS === */
 .avs-artifacts-strip {
   display: flex;
   flex-direction: column;
@@ -823,7 +823,7 @@ body.avs-view-wide #control-sidebar { display: none !important; }
   overflow-y: auto;
 }
 /* ============================================================================
- * v7.9 LAMPPOST SPECIAL THEMES: VAPORWAVE, FRUTIGER AERO & CRYSTAL GLASS
+ * v7.10 LAMPPOST SPECIAL THEMES: VAPORWAVE, FRUTIGER AERO & CRYSTAL GLASS
  * Applied via `body[data-theme-fx="..."]` — rich atmospheric glass & gloss
  * while keeping custom wallpapers, avatars & readability crisp!
  * ============================================================================ */
@@ -946,3 +946,40 @@ body[data-theme-fx="crystal_glass"] .msg.assistant {
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 .special-theme-btn:hover { transform: translateY(-2px); border-color: #fff; }
+/* === v7.10 LAMPPOST MODULAR MULTIMEDIA EXPLORER, DOCKED AUDIO BAR & LIGHTBOX GALLERY === */
+.explorer-audio-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%) translateY(140%);
+  width: min(760px, calc(100vw - 28px));
+  background: color-mix(in srgb, var(--sidebar) 94%, #05070e);
+  backdrop-filter: blur(22px);
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 60%, var(--hairline));
+  border-radius: 14px;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 460;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.52);
+  transition: transform 0.22s ease;
+  flex-wrap: wrap;
+}
+.explorer-audio-dock.open { transform: translateX(-50%) translateY(0); }
+.exp-audio-info { display: flex; align-items: center; gap: 9px; min-width: 150px; flex: 1; overflow: hidden; }
+.exp-audio-badge { font-size: 1.25rem; width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 26%, var(--panel)); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.exp-audio-title { font-size: 0.8rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exp-audio-sub { font-size: 0.69rem; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exp-audio-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.exp-audio-time { font-family: Consolas, monospace; font-size: 0.71rem; color: #cbd5e1; min-width: 78px; text-align: center; }
+.exp-audio-seek { width: 120px; accent-color: var(--accent-soft); cursor: pointer; }
+.exp-audio-vol { width: 64px; accent-color: #38bdf8; cursor: pointer; }
+.cloud-media-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 1.8rem; }
+.cloud-play-pill { font-size: 0.66rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 85%, #000); color: #fff; }
+.lb-nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 999px; background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff; font-size: 1.25rem; display: none; align-items: center; justify-content: center; cursor: pointer; z-index: 515; }
+.lb-nav-btn:hover { background: var(--accent); border-color: #fff; }
+#lb-prev-btn { left: 16px; }
+#lb-next-btn { right: 16px; }
+.exp-vspeed-btn.active { border-color: var(--accent-soft) !important; color: #fff !important; background: color-mix(in srgb, var(--accent) 30%, var(--panel)) !important; }

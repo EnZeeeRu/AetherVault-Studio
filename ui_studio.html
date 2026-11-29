@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>AetherVault Studio v7.9 Lamppost — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v7.10 Lamppost — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -1177,7 +1177,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.9
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.10
         </div>
       </div>
     </div>
@@ -1384,9 +1384,20 @@
       </div>
       <div class="cloud-main-pane">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div id="cloud-breadcrumbs" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;"></div>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <button class="secondary small-btn" id="cloud-up-btn" onclick="goCloudParentDir()" title="Go up one folder" disabled>⬆️</button>
+            <button class="secondary small-btn" onclick="loadCloudDir(cloudState.rootId, cloudState.relPath)" title="Refresh folder">🔄</button>
+            <div id="cloud-breadcrumbs" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;"></div>
+          </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <input id="cloud-search-input" placeholder="🔍 Filter files..." style="width:165px;padding:5px 8px;font-size:0.76rem;" oninput="loadCloudDir(cloudState.rootId, cloudState.relPath)">
+            <input id="cloud-search-input" placeholder="🔍 Filter files..." style="width:155px;padding:5px 8px;font-size:0.76rem;" oninput="loadCloudDir(cloudState.rootId, cloudState.relPath)">
+            <select id="cloud-sort-select" onchange="setCloudSort(this.value)" style="padding:5px 7px;font-size:0.74rem;" title="Sort files">
+              <option value="name:asc">Name A–Z</option>
+              <option value="name:desc">Name Z–A</option>
+              <option value="mtime:desc">Newest</option>
+              <option value="size:desc">Largest</option>
+              <option value="kind:asc">Media Type</option>
+            </select>
             <input type="file" id="cloud-upload-input" multiple style="display:none" onchange="uploadCloudFilesList(this.files); this.value='';">
             <button class="small-btn" onclick="document.getElementById('cloud-upload-input').click()">⬆️ Upload</button>
             <button class="secondary small-btn" onclick="createCloudFolder()">📁+ Folder</button>
@@ -1394,12 +1405,14 @@
             <button class="secondary small-btn" onclick="setCloudViewMode('list')" title="Detailed List">☰</button>
           </div>
         </div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:4px 0 6px 0;">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:6px 0 8px 0;">
           <button class="cloud-kind-pill active" data-kind="all" onclick="setCloudKindFilter('all')">All</button>
           <button class="cloud-kind-pill" data-kind="image" onclick="setCloudKindFilter('image')">🖼️ Images</button>
           <button class="cloud-kind-pill" data-kind="video" onclick="setCloudKindFilter('video')">🎬 Video</button>
           <button class="cloud-kind-pill" data-kind="audio" onclick="setCloudKindFilter('audio')">🎵 Audio</button>
           <button class="cloud-kind-pill" data-kind="doc" onclick="setCloudKindFilter('doc')">📄 Docs</button>
+          <button class="cloud-kind-pill" data-kind="code" onclick="setCloudKindFilter('code')">💻 Code</button>
+          <span id="cloud-folder-stats" style="font-size:0.71rem;color:#9ca3af;margin-left:6px;"></span>
           <button class="secondary small-btn" style="margin-left:auto;" onclick="revealCloudEntryInExplorer(cloudState.rootId, cloudState.relPath)" title="Open current folder in Windows Explorer / Finder / Linux File Manager">📂 Open in Explorer</button>
         </div>
         <div id="cloud-entries-box" class="cloud-grid"></div>
@@ -1410,10 +1423,14 @@
   <div id="view-telegram" class="avs-main-view">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
       <div>
-        <h2 id="tg-mirror-title" style="margin:0;font-size:1.1rem;color:#fff;">✈️ Telegram Mirror (Read-Only)</h2>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2 id="tg-mirror-title" style="margin:0;font-size:1.1rem;color:#fff;">✈️ Telegram Mirror (Read-Only)</h2>
+          <span class="gear-pill" id="tg-mirror-status-pill">Checking bot...</span>
+        </div>
         <div style="font-size:0.75rem;color:#9ca3af;">Telegram bot conversations stay neatly separated from your interactive desktop chats.</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="secondary small-btn" onclick="renderTelegramMirror('', true)" title="Reload Telegram threads">🔄 Refresh</button>
         <button class="small-btn" onclick="forkActiveTelegramChat()" title="Clone this Telegram conversation into an interactive Web Chat">↗️ Fork to Web Chat</button>
         <button class="secondary small-btn" onclick="openStudioModal('tab-integrations')">⚙️ Bot &amp; Stickers Setup</button>
         <button class="secondary small-btn" onclick="switchMainView('chat')">💬 Back to Chat</button>
@@ -1499,7 +1516,7 @@
   <div id="steam-client-footer">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
-      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v7.9 Lamppost</span>
+      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v7.10 Lamppost</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
@@ -1741,7 +1758,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.9 Lamppost — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.10 Lamppost — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -2273,11 +2290,11 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <option value="app">Default Launch: Standalone App Window</option>
               <option value="browser">Default Launch: Default Browser Tab (e.g. Firefox)</option>
             </select>
-            <select id="cfg-client-engine" onchange="saveClientModeSettings()" style="padding:5px 8px;font-size:0.76rem;" title="Native pywebview gives zero testing banners and instant launch!">
-              <option value="native_webview">Client Engine: Native pywebview Window (Recommended • ~0.2 MB)</option>
-              <option value="default_browser">Client Engine: Default Browser Tab (Firefox / Non-Chromium)</option>
+            <select id="cfg-client-engine" onchange="saveClientModeSettings()" style="padding:5px 8px;font-size:0.76rem;" title="Uses any installed Chromium browser in standalone App Mode, falling back to your Default Browser if none is installed.">
+              <option value="system_chromium">Client Engine: Installed Chromium Browser → Default Failsafe (Default)</option>
+              <option value="default_browser">Client Engine: Default Browser Tab (Firefox / Any)</option>
+              <option value="native_webview">Client Engine: Native pywebview Window (~0.2 MB)</option>
               <option value="ungoogled_chromium">Client Engine: Portable Ungoogled Chromium (Open-Source)</option>
-              <option value="system_chromium">Client Engine: System Browser (Brave / Chrome / Edge)</option>
             </select>
           </div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.74rem;color:#cbd5e1;">
@@ -2440,7 +2457,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.9 Lamppost</span>
+            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.10 Lamppost</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -2637,7 +2654,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.9 Lamppost</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.10 Lamppost</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -2673,7 +2690,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.9 Lamppost Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.10 Lamppost Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -2694,7 +2711,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v7.9 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v7.10 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -2788,7 +2805,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.9 Lamppost — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.10 Lamppost — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -2824,15 +2841,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v7.9 Lamppost Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v7.10 Lamppost Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" style="width:74px; height:74px; filter:drop-shadow(0 0 12px rgba(124,58,237,0.55));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Release Emblem Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.9</h2>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.10</h2>
               <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">🏮 CODENAME: LAMPPOST</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.9 Lamppost Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.10 Lamppost Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -2872,7 +2889,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <text x="475" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">Fast Prefix &amp; /thought</text>
             <!-- Node 4: Lamppost (Current) -->
             <circle cx="645" cy="42" r="16" fill="#78350f" stroke="#fbbf24" stroke-width="2.6"/>
-            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.9</text>
+            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.10</text>
             <text x="645" y="72" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">Lamppost ★</text>
             <text x="645" y="84" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="Segoe UI,sans-serif">Cloud Sync &amp; Emblem Art</text>
           </svg>
@@ -4088,7 +4105,7 @@ async function runSystemSelfTest() {
   try {
     const res = await fetch('/diagnostics/selftest');
     const data = await res.json();
-    const lines = ['=== 🩺 AETHERVAULT v7.9 SELF-TEST REPORT ==='];
+    const lines = ['=== 🩺 AETHERVAULT v7.10 SELF-TEST REPORT ==='];
     (data.checks || []).forEach(c => {
       lines.push(`${c.ok ? '✅' : '⚠️'} ${c.system}: ${c.detail}`);
     });
@@ -4685,7 +4702,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.9 Lamppost`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.10 Lamppost`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -4696,7 +4713,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v7.9 Lamppost — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v7.10 Lamppost — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -5594,7 +5611,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.9 Lamppost!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.10 Lamppost!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -7044,7 +7061,7 @@ function syncGuardrailWallFromConfig(cfg) {
   const sxInp = document.getElementById('cfg-searxng-url');
   if (sxInp && document.activeElement !== sxInp && sc.searxng_url !== undefined) sxInp.value = sc.searxng_url || '';
   const ceSel = document.getElementById('cfg-client-engine');
-  if (ceSel && document.activeElement !== ceSel && c.client_engine) ceSel.value = (c.client_engine === 'portable_chromium' ? 'native_webview' : c.client_engine);
+  if (ceSel && document.activeElement !== ceSel && c.client_engine) ceSel.value = (c.client_engine === 'portable_chromium' ? 'system_chromium' : c.client_engine);
   const woRng = document.getElementById('cfg-win-opacity');
   const woVal = document.getElementById('win-opacity-val');
   if (woRng && document.activeElement !== woRng && c.window_opacity !== undefined) { woRng.value = String(c.window_opacity); if (woVal) woVal.innerText = c.window_opacity + '%'; }
@@ -7141,7 +7158,7 @@ async function applyWindowTransparencyUI() {
 async function saveClientModeSettings() {
   const payload = {
     launch_mode: (document.getElementById('cfg-launch-mode') || {}).value || 'app',
-    client_engine: (document.getElementById('cfg-client-engine') || {}).value || 'native_webview',
+    client_engine: (document.getElementById('cfg-client-engine') || {}).value || 'system_chromium',
     background_daemon: Boolean((document.getElementById('cfg-bg-daemon') || {}).checked),
     bootstrap_auto_update: Boolean((document.getElementById('cfg-bootstrap-auto-upd') || {}).checked),
     auto_download_portable_chromium: Boolean((document.getElementById('cfg-auto-dl-chromium') || {}).checked),
@@ -7287,22 +7304,25 @@ function closeSpecPulseModal() {
     <div style="display:flex;gap:8px;align-items:center;">
       <button class="secondary small-btn" onclick="applyLightboxImageAsAsset('avatar')" title="Set as Companion Avatar (Lossless)">👤 Set Avatar</button>
       <button class="secondary small-btn" onclick="applyLightboxImageAsAsset('wallpaper')" title="Set as Background Wallpaper (Lossless)">🌄 Set Wallpaper</button>
-      <button class="secondary small-btn" onclick="toggleLightboxZoom()">🔍 Toggle 1:1 Zoom</button>
+      <button class="secondary small-btn" onclick="sendLightboxImageToChat()" title="Attach Image to Chat">💬 Chat</button>
+      <button class="secondary small-btn" onclick="toggleLightboxZoom()">🔍 1:1 Zoom</button>
       <a id="lb-dl-link" href="#" download><button class="small-btn">⬇️ Download Original</button></a>
       <button class="secondary small-btn" onclick="closeMediaLightbox()">✖ Close (Esc)</button>
     </div>
   </div>
   <div class="lb-stage" onclick="if(event.target===this) closeMediaLightbox()">
+    <button id="lb-prev-btn" class="lb-nav-btn" onclick="event.stopPropagation(); stepMediaLightbox(-1)" title="Previous Image (←)">❮</button>
     <img id="lb-img" src="" alt="Full resolution preview" onclick="toggleLightboxZoom()">
+    <button id="lb-next-btn" class="lb-nav-btn" onclick="event.stopPropagation(); stepMediaLightbox(1)" title="Next Image (→)">❯</button>
   </div>
 </div>
-<div class="modal-backdrop" id="cloud-preview-modal" onclick="if(event.target===this) this.style.display='none'">
-  <div class="modal-window" style="max-width:780px;">
+<div class="modal-backdrop" id="cloud-preview-modal" onclick="if(event.target===this) closeCloudPreviewModal()">
+  <div class="modal-window" style="max-width:860px;">
     <div class="modal-top">
       <strong id="cloud-prev-title" style="font-size:0.92rem;">Preview</strong>
       <div style="display:flex;gap:6px;">
         <a id="cloud-prev-dl" href="#" download><button class="small-btn">⬇️ Download</button></a>
-        <button class="secondary small-btn" onclick="document.getElementById('cloud-preview-modal').style.display='none'">✖ Close</button>
+        <button class="secondary small-btn" onclick="closeCloudPreviewModal()">✖ Close</button>
       </div>
     </div>
     <div class="modal-body" id="cloud-prev-body"></div>
@@ -7310,6 +7330,7 @@ function closeSpecPulseModal() {
 </div>
 <script src="/avs_ui/media.js"></script>
 <script src="/avs_ui/composer.js"></script>
+<script src="/avs_ui/explorer_player.js"></script>
 <script src="/avs_ui/cloud.js"></script>
 <script src="/avs_ui/telegram.js"></script>
 <script src="/avs_ui/search.js"></script>

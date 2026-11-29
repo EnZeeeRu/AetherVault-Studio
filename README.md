@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.9 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.10 Lamppost Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.9 — Lamppost</h1>
+  <h1>AetherVault Studio v7.10 — Lamppost</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.9%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.9 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v7.10%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.10 Lamppost" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -46,7 +46,7 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.9 Lamppost`)
+## ✨ Key Features (`v7.10 Lamppost`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.9 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v7.10 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
@@ -89,7 +89,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.9_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v7.10_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -125,7 +125,13 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.9 — Lamppost` (Current Release — Native `pywebview` Desktop Client, Headroom-Style Context Crusher CCR & Project Memory)
+### 🏮 `v7.10 — Lamppost` (Current Release — Modular Multimedia Explorer Revamp, Telegram Mirror Recovery & Installed-Chromium-First Launcher)
+* **💾 Modular Multimedia Explorer Revamp (`avs/ui/explorer_player.js`, `avs/ui/cloud.js`, `avs/cloud_files.py`):** Fixed the unclosed `try {` JS parse bug that disabled `cloud.js` & `telegram.js`, and rebuilt Explorer as a modular multimedia studio: **Docked Persistent Audio Player Bar** (playlist auto-advance, seek, loop, volume), **Video Studio Modal** (HTTP 206 byte-range seeking, 0.75x–2x speed, Picture-in-Picture, Prev/Next video), **Gallery Lightbox** (keyboard `←`/`→` cycling, instant lossless **Set as Avatar** & **Set as Wallpaper** with immediate live UI update, Send to Chat), **Inline Text/Code Editor** (`POST /api/cloud_files/save_text`, Anti-Ouroboros guarded), **Sorting** (`Name`, `Newest`, `Largest`, `Media Type`), **Inline Rename**, **Up/Refresh**, and live media count badges.
+* **✈️ Telegram Mirror Fixed & Enhanced (`avs/ui/telegram.js`):** Fixed JS parsing, added automatic fresh `/status` fetch on open + **🔄 Refresh** button + live **Bot Connected/Configured** status pill, plus inline audio/image playback in mirrored threads.
+* **🌐 Installed Chromium-Based Browser First + Default Browser Failsafe (`avs/platform_bridge.py`, `manager.py`):** Defaults cleanly to `system_chromium` (Chrome → Edge → Chromium → Vivaldi → Brave → Opera in quiet `--app=` mode, zero forced downloads & zero testing banners), automatically falling back to the OS **default browser** (Firefox/any) if no Chromium browser is installed. Optional `native_webview` & `ungoogled_chromium` remain selectable.
+* **🛡️ Permanent Strict JavaScript Syntax Gate (`tests/smoke.py`):** Added a full JS tokenizer checking balanced `()`, `[]`, `{}`, strings, template literals, and `try/catch/finally` pairing across every `avs/ui/*.js` file and every inline `<script>` in `ui_studio.html`.
+
+#### Included from `v7.9 — Lamppost`
 * **🪟 Native `pywebview` Standalone Window + Optional Ungoogled Chromium & Firefox (`avs/desktop_client.py`, `avs/platform_bridge.py`, `manager.py`):** Replaced Google's Chrome for Testing (eliminating the 160 MB download, testing warning banner, and Windows 11 blank grey window bug permanently) with a native **BSD-3-Clause `pywebview`** desktop window (~0.2 MB, uses OS WebView2/WebKit, persistent localStorage, and native Win32 opacity + Win11 Mica/Acrylic). Also supports **Firefox** (zero Chromium) and optional open-source **Ungoogled Chromium** (`ungoogled-software/ungoogled-chromium-windows`).
 * **🗜️ Built-In Headroom-Style Context Crusher Guardrail & Reversible CCR (`avs/context_crusher.py`):** Content-aware live-zone compression for noisy logs, tracebacks, and JSON payloads (50–80% smaller without touching AVS's locked KV-cache prefix!), storing exact untouched raw outputs under short 6-char IDs (`[CCR #a4f2]`) retrievable anytime via `vault.retrieve(ref_id, query='...')`. Toggleable in the **Guardrails Wall** (`context_crusher`).
 * **🧠 Project-Scoped Memory (`vault.coder.remember` / `recall`) & Frontend Design Craft (`avs/coder.py`):** Scoped per-project architecture/decision memory (`coded_projects/<slug>/.avs_project_memory.json`, automatically excluded from `.zip` exports) plus a toggleable high-craft UI engineering prompt (`frontend_design_craft`) for HTML/CSS/JS builds.

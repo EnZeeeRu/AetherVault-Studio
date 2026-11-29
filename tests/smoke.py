@@ -6,6 +6,7 @@ Runs with 100% Python standard library (zero external server needed).
 import ast
 import hashlib
 import json
+import re
 import py_compile
 import sys
 from pathlib import Path
@@ -326,10 +327,103 @@ def main() -> int:
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
         "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
-        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft"
+        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
-    print("[PASS 6/7] ui_studio.html DOM & structure verified.")
+    # Permanent Strict JavaScript Tokenizer & Syntax Gate (catches unclosed try/catch, braces, strings & templates!)
+    def _validate_js_strict(label: str, src: str):
+        i, n, line = 0, len(src), 1
+        stack, tokens, errs = [], [], []
+        while i < n:
+            ch = src[i]
+            if ch == "\n":
+                line += 1; i += 1; continue
+            if ch == "/" and i + 1 < n and src[i + 1] == "/":
+                while i < n and src[i] != "\n": i += 1
+                continue
+            if ch == "/" and i + 1 < n and src[i + 1] == "*":
+                i += 2
+                while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+                    if src[i] == "\n": line += 1
+                    i += 1
+                i += 2; continue
+            if ch in ("'", '"'):
+                q, sl = ch, line; i += 1
+                while i < n and src[i] != q:
+                    if src[i] == "\\": i += 2; continue
+                    if src[i] == "\n": errs.append(f"{label} L{sl}: Unterminated string"); break
+                    i += 1
+                i += 1; tokens.append(("STR", "", sl)); continue
+            if ch == "`":
+                sl = line; i += 1; td = 0
+                while i < n:
+                    if src[i] == "\\": i += 2; continue
+                    if src[i] == "\n": line += 1; i += 1; continue
+                    if src[i] == "`" and td == 0: i += 1; break
+                    if src[i] == "$" and i + 1 < n and src[i + 1] == "{": td += 1; i += 2; continue
+                    if src[i] == "}" and td > 0: td -= 1; i += 1; continue
+                    if src[i] == "{" and td > 0: td += 1; i += 1; continue
+                    i += 1
+                else:
+                    errs.append(f"{label} L{sl}: Unterminated template literal")
+                tokens.append(("TPL", "", sl)); continue
+            if ch == "/":
+                prev = tokens[-1] if tokens else ("OP", "", 0)
+                if prev[0] in ("OP", "OPEN", "SEMI") or (prev[0] == "ID" and prev[1] in ("return", "case", "throw", "typeof", "in", "of", "new", "void", "delete", "yield", "await")):
+                    sl = line; i += 1; ic = False
+                    while i < n:
+                        if src[i] == "\\": i += 2; continue
+                        if src[i] == "[": ic = True
+                        elif src[i] == "]": ic = False
+                        elif src[i] == "/" and not ic:
+                            i += 1
+                            while i < n and src[i].isalpha(): i += 1
+                            break
+                        elif src[i] == "\n": errs.append(f"{label} L{sl}: Unterminated regex"); break
+                        i += 1
+                    tokens.append(("REGEX", "", sl)); continue
+            if ch in "([{":
+                stack.append((ch, line)); tokens.append(("OPEN", ch, line)); i += 1; continue
+            if ch in ")]}":
+                mm = {")": "(", "]": "[", "}": "{"}
+                if not stack or stack[-1][0] != mm[ch]:
+                    errs.append(f"{label} L{line}: Unexpected '{ch}'")
+                else:
+                    stack.pop()
+                tokens.append(("CLOSE", ch, line)); i += 1; continue
+            if ch.isalpha() or ch in ("_", "$"):
+                st = i
+                while i < n and (src[i].isalnum() or src[i] in ("_", "$")): i += 1
+                tokens.append(("ID", src[st:i], line)); continue
+            if ch == ";":
+                tokens.append(("SEMI", ";", line)); i += 1; continue
+            if ch.isspace():
+                i += 1; continue
+            if ch.isdigit():
+                while i < n and (src[i].isalnum() or src[i] == "."): i += 1
+                tokens.append(("NUM", "", line)); continue
+            tokens.append(("OP", ch, line)); i += 1
+        for uc, ul in stack:
+            errs.append(f"{label} L{ul}: Unclosed '{uc}'")
+        for ti, (tk, tv, tl) in enumerate(tokens):
+            if tk == "ID" and tv == "try" and ti + 1 < len(tokens) and tokens[ti + 1][1] == "{":
+                d, j = 0, ti + 1
+                while j < len(tokens):
+                    if tokens[j][1] == "{": d += 1
+                    elif tokens[j][1] == "}":
+                        d -= 1
+                        if d == 0: break
+                    j += 1
+                nxt = tokens[j + 1] if (j + 1) < len(tokens) else ("EOF", "", tl)
+                if not (nxt[0] == "ID" and nxt[1] in ("catch", "finally")):
+                    errs.append(f"{label} L{tl}: 'try' missing catch/finally")
+        assert not errs, f"JS syntax errors in {label}: " + "; ".join(errs[:6])
+
+    for _jf in sorted((ROOT / "avs" / "ui").glob("*.js")):
+        _validate_js_strict(_jf.name, _jf.read_text(encoding="utf-8"))
+    for _si, _sc in enumerate(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", ui_txt), 1):
+        _validate_js_strict(f"ui_studio.html#<script#{_si}>", _sc)
+    print("[PASS 6/7] ui_studio.html DOM, all avs/ui/*.js & inline JS Strict Syntax Gate verified.")
 
     # 7. Verify manifest.json SHA-256 checksums for every file present on disk
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))

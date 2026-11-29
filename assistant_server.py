@@ -127,7 +127,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.9"
+APP_VERSION = "7.10"
 APP_CODENAME = "Lamppost"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -374,7 +374,7 @@ DEFAULT_CONFIG = {
     "auto_check_updates": True,
     "bootstrap_auto_update": True,
     "launch_mode": "app",
-    "client_engine": "native_webview",
+    "client_engine": "system_chromium",
     "window_opacity": 100,
     "window_backdrop": "none",
     "auto_download_portable_chromium": False,
@@ -8380,7 +8380,7 @@ def get_status():
         "api_templates": API_PROVIDER_TEMPLATES,
         "telegram_status": STATE["telegram_status"],
         "ota_check": STATE.get("ota_check"),
-        "chromium_browser": (lambda _wv, _p, _c: {"pywebview_installed": _wv, "portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_wv or _p[0] or _c[0]), "name": ("Native pywebview (WebView2/WebKit)" if _wv else (_p[1] or _c[1] or "Default Browser")), "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "client_engine": WORKSPACE_CFG.get("client_engine", "native_webview"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.is_pywebview_installed(), avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
+        "chromium_browser": (lambda _wv, _p, _c: {"pywebview_installed": _wv, "portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_wv or _p[0] or _c[0]), "name": (_c[1] or _p[1] or ("Native pywebview" if _wv else "Default Browser")), "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "client_engine": WORKSPACE_CFG.get("client_engine", "system_chromium"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.is_pywebview_installed(), avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
         "context_crusher_stats": avs_crusher.get_stats(),
         "telegram_detected_chat_id": STATE.get("telegram_detected_chat_id", ""),
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
@@ -13114,10 +13114,29 @@ def api_cloud_files_remove_root(payload: dict):
     return {"ok": True, "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG)}
 
 @app.get("/api/cloud_files/list")
-def api_cloud_files_list(request: Request, root_id: str = "vault_files", path: str = "", search: str = "", kind: str = "all"):
+def api_cloud_files_list(request: Request, root_id: str = "vault_files", path: str = "", search: str = "", kind: str = "all", sort_by: str = "name", sort_dir: str = "asc"):
     if not bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True)):
         return {"ok": False, "error": "Vault Cloud File Server is toggled OFF."}
-    return avs_cloud_files.list_directory(BASE_DIR, WORKSPACE_CFG, root_id=root_id, rel_path=path, search=search, kind_filter=kind, is_local_client=_is_local_request(request))
+    return avs_cloud_files.list_directory(
+        BASE_DIR, WORKSPACE_CFG, root_id=root_id, rel_path=path,
+        search=search, kind_filter=kind, is_local_client=_is_local_request(request),
+        sort_by=sort_by, sort_dir=sort_dir,
+    )
+
+
+@app.post("/api/cloud_files/save_text")
+def api_cloud_files_save_text(request: Request, payload: dict):
+    """Saves inline text/code edits made inside the Modular Multimedia Explorer (Anti-Ouroboros & LAN protected)."""
+    root_id = str(payload.get("root_id") or "vault_files")
+    rel = str(payload.get("rel_path") or "")
+    content = str(payload.get("content") or "")
+    res = avs_cloud_files.save_text_file(
+        BASE_DIR, WORKSPACE_CFG, root_id, rel, content,
+        protected_core=PROTECTED_CORE_FILES, is_local_client=_is_local_request(request),
+    )
+    if res.get("ok") and root_id == "priority_pdfs":
+        sync_priority_files(force=True)
+    return res
 
 @app.post("/api/cloud_files/mkdir")
 def api_cloud_files_mkdir(request: Request, payload: dict):
@@ -13696,7 +13715,7 @@ def _apply_cloud_file_as_asset(payload: dict, is_local: bool = True) -> dict:
     ext = target.suffix.lower()
     if ext not in avs_cloud_files.IMAGE_EXTS:
         return {"ok": False, "error": f"'{target.name}' is not a supported image format."}
-    out_name = f"{kind}{ext if ext in ('.png', '.jpg', '.jpeg', '.webp', '.gif') else '.png'}"
+    out_name = f"{kind}{ext if ext in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.svg', '.bmp') else '.png'}"
     dest = ASSETS_DIR / out_name
     shutil.copy2(target, dest)
     url = f"/custom_assets/{out_name}?t={int(time.time())}"
@@ -13704,11 +13723,11 @@ def _apply_cloud_file_as_asset(payload: dict, is_local: bool = True) -> dict:
         WORKSPACE_CFG["avatar_url"] = url
     else:
         WORKSPACE_CFG["wallpaper_url"] = url
-        if float(WORKSPACE_CFG.get("wallpaper_opacity", 0)) < 0.08:
+        if float(WORKSPACE_CFG.get("wallpaper_opacity", 0)) < 0.12:
             WORKSPACE_CFG["wallpaper_opacity"] = 0.25
     save_workspace_config(WORKSPACE_CFG)
     STATE["ui_sync_needed"] = True
-    return {"ok": True, "kind": kind, "url": url, "message": f"Applied '{target.name}' as lossless {kind.title()}!"}
+    return {"ok": True, "kind": kind, "url": url, "config": dict(WORKSPACE_CFG), "message": f"Applied '{target.name}' as lossless {kind.title()}!"}
 
 
 @app.post("/api/cloud_files/set_as_asset")
@@ -13814,7 +13833,7 @@ def api_launch_chromium_app_window(request: Request):
     if not _is_local_request(request):
         return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
     url = f"http://127.0.0.1:{SERVER_PORT}"
-    ce = str(WORKSPACE_CFG.get("client_engine") or "native_webview")
+    ce = str(WORKSPACE_CFG.get("client_engine") or "system_chromium")
     ok, msg = avs_platform.launch_chromium_app_window(
         url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR,
         client_engine=ce, python_exe=sys.executable,
@@ -13954,14 +13973,14 @@ def api_diagnostics_health_check(request: Request):
 
     # 7. Standalone Native Client, Context Crusher & Daemon
     wv_ok = avs_platform.is_pywebview_installed()
-    c_exe, c_lbl = avs_platform.find_portable_chromium(BASE_DIR)
+    c_exe, c_lbl = avs_platform.detect_chromium_browser(BASE_DIR)
     pid_p = BASE_DIR / "stock_vault" / "server.pid"
     pid_s = pid_p.read_text(encoding="utf-8").strip() if pid_p.exists() else "foreground"
     cc_st = avs_crusher.get_stats()
     checks.append({
         "name": "Standalone Client, Context Crusher & Daemon",
         "status": "PASS",
-        "detail": f"Client={'Native pywebview' if wv_ok else (c_lbl or 'Default Browser (Firefox/Any)')} · CCR Saved={cc_st['est_tokens_saved']}t · PID={pid_s}",
+        "detail": f"Client={c_lbl or ('Native pywebview' if wv_ok else 'Default Browser (Failsafe)')} · CCR Saved={cc_st['est_tokens_saved']}t · PID={pid_s}",
     })
 
     # 8. Dual API Gateway Conformance (/v1/messages + /v1/chat/completions)

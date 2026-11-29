@@ -1,5 +1,5 @@
 """
-avs/context_crusher.py — KV-Cache-Safe Context Compressor Guardrail & Reversible CCR Store (v7.9 Lamppost).
+avs/context_crusher.py — KV-Cache-Safe Context Compressor Guardrail & Reversible CCR Store (v7.10 Lamppost).
 Inspired by Headroom's Compress-Cache-Retrieve (CCR) architecture, implemented cleanly in 100% Python stdlib:
   1. Content-Aware Compression (Logs/Tracebacks, JSON payloads, Web/HTML scrapes, Code/Directory listings).
   2. KV-Cache-Safe Live Zone: ONLY compresses newly arriving tool/web outputs — never mutates AVS's static

@@ -321,7 +321,7 @@ def download_portable_chromium(
 
     try:
         log(f"[UNGOOGLED] Checking latest open-source Ungoogled Chromium ({arch_tag})...")
-        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.9", "Accept": "application/vnd.github+json"})
+        req = _ureq.Request(api_url, headers={"User-Agent": "AetherVaultStudio/7.10", "Accept": "application/vnd.github+json"})
         with _ureq.urlopen(req, timeout=20) as resp:
             payload = _json.loads(resp.read().decode("utf-8"))
 
@@ -343,7 +343,7 @@ def download_portable_chromium(
 
         zip_tmp = cdir / f"ungoogled_{ver}.zip"
         log(f"[UNGOOGLED] Downloading Ungoogled Chromium {ver} from GitHub Releases...")
-        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.9"})
+        dreq = _ureq.Request(dl_url, headers={"User-Agent": "AetherVaultStudio/7.10"})
         with _ureq.urlopen(dreq, timeout=240) as r, open(zip_tmp, "wb") as out_f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
@@ -422,18 +422,20 @@ def detect_chromium_browser(base_dir: Optional[Path] = None) -> Tuple[Optional[s
         pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
         lad = os.environ.get("LOCALAPPDATA", "")
         candidates = [
-            (os.path.join(pf, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), "Brave"),
-            (os.path.join(pf86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), "Brave"),
-            (os.path.join(lad, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), "Brave"),
             (os.path.join(pf, "Google", "Chrome", "Application", "chrome.exe"), "Google Chrome"),
             (os.path.join(pf86, "Google", "Chrome", "Application", "chrome.exe"), "Google Chrome"),
             (os.path.join(lad, "Google", "Chrome", "Application", "chrome.exe"), "Google Chrome"),
             (os.path.join(pf86, "Microsoft", "Edge", "Application", "msedge.exe"), "Microsoft Edge"),
             (os.path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"), "Microsoft Edge"),
-            (os.path.join(lad, "Vivaldi", "Application", "vivaldi.exe"), "Vivaldi"),
             (os.path.join(lad, "Chromium", "Application", "chrome.exe"), "Chromium"),
+            (os.path.join(lad, "Vivaldi", "Application", "vivaldi.exe"), "Vivaldi"),
+            (os.path.join(pf, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), "Brave"),
+            (os.path.join(pf86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), "Brave"),
+            (os.path.join(lad, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), "Brave"),
+            (os.path.join(lad, "Programs", "Opera", "opera.exe"), "Opera"),
+            (os.path.join(lad, "Programs", "Opera GX", "opera.exe"), "Opera GX"),
         ]
-        for exe_name, label in (("brave", "Brave"), ("chrome", "Google Chrome"), ("msedge", "Microsoft Edge"), ("chromium", "Chromium")):
+        for exe_name, label in (("chrome", "Google Chrome"), ("msedge", "Microsoft Edge"), ("chromium", "Chromium"), ("vivaldi", "Vivaldi"), ("brave", "Brave")):
             found = shutil.which(exe_name)
             if found:
                 candidates.append((found, label))
@@ -556,7 +558,7 @@ def launch_chromium_app_window(
     prefer_app_mode: bool = True,
     base_dir: Optional[Path] = None,
     prefer_portable_only: bool = False,
-    client_engine: str = "native_webview",
+    client_engine: str = "system_chromium",
     python_exe: Optional[str] = None,
     opacity_pct: int = 100,
     backdrop: str = "none",
@@ -565,10 +567,9 @@ def launch_chromium_app_window(
     target_url = (url or "").strip()
     if not target_url:
         return False, "Missing URL."
-    eng = (client_engine or "native_webview").strip().lower()
-    # Migrate legacy v7.7/v7.8 `portable_chromium` -> `native_webview` (eliminates Chrome for Testing blank-window bugs!)
+    eng = (client_engine or "system_chromium").strip().lower()
     if eng == "portable_chromium":
-        eng = "native_webview"
+        eng = "system_chromium"
     if not prefer_app_mode or eng == "default_browser":
         try:
             webbrowser.open(target_url)
@@ -576,7 +577,7 @@ def launch_chromium_app_window(
         except Exception as e:
             return False, f"Could not launch browser: {e}"
 
-    # 1. Native pywebview Standalone Window (Default — zero 160MB download, zero testing banner!)
+    # 1. Optional Native pywebview Window (if explicitly selected)
     if eng == "native_webview" and base_dir is not None:
         w_ok, w_msg = launch_native_webview_window(
             target_url, base_dir=base_dir, python_exe=python_exe, opacity_pct=opacity_pct, backdrop=backdrop
@@ -584,12 +585,12 @@ def launch_chromium_app_window(
         if w_ok:
             return True, w_msg
 
-    # 2. Optional Open-Source Ungoogled Chromium OR System Chromium fallback
+    # 2. Installed Chromium-Based Browser (Chrome / Edge / Chromium / Vivaldi / Brave / Opera) OR Optional Ungoogled Chromium
     exe, label = (None, "")
     if eng == "ungoogled_chromium" or prefer_portable_only:
         if base_dir is not None:
             exe, label = find_portable_chromium(base_dir)
-    elif eng == "system_chromium":
+    else:
         exe, label = detect_chromium_browser(base_dir)
 
     if exe:

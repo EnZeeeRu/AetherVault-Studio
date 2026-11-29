@@ -1,9 +1,10 @@
 """
-avs/cloud_files.py — Nextcloud-Style Local Vault Cloud File Server (v7.9 Lamppost).
+avs/cloud_files.py — Modular Multimedia Computer & Vault Explorer Backend (v7.10 Lamppost).
 Provides:
-  - Unified Shared Roots (workspace folders + custom mounted PC folders/drives)
-  - Directory listing (Grid/List metadata, mime types, media categories, breadcrumbs)
-  - Safe path traversal protection + multi-file upload/download/mkdir/rename/delete
+  - Unified Shared Roots (Vault workspace folders + Custom mounted shares + Local PC drives/places)
+  - Full Multimedia Classification (image, video, audio, doc, code, other)
+  - Directory listing with sorting (name/size/mtime/kind), recursive search, breadcrumbs & media counts
+  - Safe path traversal protection + upload/download/mkdir/rename/delete/inline text save
   - True HTTP 206 Byte-Range streaming support for iPhone Safari, Android Chrome, VLC & Roku
   - Dynamic .m3u playlist generation for VLC / IPTV / media players
 """
@@ -13,14 +14,17 @@ import mimetypes
 import re
 import urllib.parse
 from pathlib import Path
-from avs import platform_bridge as avs_platform
 from typing import Any, Dict, List, Optional, Tuple
 
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".avif"}
-VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".ts"}
-AUDIO_EXTS = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus"}
-DOC_EXTS = {".pdf", ".txt", ".md", ".json", ".csv", ".py", ".js", ".ts", ".html", ".css", ".yml", ".yaml", ".xml", ".log", ".ini"}
+from avs import platform_bridge as avs_platform
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".avif", ".ico"}
+VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".ts", ".ogv"}
+AUDIO_EXTS = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus", ".weba"}
+CODE_EXTS = {".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".json", ".yml", ".yaml", ".xml", ".sh", ".bat", ".ps1", ".sql", ".c", ".cpp", ".h", ".rs", ".go", ".java"}
+DOC_EXTS = {".pdf", ".txt", ".md", ".csv", ".log", ".ini", ".cfg", ".toml", ".srt", ".vtt", ".rtf"}
 LORE_EXTS = {".pdf", ".txt", ".md"}
+EDITABLE_TEXT_EXTS = CODE_EXTS | (DOC_EXTS - {".pdf"})
 
 
 def classify_ext(ext: str) -> str:
@@ -31,6 +35,8 @@ def classify_ext(ext: str) -> str:
         return "video"
     if e in AUDIO_EXTS:
         return "audio"
+    if e in CODE_EXTS:
+        return "code"
     if e in DOC_EXTS:
         return "doc"
     return "other"
@@ -49,12 +55,17 @@ def guess_mime(path: Path) -> str:
         ".flac": "audio/flac",
         ".wav": "audio/wav",
         ".ogg": "audio/ogg",
+        ".opus": "audio/opus",
+        ".aac": "audio/aac",
         ".m4a": "audio/mp4",
         ".webp": "image/webp",
+        ".avif": "image/avif",
         ".svg": "image/svg+xml",
         ".md": "text/markdown; charset=utf-8",
         ".srt": "text/plain; charset=utf-8",
         ".vtt": "text/vtt; charset=utf-8",
+        ".py": "text/plain; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
     }
     if ext in explicit:
         return explicit[ext]
@@ -148,7 +159,17 @@ def resolve_root_path(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "
     return root, target, ""
 
 
-def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", search: str = "", kind_filter: str = "all", is_local_client: bool = True) -> Dict[str, Any]:
+def list_directory(
+    base_dir: Path,
+    cfg: dict,
+    root_id: str,
+    rel_path: str = "",
+    search: str = "",
+    kind_filter: str = "all",
+    is_local_client: bool = True,
+    sort_by: str = "name",
+    sort_dir: str = "asc",
+) -> Dict[str, Any]:
     root, target, err = resolve_root_path(base_dir, cfg, root_id, rel_path, is_local_client=is_local_client)
     if err or not target:
         return {"ok": False, "error": err or "Invalid path"}
@@ -159,12 +180,14 @@ def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", 
     q_low = (search or "").strip().lower()
     entries: List[Dict[str, Any]] = []
     kf = (kind_filter or "all").strip().lower()
+    counts = {"folders": 0, "image": 0, "video": 0, "audio": 0, "doc": 0, "code": 0, "other": 0}
+
     try:
         items = list(target.rglob("*") if (q_low and not root.get("computer_wide")) else target.iterdir())
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-    for p in items[:600]:
+    for p in items[:800]:
         try:
             name = p.name
             if name.startswith(".") and name not in (".gitattributes",):
@@ -176,20 +199,53 @@ def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", 
             rel = p.relative_to(root_dir).as_posix()
             ext = "" if is_dir else p.suffix.lower()
             kind = "folder" if is_dir else classify_ext(ext)
+            if is_dir:
+                counts["folders"] += 1
+            else:
+                counts[kind] = counts.get(kind, 0) + 1
+
+            if kf != "all" and not is_dir:
+                if kf == "doc" and kind not in ("doc", "code"):
+                    continue
+                elif kf != "doc" and kind != kf:
+                    continue
+
             stream_url = "" if is_dir else f"/cloud/stream/{urllib.parse.quote(root_id)}/{urllib.parse.quote(rel)}"
-            if kf != "all" and not is_dir and kind != kf:
-                continue
             entries.append({
-                "name": name, "rel_path": rel, "abs_path": str(p.resolve()) if is_local_client else "",
-                "is_dir": is_dir, "size": 0 if is_dir else int(st.st_size), "mtime": int(st.st_mtime),
-                "ext": ext, "kind": kind, "mime": "inode/directory" if is_dir else guess_mime(p),
-                "stream_url": stream_url, "can_lore": (not is_dir) and (ext in LORE_EXTS),
+                "name": name,
+                "rel_path": rel,
+                "abs_path": str(p.resolve()) if is_local_client else "",
+                "is_dir": is_dir,
+                "size": 0 if is_dir else int(st.st_size),
+                "mtime": int(st.st_mtime),
+                "ext": ext,
+                "kind": kind,
+                "mime": "inode/directory" if is_dir else guess_mime(p),
+                "stream_url": stream_url,
+                "can_lore": (not is_dir) and (ext in LORE_EXTS),
                 "can_visual_asset": (not is_dir) and (kind == "image"),
+                "can_edit": (not is_dir) and (ext in EDITABLE_TEXT_EXTS) and (int(st.st_size) <= 512 * 1024),
             })
         except Exception:
             continue
 
-    entries.sort(key=lambda x: (0 if x["is_dir"] else 1, x["name"].lower()))
+    sb = (sort_by or "name").strip().lower()
+    rev = (sort_dir or "asc").strip().lower() == "desc"
+    if sb == "size":
+        entries.sort(key=lambda x: (0 if x["is_dir"] else 1, -x["size"] if rev else x["size"], x["name"].lower()))
+    elif sb == "mtime":
+        entries.sort(key=lambda x: (0 if x["is_dir"] else 1, -x["mtime"] if rev else x["mtime"], x["name"].lower()))
+    elif sb == "kind":
+        entries.sort(key=lambda x: (0 if x["is_dir"] else 1, x["kind"], x["name"].lower()))
+    else:
+        entries.sort(key=lambda x: (0 if x["is_dir"] else 1, x["name"].lower()))
+        if rev:
+            dirs = [e for e in entries if e["is_dir"]]
+            fls = [e for e in entries if not e["is_dir"]]
+            dirs.reverse()
+            fls.reverse()
+            entries = dirs + fls
+
     norm_rel = sanitize_rel(rel_path)
     crumbs = [{"label": root["label"], "rel_path": ""}]
     if norm_rel:
@@ -197,15 +253,46 @@ def list_directory(base_dir: Path, cfg: dict, root_id: str, rel_path: str = "", 
         for part in norm_rel.split("/"):
             acc.append(part)
             crumbs.append({"label": part, "rel_path": "/".join(acc)})
+    parent_rel = "/".join(norm_rel.split("/")[:-1]) if "/" in norm_rel else ""
 
     return {
         "ok": True,
         "root": root,
         "rel_path": norm_rel,
+        "parent_rel_path": parent_rel,
         "breadcrumbs": crumbs,
-        "entries": entries[:400],
+        "counts": counts,
+        "entries": entries[:500],
         "total": len(entries),
     }
+
+
+def save_text_file(
+    base_dir: Path,
+    cfg: dict,
+    root_id: str,
+    rel_path: str,
+    content: str,
+    protected_core: set,
+    is_local_client: bool = True,
+) -> Dict[str, Any]:
+    root_obj, target, err = resolve_root_path(base_dir, cfg, root_id, rel_path, is_local_client=is_local_client)
+    if err or not target:
+        return {"ok": False, "error": err or "Invalid file path."}
+    if root_obj and root_obj.get("computer_wide") and not is_local_client:
+        return {"ok": False, "error": "Editing computer-wide files is restricted to localhost."}
+    if target.parent.resolve() == Path(base_dir).resolve() and target.name in (protected_core or set()):
+        return {"ok": False, "error": f"Anti-Ouroboros Protection: Cannot edit core file '{target.name}' directly from Explorer."}
+    if target.suffix.lower() not in EDITABLE_TEXT_EXTS:
+        return {"ok": False, "error": f"File type '{target.suffix}' is not an editable text/code format."}
+    raw = str(content or "").encode("utf-8")
+    if len(raw) > 2 * 1024 * 1024:
+        return {"ok": False, "error": "File exceeds 2 MB inline editor limit."}
+    try:
+        target.write_bytes(raw)
+        return {"ok": True, "bytes": len(raw), "name": target.name, "message": f"Saved '{target.name}' ({len(raw):,} bytes)!"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 def parse_byte_range(range_header: str, file_size: int) -> Optional[Tuple[int, int]]:

@@ -162,15 +162,41 @@
     const img = document.getElementById("lb-img");
     const meta = document.getElementById("lb-meta");
     const dl = document.getElementById("lb-dl-link");
+    const prevBtn = document.getElementById("lb-prev-btn");
+    const nextBtn = document.getElementById("lb-next-btn");
     if (!lb || !img || !src) return;
+    const gal = Array.isArray(window._lbActiveMeta.gallery) ? window._lbActiveMeta.gallery : [];
+    const hasNav = gal.length > 1;
+    if (prevBtn) prevBtn.style.display = hasNav ? "flex" : "none";
+    if (nextBtn) nextBtn.style.display = hasNav ? "flex" : "none";
+    const posTag = hasNav ? `[${(window._lbActiveMeta.index || 0) + 1}/${gal.length}] ` : "";
     img.classList.remove("zoomed");
     img.src = src;
     if (dl) { dl.href = src; dl.download = title || "aethervault_image.png"; }
-    if (meta) meta.innerText = title || "Full-Resolution Preview";
+    if (meta) meta.innerText = posTag + (title || "Full-Resolution Preview");
     img.onload = () => {
-      if (meta) meta.innerText = `${title || "Image"} — ${img.naturalWidth} × ${img.naturalHeight} px (Original Resolution)`;
+      if (meta) meta.innerText = `${posTag}${title || "Image"} — ${img.naturalWidth} × ${img.naturalHeight} px (Original Resolution)`;
     };
     lb.classList.add("open");
+  };
+
+  window.stepMediaLightbox = function (delta) {
+    const info = window._lbActiveMeta || {};
+    const gal = Array.isArray(info.gallery) ? info.gallery : [];
+    if (gal.length <= 1) return;
+    const nextIdx = ((info.index || 0) + delta + gal.length) % gal.length;
+    const item = gal[nextIdx];
+    window.openMediaLightbox(item.src, item.title, {
+      rootId: item.rootId, relPath: item.relPath, gallery: gal, index: nextIdx,
+    });
+  };
+
+  window.sendLightboxImageToChat = function () {
+    const info = window._lbActiveMeta || {};
+    if (info.rootId && info.relPath && typeof window.attachCloudFileToChat === "function") {
+      window.closeMediaLightbox();
+      window.attachCloudFileToChat(info.rootId, info.relPath, info.title || "image.png", "image", info.src);
+    }
   };
 
   window.closeMediaLightbox = function () {
@@ -189,9 +215,18 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    const lb = document.getElementById("avs-lightbox");
+    if (lb && lb.classList.contains("open")) {
+      if (e.key === "Escape") { window.closeMediaLightbox(); return; }
+      if (e.key === "ArrowLeft") { window.stepMediaLightbox(-1); return; }
+      if (e.key === "ArrowRight") { window.stepMediaLightbox(1); return; }
+    }
     if (e.key === "Escape") {
-      const lb = document.getElementById("avs-lightbox");
-      if (lb && lb.classList.contains("open")) { window.closeMediaLightbox(); return; }
+      const pm = document.getElementById("cloud-preview-modal");
+      if (pm && pm.style.display === "flex" && typeof window.closeCloudPreviewModal === "function") {
+        window.closeCloudPreviewModal();
+        return;
+      }
       document.querySelectorAll(".leo-popover.open").forEach(p => p.classList.remove("open"));
     }
   });

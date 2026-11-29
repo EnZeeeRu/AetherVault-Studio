@@ -94,7 +94,7 @@ CPU_WHEEL_URL = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
 
 CORE_PACKAGES = [
     "fastapi", "uvicorn", "python-multipart", "pymupdf", "huggingface_hub",
-    "ddgs", "spotipy", "requests", "pillow", "psutil", "beautifulsoup4", "pyautogui", "pywebview"
+    "ddgs", "spotipy", "requests", "pillow", "psutil", "beautifulsoup4", "pyautogui"
 ]
 
 QUICK_MODELS = [
@@ -252,9 +252,9 @@ def _ensure_portable_chromium_if_needed(log_fn=print):
     """Ensures lightweight `pywebview` (~0.2 MB) is ready for Native Desktop Windows, or optional Ungoogled Chromium if selected."""
     cfg = _read_workspace_cfg_safe()
     prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
-    client_eng = str(cfg.get("client_engine") or "native_webview").strip().lower()
+    client_eng = str(cfg.get("client_engine") or "system_chromium").strip().lower()
     if client_eng == "portable_chromium":
-        client_eng = "native_webview"
+        client_eng = "system_chromium"
     if not prefer_app or client_eng == "default_browser":
         return
     try:
@@ -279,9 +279,9 @@ def _ensure_portable_chromium_if_needed(log_fn=print):
 def _open_studio_client(url: str, log_fn=print):
     cfg = _read_workspace_cfg_safe()
     prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
-    client_eng = str(cfg.get("client_engine") or "native_webview").strip().lower()
+    client_eng = str(cfg.get("client_engine") or "system_chromium").strip().lower()
     if client_eng == "portable_chromium":
-        client_eng = "native_webview"
+        client_eng = "system_chromium"
     win_op = int(cfg.get("window_opacity") or 100)
     win_bd = str(cfg.get("window_backdrop") or "none")
     try:
@@ -1094,6 +1094,7 @@ REQUIRED_RUNTIME_FILES = (
     "avs/ui/search.js",
     "avs/ui/media.js",
     "avs/ui/composer.js",
+    "avs/ui/explorer_player.js",
     "avs/ui/cloud.js",
     "avs/ui/telegram.js",
 )
