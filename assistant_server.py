@@ -4368,7 +4368,8 @@ OPERATOR_INTENT_PATTERNS = (
     "gauntlet", "tool gauntlet", "full tool test", "test all your tools", "test yourself", "self-test", "self check", "diagnose yourself", "spread your wings", "test all we have", "test every tool", "test every single tool", "step by step test", "step-by-step test", "run the gauntlet",
     "user card", "profile card", "update my profile", "update your persona", "change your name", "forget that", "delete memory", "custom theme", "rename this chat", "knowledge tree",
     "clima", "pronostico", "pronóstico", "temperatura", "buscar en internet", "busca en internet", "noticias", "mi pc", "mis archivos", "captura de pantalla", "escritorio",
-    "poné ", "pone ", "reproducir", "reproducí", "canción", "cancion", "siguiente canción", "pausar música", "traducir", "traducción", "ortografía", "revisar ortografía"
+    "poné ", "pone ", "reproducir", "reproducí", "canción", "cancion", "siguiente canción", "pausar música", "traducir", "traducción", "ortografía", "revisar ortografía",
+    "council", "parliament", "custom script", "custom tool", "plugin"
 )
 
 def is_operator_or_system_query(user_msg: str) -> bool:
@@ -4899,6 +4900,14 @@ def classify_task_gear(user_msg: str, attached_name: str = "", recent_turns: lis
     ws_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
     low = (user_msg or "").lower().strip()
     words = re.findall(r"[a-zA-Z0-9_'-]+", low)
+
+    if re.match(r"^@[a-zA-Z][a-zA-Z0-9_-]{0,48}(?:\s|$)", low):
+        return "operator", "Direct @ Command Invocation (Tools & Custom Scripts Active)"
+    _sl_m = re.match(r"^/([a-zA-Z][a-zA-Z0-9_-]{0,48})(?:\s|$)", low)
+    if _sl_m:
+        _sl_k = _sl_m.group(1)
+        if _sl_k in ("tool", "run", "council", "parliament") or _get_plugin_runtime().resolve_command(_sl_k):
+            return "operator", f"Direct /{_sl_k} Custom Tool Invocation"
 
     if ws_mode == "assistant":
         # Evergreen-Speed Fast-Path: keep quick casual chat in instant Gear 1 Reflex (auto-escalates if model calls a tool!)
@@ -9474,6 +9483,8 @@ def api_commands_cheatsheet():
             {"cmd": "vault.memory_save('cat', 'fact') / vault.forget('keyword')", "desc": "Save or forget persistent Priority #1 memories"},
             {"cmd": "vault.toggle('setting', value)", "desc": "Switch Studio modes, themes, or toggles programmatically"},
             {"cmd": "vault.spellcheck(text) / vault.translate(text, to='es')", "desc": "Lore-safe offline spellcheck & portable Argos Translate"},
+            {"cmd": "@council <topic>  |  /parliament <topic>", "desc": "Convene the 5-Agent Council directly from Chat (@ Palette) or Web Terminal"},
+            {"cmd": "@<tag> [args]  |  /<codename> [args]  |  /tool <codename> [args]", "desc": "Invoke any enabled custom_tools/*.py script via its developer tag or codename"},
             {"cmd": "vault.call_tool('consult_council', {'topic': '...'})", "desc": "Run the 5-Agent Council (Pros, Cons, Expansionist, Outsider, Executor) debate"},
             {"cmd": "vault.toolbox.search('keyword') / vault.toolbox.schema('name')", "desc": "Lazy Aries plugin discovery without bloating 4B model prompts"},
             {"cmd": "vault.create_tool('name', code, test_code)", "desc": "Author, sandbox-test & hot-reload a permanent custom_tools/ plugin"},
@@ -9535,6 +9546,70 @@ def api_cloud_sync_pull_url(payload: dict):
     return res
 
 
+def _parse_chat_tool_directive(text: str):
+    """Detects leading `@cmd [args]`, `/tool <name> [args]`, `/run <name> [args]`, or `/<codename|tag> [args]`."""
+    raw = (text or "").strip()
+    m_at = re.match(r"^@([a-zA-Z][a-zA-Z0-9_-]{0,48})(?:\s+([\s\S]*))?$", raw)
+    if m_at:
+        return "@", m_at.group(1).strip().lower(), (m_at.group(2) or "").strip()
+    m_sl = re.match(r"^/([a-zA-Z][a-zA-Z0-9_-]{0,48})(?:\s+([\s\S]*))?$", raw)
+    if m_sl:
+        c_name = m_sl.group(1).strip().lower()
+        c_arg = (m_sl.group(2) or "").strip()
+        if c_name in ("tool", "run") and c_arg:
+            sp = c_arg.split(None, 1)
+            return "/", sp[0].strip().lower().lstrip("@/"), (sp[1].strip() if len(sp) > 1 else "")
+        return "/", c_name, c_arg
+    return "", "", ""
+
+
+def _build_plugin_args_from_text(rt, tool_name: str, arg_text: str) -> dict:
+    """Maps either a JSON dict or plain text onto a custom plugin's declared parameter schema."""
+    txt = (arg_text or "").strip()
+    if txt.startswith("{") and txt.endswith("}"):
+        try:
+            parsed = json.loads(txt)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    schema = rt.get_tool_schema(tool_name) or {}
+    fn_meta = schema.get("function") or {}
+    params = fn_meta.get("parameters") or {}
+    props = params.get("properties") or {}
+    req = list(params.get("required") or [])
+    if not txt:
+        return {}
+    if not props:
+        return {"topic": txt}
+    target_key = ""
+    for rk in req:
+        if rk in props:
+            target_key = rk
+            break
+    if not target_key:
+        for pk in ("topic", "action", "query", "text", "prompt", "name", "message", "local_path", "path", "input"):
+            if pk in props:
+                target_key = pk
+                break
+    if not target_key:
+        target_key = next(iter(props.keys()))
+    p_type = str((props.get(target_key) or {}).get("type") or "string").lower()
+    if p_type == "integer":
+        try:
+            return {target_key: int(txt)}
+        except Exception:
+            pass
+    elif p_type == "number":
+        try:
+            return {target_key: float(txt)}
+        except Exception:
+            pass
+    elif p_type == "boolean":
+        return {target_key: txt.lower() in ("1", "true", "yes", "on")}
+    return {target_key: txt}
+
+
 @app.post("/api/terminal/exec")
 def api_terminal_exec(payload: dict):
     """Web Terminal / Manager Console endpoint for desktop & mobile browsers."""
@@ -9562,7 +9637,9 @@ def api_terminal_exec(payload: dict):
             "  /wings [active|plugins|smoke] Full-stack self-check (tools, plugins, API, VRAM & smoke.py)\n"
             "  /gpu                      Perch Vulkan DLL, AMD VRAM fix & 3-Tier Memory status\n"
             "  /cooldown on|off          Unload & close VRAM right after every reply\n"
-            "  /plugins [reload]         List, reload, or toggle Aries custom_tools/\n"
+            "  /council <topic>          Run the 5-Agent Council (also /parliament <topic>)\n"
+            "  /<codename> [args]        Execute any enabled custom tool by codename or tag (or /tool <name> [args])\n"
+            "  /plugins [reload]         List, reload, or toggle Aries custom_tools/ (shows @tag & /codename)\n"
             "  /rack | /dlna | /webdav   Headless rack probes, Roku DLNA Drop & WebDAV\n"
             "  /vibe [on|off|reset]      Opt-in Roleplay Vibe state inspector\n"
             "  /sh <shell_cmd>           Run host shell command (requires Full PC trust)"
@@ -9669,8 +9746,11 @@ def api_terminal_exec(payload: dict):
             res_p = _get_plugin_runtime().set_plugin_enabled(pname.strip(), act_p == "enable")
             return {"ok": True, "output": f"[PLUGINS] {pname.strip()} -> {'ENABLED' if res_p.get('enabled') else 'DISABLED'}"}
         rt = _get_plugin_runtime()
-        rows = [f"  - {k} ({'ON' if v.get('enabled') else 'OFF'} | {'OK' if v.get('ok') else 'ERR'} | tools: {len(v.get('tools') or [])})" for k, v in sorted(rt.manifest.items())]
-        return {"ok": True, "output": f"[PLUGINS v{APP_VERSION}] {rt.summary_counts()}\n" + ("\n".join(rows) if rows else "  (none)") + "\nUsage: /plugins [reload|enable <name>|disable <name>]"}
+        rows = [
+            f"  - {k} [{v.get('codename') or k}] ({v.get('at_cmd') or '@' + k} | {v.get('slash_cmd') or '/' + k} | {'ON' if v.get('enabled') else 'OFF'} | {'OK' if v.get('ok') else 'ERR'} | tools: {len(v.get('tools') or [])})"
+            for k, v in sorted(rt.manifest.items())
+        ]
+        return {"ok": True, "output": f"[PLUGINS v{APP_VERSION}] {rt.summary_counts()}\n" + ("\n".join(rows) if rows else "  (none)") + "\nUsage: /plugins [reload|enable <name>|disable <name>]  |  Run any plugin directly with /<codename> [args] or /tool <codename|tag> [args]"}
     if cmd == "/rack":
         vc = WORKSPACE_CFG.get("vault_cloud") or {}
         rk = avs_rack.build_rack_status_summary(SERVER_PORT, get_local_lan_ip(), bool(DLNA_SERVER.running), bool(vc.get("dlna_drop_only", False)), bool(vc.get("webdav_enabled", False)), LOCAL_INFERENCE_GUARD.stats())
@@ -9814,6 +9894,30 @@ def api_terminal_exec(payload: dict):
         if not arg:
             return {"ok": False, "output": "[USAGE] /sh <command>"}
         return {"ok": True, "output": run_silent_shell_command(arg)}
+    if cmd in ("/tool", "/run"):
+        if not arg:
+            return {"ok": False, "output": "[USAGE] /tool <codename|tag|tool_name> [args or JSON]  (or directly /<codename> [args])"}
+        _t_parts = arg.split(None, 1)
+        _t_key = _t_parts[0].strip().lstrip("@/")
+        _t_arg = _t_parts[1].strip() if len(_t_parts) > 1 else ""
+        _rt_t = _get_plugin_runtime()
+        _hit_t = _rt_t.resolve_command(_t_key)
+        if not _hit_t:
+            return {"ok": False, "output": f"[TOOL] No enabled custom tool matched '{_t_key}'. Run /plugins to view available @tags and /codenames."}
+        _args_t = _build_plugin_args_from_text(_rt_t, _hit_t["tool"], _t_arg)
+        _res_t = _rt_t.invoke_tool(_hit_t["tool"], _args_t, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+        if _res_t.ok:
+            return {"ok": True, "output": f"[TOOL {_hit_t['tool']}{(' · ' + _hit_t['codename']) if _hit_t.get('codename') else ''}]\n{str(_res_t.summary or _res_t.data or '(done)')}"}
+        return {"ok": False, "output": f"[TOOL ERROR · {_hit_t['tool']}] {_res_t.error or 'Execution failed'}"}
+    if cmd.startswith("/") and len(cmd) > 1:
+        _rt_d = _get_plugin_runtime()
+        _hit_d = _rt_d.resolve_command(cmd[1:])
+        if _hit_d:
+            _args_d = _build_plugin_args_from_text(_rt_d, _hit_d["tool"], arg)
+            _res_d = _rt_d.invoke_tool(_hit_d["tool"], _args_d, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+            if _res_d.ok:
+                return {"ok": True, "output": f"[{cmd}{(' · ' + _hit_d['codename']) if _hit_d.get('codename') else ''} -> {_hit_d['tool']}]\n{str(_res_d.summary or _res_d.data or '(done)')}"}
+            return {"ok": False, "output": f"[{cmd} ERROR] {_res_d.error or 'Execution failed'}"}
     return {"ok": False, "output": f"Unknown command '{cmd}'. Type /help for available commands."}
 
 OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes"}
@@ -11585,7 +11689,110 @@ def chat_stream(payload: dict):
             web_searched_this_turn = False
             low_msg = user_msg.lower()
 
-            is_gauntlet_req, gauntlet_active = is_tool_gauntlet_query(user_msg)
+            dir_prefix, dir_cmd, dir_arg = _parse_chat_tool_directive(user_msg)
+            at_handled = False
+            if dir_cmd:
+                if dir_prefix == "@" and dir_cmd == "web":
+                    at_handled = True
+                    q_at = dir_arg or clean_web_search_query(user_msg)
+                    if STATE["offline_mode"]:
+                        dynamic_turn_context += "[@web NOTE]: Offline Mode is ON. Ask the user to disable Offline Mode for live web search.\n"
+                    else:
+                        yield emit_step(f"🌐 @web — Searching live internet for '{q_at[:48]}'...")
+                        w_out = search_web(q_at)
+                        yield emit_workbench_io("web_search", f"vault.web({q_at!r})", w_out[:1600])
+                        dynamic_turn_context += f"[SYSTEM TOOL EXECUTED — @web LIVE SEARCH FOR '{q_at}' (DO NOT RE-RUN)]:\n{w_out}\n"
+                        web_searched_this_turn = True
+                elif dir_prefix == "@" and dir_cmd == "weather":
+                    at_handled = True
+                    w_city = dir_arg or (load_user_profile_card().get("location") or "").strip()
+                    if STATE["offline_mode"]:
+                        dynamic_turn_context += "[@weather NOTE]: Offline Mode is ON.\n"
+                    elif w_city:
+                        yield emit_step(f"🌦️ @weather — Fetching live conditions for '{w_city}'...")
+                        w_out = get_live_weather(w_city)
+                        yield emit_workbench_io("weather", f"vault.weather({w_city!r})", w_out[:1200])
+                        dynamic_turn_context += f"[REAL LIVE WEATHER DATA FOR '{w_city}' — REPORT THESE EXACT NUMBERS]:\n{w_out}\n"
+                    else:
+                        dynamic_turn_context += "[@weather NOTE]: No city supplied and no saved location in User Card. Ask the user which city to check.\n"
+                elif dir_prefix == "@" and dir_cmd == "pc":
+                    at_handled = True
+                    yield emit_step("💻 @pc — Reading live host telemetry & Studio status...")
+                    pc_info_j = json.dumps(get_pc_environment_info(), indent=2, ensure_ascii=False)
+                    yield emit_workbench_io("pc_info", "vault.pc_info()", pc_info_j[:1800])
+                    dynamic_turn_context += f"[SYSTEM TOOL EXECUTED — LIVE PC TELEMETRY (DO NOT GUESS)]:\n{pc_info_j}\n"
+                elif dir_prefix == "@" and dir_cmd == "screen":
+                    at_handled = True
+                    act_s = "list_windows" if "window" in dir_arg.lower() else "screenshot"
+                    yield emit_step(f"🖥️ @screen — OSWorld executing '{act_s}'...")
+                    os_res = execute_osworld_action(act_s, "")
+                    yield emit_workbench_io(f"osworld_{act_s}", f"vault.osworld({act_s!r})", str(os_res.get("summary") or ""))
+                    dynamic_turn_context += f"[SYSTEM TOOL EXECUTED — OSWORLD {act_s.upper()}]: {os_res.get('summary', '')}\n"
+                    if os_res.get("image_url"):
+                        generated_img_url = os_res["image_url"]
+                elif dir_prefix == "@" and dir_cmd == "lore":
+                    at_handled = True
+                    lq = dir_arg or user_msg
+                    yield emit_step(f"📖 @lore — Searching Priority PDFs & Lore for '{lq[:44]}'...")
+                    l_txt, l_lbls = retrieve_relevant_lore(lq, top_k=4)
+                    yield emit_workbench_io("lore_search", f"vault.lore({lq!r})", (l_txt or "No matching lore sections found.")[:1800])
+                    dynamic_turn_context += f"[SYSTEM TOOL EXECUTED — LORE & KNOWLEDGE VAULT ({', '.join(l_lbls) or 'no hits'})]:\n{l_txt or 'No matching passages found.'}\n"
+                elif dir_prefix == "@" and dir_cmd == "py":
+                    at_handled = True
+                    if dir_arg:
+                        yield emit_step("🐍 @py — Running Python snippet in killable Workbench sandbox...")
+                        py_r = avs_workbench.run_workbench_subprocess(
+                            code_str=dir_arg, temp_dir=TEMP_SESSION_DIR, port=SERVER_PORT,
+                            token=WORKBENCH_TOKEN, timeout_sec=30.0,
+                            trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"),
+                        )
+                        py_out = f"[PY ok={py_r.get('ok')} | {py_r.get('elapsed_sec')}s]\n{py_r.get('output')}"
+                        yield emit_workbench_io("workbench_py", dir_arg[:1200], py_out[:2500])
+                        dynamic_turn_context += f"[SYSTEM TOOL EXECUTED — @py WORKBENCH OUTPUT (DO NOT RE-RUN)]:\n{py_out}\n"
+                    else:
+                        dynamic_turn_context += "[@py NOTE]: No Python code provided after @py. Ask the user what snippet they want to run.\n"
+                elif dir_prefix == "@" and dir_cmd == "handoff":
+                    at_handled = True
+                    tgt_m = "roleplay" if any(k in dir_arg.lower() for k in ("roleplay", "rp", "lore")) else "assistant"
+                    WORKSPACE_CFG["workspace_mode"] = tgt_m
+                    STATE["workspace_mode"] = tgt_m
+                    save_workspace_config(WORKSPACE_CFG)
+                    STATE["ui_sync_needed"] = True
+                    yield emit_step(f"🔄 @handoff — Switched Studio workspace mode to '{tgt_m}'")
+                    dynamic_turn_context += f"[SYSTEM ACTION COMPLETED]: Workspace mode is now '{tgt_m}'. Confirm the switch cleanly.\n"
+                elif dir_prefix == "@" and dir_cmd == "spotify":
+                    dynamic_turn_context += f"[@spotify DIRECTIVE]: Use `vault.spotify(...)` in ```workbench to fulfill the user's Spotify request: {dir_arg or 'show current track'}\n"
+                elif not (dir_prefix == "@" and dir_cmd in ("gauntlet", "wings")):
+                    _rt_at = _get_plugin_runtime()
+                    _hit_at = _rt_at.resolve_command(dir_cmd)
+                    if _hit_at:
+                        at_handled = True
+                        _tool_nm = _hit_at["tool"]
+                        _cn_lbl = f" ({_hit_at['codename']})" if _hit_at.get("codename") else ""
+                        _p_args = _build_plugin_args_from_text(_rt_at, _tool_nm, dir_arg)
+                        if _tool_nm == "consult_council" and not _p_args.get("topic"):
+                            _p_args = {"topic": "Evaluate the current question from all 5 Council perspectives."}
+                        yield emit_step(f"🧩 {dir_prefix}{dir_cmd} — Executing custom tool '{_tool_nm}'{_cn_lbl}...")
+                        _p_res = _rt_at.invoke_tool(_tool_nm, _p_args, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+                        _p_out = str(_p_res.summary or _p_res.data or "") if _p_res.ok else f"[Plugin Error] {_p_res.error or 'Execution failed'}"
+                        yield emit_workbench_io(f"plugin:{_tool_nm}", f"vault.call_tool({_tool_nm!r}, {_p_args!r})", _p_out[:3500])
+                        _extra_inst = (
+                            "Present the key takeaways from the 5 advisors (Pros, Cons, Expansionist, Outsider, Executor), highlight the sharpest tension, and give a clear final recommendation."
+                            if _tool_nm == "consult_council"
+                            else "Present this real custom script output clearly and concisely."
+                        )
+                        dynamic_turn_context += (
+                            f"[SYSTEM TOOL EXECUTED — CUSTOM SCRIPT '{dir_prefix}{dir_cmd}' -> '{_tool_nm}' ALREADY COMPLETE (DO NOT RE-RUN!)]:\n"
+                            f"{_p_out}\n"
+                            f"Instruction: {_extra_inst}\n"
+                        )
+
+            if dir_prefix == "@" and dir_cmd in ("gauntlet", "wings"):
+                is_gauntlet_req = True
+                gauntlet_active = any(k in dir_arg.lower() for k in ("active", "full", "all"))
+                at_handled = True
+            else:
+                is_gauntlet_req, gauntlet_active = (False, False) if at_handled else is_tool_gauntlet_query(user_msg)
             if is_gauntlet_req:
                 g_mode_lbl = "Wings Full Active Gauntlet (21 checks)" if gauntlet_active else "Wings Full-Stack Self-Check (17 checks)"
                 yield emit_step(f"🧪 Launching Context-Safe Step-by-Step {g_mode_lbl}...")
@@ -11611,7 +11818,7 @@ def chat_stream(payload: dict):
                     "Reply in-character as yourself, give a quick witty rundown of what PASSED, what WARNED/SKIPPED (and why), and any FAILs.\n"
                 )
 
-            if not is_gauntlet_req and is_capability_or_api_query(user_msg):
+            if not is_gauntlet_req and not at_handled and is_capability_or_api_query(user_msg):
                 yield emit_step("🛠️ Injecting Live Workspace Tool, OSWorld & API Manifest (Lore DB bypassed)")
                 dynamic_turn_context += (
                     "[LIVE WORKSPACE CAPABILITIES & OSWORLD PC CONTROL MANIFEST]:\n"
@@ -11624,7 +11831,7 @@ def chat_stream(payload: dict):
                     "Instruction: Answer confidently and in-character as yourself.\n"
                 )
 
-            if not is_gauntlet_req and any(k in low_msg for k in ("take a screenshot", "screenshot my screen", "what is on my screen", "list open windows", "what windows are open")):
+            if not is_gauntlet_req and not at_handled and any(k in low_msg for k in ("take a screenshot", "screenshot my screen", "what is on my screen", "list open windows", "what windows are open")):
                 act = "list_windows" if "window" in low_msg and "screenshot" not in low_msg else "screenshot"
                 yield emit_step(f"🖥️ OSWorld Desktop Agent executing '{act}'...")
                 os_res = execute_osworld_action(act, "")
@@ -11638,7 +11845,7 @@ def chat_stream(payload: dict):
             if harvested_notes:
                 yield emit_step(f"📝 Auto-harvested Pseudo-Memory note: {', '.join(harvested_notes)}")
 
-            is_weather_q, weather_city = (False, "") if is_gauntlet_req else detect_weather_intent(user_msg)
+            is_weather_q, weather_city = (False, "") if (is_gauntlet_req or at_handled) else detect_weather_intent(user_msg)
             if not is_gauntlet_req and not is_weather_q and any("[user_location]" in h for h in harvested_notes):
                 prev_ctx = " ".join((t.get("content") or "").lower() for t in recent_turns[-4:-1])
                 if any(wk in prev_ctx for wk in ("weather", "climate", "rain", "forecast", "temperature")):
@@ -11651,7 +11858,7 @@ def chat_stream(payload: dict):
                     dynamic_turn_context += f"[REAL LIVE WEATHER DATA — REPORT THESE EXACT NUMBERS DIRECTLY]:\n{w_out}\n"
                 else:
                     dynamic_turn_context += "[WEATHER NOTE: The user has not saved their city/location yet. Ask them concisely what city they live in.]\n"
-            elif any(k in low_msg for k in ("search the web", "search online", "web search", "look up online", "look up through the internet", "latest news on", "google ")) and not STATE["offline_mode"]:
+            elif not at_handled and any(k in low_msg for k in ("search the web", "search online", "web search", "look up online", "look up through the internet", "latest news on", "google ")) and not STATE["offline_mode"]:
                 sq_auto = clean_web_search_query(user_msg)
                 yield emit_step(f"🌐 Pre-executing Clean Web Search for '{sq_auto[:45]}'...")
                 w_res_pre = search_web(sq_auto)

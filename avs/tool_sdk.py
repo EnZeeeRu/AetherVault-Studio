@@ -137,17 +137,22 @@ def avs_tool(
     aliases: Tuple[str, ...] = (),
     category: str = "custom",
     timeout: int = 15,
+    tag: str = "",
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorator marking a plugin function as an auto-registered AetherVault Studio tool."""
     def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         t_name = re.sub(r"[^a-zA-Z0-9_]", "_", str(name or fn.__name__).strip().lower()).strip("_") or fn.__name__.lower()
         t_tier = "full_pc" if str(trust_tier or "").strip().lower() == "full_pc" else "safe_auto"
         t_desc = (description or inspect.getdoc(fn) or f"Custom plugin tool '{t_name}'.").strip()
-        t_aliases = tuple(
-            re.sub(r"[^a-zA-Z0-9_]", "_", str(a).strip().lower()).strip("_")
-            for a in (aliases or ())
+        t_tag = re.sub(r"[^a-zA-Z0-9_-]", "", str(tag or "").strip().lower().lstrip("@/"))[:32]
+        _raw_al = list(aliases or ())
+        if t_tag and t_tag != t_name:
+            _raw_al.append(t_tag)
+        t_aliases = tuple(dict.fromkeys(
+            re.sub(r"[^a-zA-Z0-9_-]", "_", str(a).strip().lower().lstrip("@/")).strip("_")
+            for a in _raw_al
             if str(a).strip()
-        )
+        ))
         t_timeout = max(5, min(300, int(timeout or 15)))
         sig = inspect.signature(fn)
         fn._avs_tool_meta = {
@@ -156,6 +161,7 @@ def avs_tool(
             "description": t_desc[:320],
             "trust_tier": t_tier,
             "aliases": t_aliases,
+            "tag": t_tag,
             "category": str(category or "custom").strip().lower()[:32],
             "timeout": t_timeout,
             "accepts_vault": "vault" in sig.parameters,
@@ -480,12 +486,14 @@ class PluginRuntimeManager:
                     if isinstance(tmeta, dict):
                         if tmeta.get("trust_tier") == "full_pc":
                             highest_tier = "full_pc"
+                        _t_tag = str(tmeta.get("tag") or "").strip().lower()
                         decorated_tools.append({
                             "name": tmeta["name"],
                             "func_name": tmeta["func_name"],
                             "description": tmeta["description"],
                             "trust_tier": tmeta["trust_tier"],
                             "aliases": list(tmeta.get("aliases") or ()),
+                            "tag": _t_tag,
                             "category": tmeta.get("category", "custom"),
                             "timeout": int(tmeta.get("timeout", 15)),
                             "parameters": tmeta.get("parameters") or {"type": "object", "properties": {}, "required": []},
@@ -517,13 +525,25 @@ class PluginRuntimeManager:
                     api_vault_loader=self.api_vault_loader, mask_secrets=True,
                 )
 
+                _codename = str(pmeta.get("codename") or "").strip()[:32]
+                _codename_slug = re.sub(r"[^a-zA-Z0-9_-]", "", _codename.lower())
+                _raw_ptag = str(pmeta.get("tag") or pmeta.get("command_tag") or "").strip().lower().lstrip("@/")
+                _ptag = re.sub(r"[^a-zA-Z0-9_-]", "", _raw_ptag)[:32] or _codename_slug or mod_name.lower()
+                _slash_slug = _codename_slug or _ptag
+                for _td in decorated_tools:
+                    _td_tag = _td.get("tag") or (_ptag if len(decorated_tools) == 1 else _td["name"])
+                    _td["at_cmd"] = "@" + _td_tag
+                    _td["slash_cmd"] = "/" + (_slash_slug if (len(decorated_tools) == 1 or _td.get("tag") == _ptag) else _td["name"])
                 new_manifest[mod_name] = {
                     "ok": True,
                     "name": mod_name,
                     "file": py_file.name,
                     "enabled": enabled,
                     "title": str(pmeta.get("title") or mod_name.replace("_", " ").title())[:80],
-                    "codename": str(pmeta.get("codename") or "").strip()[:32],
+                    "codename": _codename,
+                    "tag": _ptag,
+                    "at_cmd": "@" + _ptag,
+                    "slash_cmd": "/" + _slash_slug,
                     "version": str(pmeta.get("version") or "1.0.0")[:24],
                     "author": str(pmeta.get("author") or "Local Developer")[:64],
                     "icon": str(pmeta.get("icon") or "🧩")[:8],
@@ -545,6 +565,9 @@ class PluginRuntimeManager:
                     "enabled": enabled,
                     "title": mod_name.replace("_", " ").title(),
                     "codename": "",
+                    "tag": mod_name.lower(),
+                    "at_cmd": "@" + mod_name.lower(),
+                    "slash_cmd": "/" + mod_name.lower(),
                     "version": "—",
                     "author": "—",
                     "icon": "⚠️",
@@ -567,6 +590,37 @@ class PluginRuntimeManager:
     def is_registered_plugin_tool(self, tool_name: str) -> bool:
         resolved = self.registry.resolve_name(tool_name) if self.registry is not None else (tool_name or "").strip().lower()
         return resolved in self._tool_bindings
+
+    def resolve_command(self, cmd_name: str) -> Optional[Dict[str, str]]:
+        """Resolves a @tag, /codename, /tag, tool name, alias, or module name to an enabled plugin tool."""
+        key = re.sub(r"[^a-zA-Z0-9_-]", "", str(cmd_name or "").strip().lower().lstrip("@/"))
+        if not key:
+            return None
+        for pname, entry in (self.manifest or {}).items():
+            if not entry.get("ok") or not entry.get("enabled"):
+                continue
+            for t in (entry.get("tools") or []):
+                t_tag = str(t.get("tag") or "").strip().lower()
+                if t_tag and t_tag == key:
+                    return {"plugin": pname, "tool": str(t["name"]), "codename": str(entry.get("codename") or ""), "tag": t_tag}
+        if self.is_registered_plugin_tool(key):
+            resolved = self.registry.resolve_name(key) if self.registry is not None else key
+            b = self._tool_bindings.get(resolved) or {}
+            pname = str(b.get("plugin") or "")
+            entry = (self.manifest or {}).get(pname) or {}
+            return {"plugin": pname, "tool": resolved, "codename": str(entry.get("codename") or ""), "tag": str(entry.get("tag") or resolved)}
+        for pname, entry in (self.manifest or {}).items():
+            if not entry.get("ok") or not entry.get("enabled"):
+                continue
+            p_tag = str(entry.get("tag") or "").strip().lower()
+            p_cn = re.sub(r"[^a-zA-Z0-9_-]", "", str(entry.get("codename") or "").strip().lower())
+            if key in (pname.lower(), p_tag, p_cn):
+                tools_l = entry.get("tools") or []
+                if not tools_l:
+                    continue
+                chosen = next((t for t in tools_l if str(t.get("tag") or "").lower() == p_tag), tools_l[0])
+                return {"plugin": pname, "tool": str(chosen["name"]), "codename": str(entry.get("codename") or ""), "tag": p_tag or str(chosen["name"])}
+        return None
 
     def get_tool_timeout(self, tool_name: str, default: int = 20) -> int:
         resolved = self.registry.resolve_name(tool_name) if self.registry is not None else (tool_name or "").strip().lower()
@@ -621,11 +675,14 @@ class PluginRuntimeManager:
             if not entry.get("ok") or not entry.get("enabled"):
                 continue
             for t in (entry.get("tools") or []):
-                hay = f"{pname} {entry.get('codename', '')} {entry.get('title', '')} {t['name']} {' '.join(t.get('aliases') or [])} {t.get('category', '')} {t.get('description', '')}".lower()
+                hay = f"{pname} {entry.get('codename', '')} {entry.get('tag', '')} {t.get('tag', '')} {entry.get('title', '')} {t['name']} {' '.join(t.get('aliases') or [])} {t.get('category', '')} {t.get('description', '')}".lower()
                 if not q or all(tok in hay for tok in q.split()):
                     hits.append({
                         "plugin": pname,
                         "codename": entry.get("codename", ""),
+                        "tag": t.get("tag") or entry.get("tag", ""),
+                        "at_cmd": t.get("at_cmd") or entry.get("at_cmd", ""),
+                        "slash_cmd": t.get("slash_cmd") or entry.get("slash_cmd", ""),
                         "name": t["name"],
                         "aliases": t.get("aliases") or [],
                         "trust_tier": t.get("trust_tier", "safe_auto"),
@@ -701,7 +758,8 @@ def verify_plugin_file(plugin_path: Path, timeout_sec: float = 15.0) -> Dict[str
         "    st_out = mod.self_test()\n"
         "pmeta = getattr(mod, 'PLUGIN_META', None) or {}\n"
         "cname = str(pmeta.get('codename') or '').strip()[:32] if isinstance(pmeta, dict) else ''\n"
-        "print(json.dumps({'ok': True, 'codename': cname, 'tools': tools, 'config_fields': len(schema), 'self_test': st_out}, ensure_ascii=False))\n"
+        "ptag = str(pmeta.get('tag') or pmeta.get('command_tag') or '').strip().lstrip('@/')[:32] if isinstance(pmeta, dict) else ''\n"
+        "print(json.dumps({'ok': True, 'codename': cname, 'tag': ptag, 'tools': tools, 'config_fields': len(schema), 'self_test': st_out}, ensure_ascii=False))\n"
     )
     t0 = time.perf_counter()
     try:
@@ -718,16 +776,19 @@ def verify_plugin_file(plugin_path: Path, timeout_sec: float = 15.0) -> Dict[str
         parsed = json.loads(last_line)
         t_list = parsed.get("tools") or []
         cname = str(parsed.get("codename") or "").strip()
+        ptag = str(parsed.get("tag") or "").strip().lower()
         cn_tag = f" · Codename: {cname}" if cname else ""
+        tg_tag = f" (@{ptag} | /{cname.lower() or ptag})" if (ptag or cname) else ""
         return {
             "ok": True,
             "file": p.name,
             "codename": cname,
+            "tag": ptag,
             "elapsed_sec": elapsed,
             "tools": t_list,
             "config_fields": int(parsed.get("config_fields") or 0),
             "self_test": parsed.get("self_test"),
-            "output": f"PASS ({elapsed}s){cn_tag} · Tools: {', '.join(t_list) if t_list else '(legacy)'} · Config fields: {parsed.get('config_fields', 0)}",
+            "output": f"PASS ({elapsed}s){cn_tag}{tg_tag} · Tools: {', '.join(t_list) if t_list else '(legacy)'} · Config fields: {parsed.get('config_fields', 0)}",
         }
     except subprocess.TimeoutExpired:
         return {"ok": False, "file": p.name, "error": f"Sandbox test timed out after {timeout_sec:.0f}s", "output": ""}

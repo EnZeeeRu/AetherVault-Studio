@@ -280,7 +280,9 @@ def main() -> int:
     assert updater.matches_sha256_tolerant(b"@echo off\r\nexit /b\r\n", hashlib.sha256(b"@echo off\nexit /b\n").hexdigest(), "Launch.bat")
     assert len(tool_sdk.normalize_config_schema([{"key": "rounds", "type": "slider", "min": 1, "max": 3, "default": 1}])) == 1
     _c_chk = tool_sdk.verify_plugin_file(ROOT / "custom_tools" / "council.py", timeout_sec=15.0)
-    assert _c_chk.get("ok") and _c_chk.get("codename") == "Parliament"
+    assert _c_chk.get("ok") and _c_chk.get("codename") == "Parliament" and _c_chk.get("tag") == "council"
+    _rt_smk = tool_sdk.PluginRuntimeManager(ROOT, custom_tools_dir=ROOT / "custom_tools"); _rt_smk.reload()
+    assert (_rt_smk.resolve_command("parliament") or {}).get("tool") == "consult_council" and (_rt_smk.resolve_command("courier") or {}).get("tool") == "ftp_drop_control"
     assert rack_ops.is_headless(["--headless"]) is True
     assert rack_ops.check_remote_bearer_auth("/status", {"authorization": "Bearer k1"}, expected_key="k1")[0] is True
     assert rack_ops.check_remote_bearer_auth("/status", {}, expected_key="k1")[1] == 401

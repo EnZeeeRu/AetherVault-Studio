@@ -34,6 +34,7 @@
       if (pillEl) {
         pillEl.textContent = 'Active: ' + (counts.active || 0) + ' · Disabled: ' + (counts.disabled || 0) + ' · Errors: ' + (counts.errors || 0) + ' · Tools: ' + (counts.tools || 0);
       }
+      if (typeof window.refreshAtCustomScripts === 'function') window.refreshAtCustomScripts(false);
       const names = Object.keys(_pluginsCache).sort();
       if (!names.length) {
         listEl.innerHTML = '<div style="font-size:0.78rem;color:#9ca3af;padding:12px;background:var(--bg);border:1px dashed var(--border);border-radius:10px;">No custom plugins found in <code>custom_tools/</code> yet. Copy <code>_template_tool.py</code> to get started!</div>';
@@ -51,7 +52,7 @@
         const tools = Array.isArray(p.tools) ? p.tools : [];
         const toolsHtml = tools.length
           ? '<div id="plugin-tools-' + _esc(pname) + '" style="display:none;margin-top:8px;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:0.74rem;">' +
-              tools.map(t => '<div style="margin-bottom:5px;"><code>' + _esc(t.name) + '</code> <span style="color:#9ca3af;">(' + _esc(t.timeout || 15) + 's · ' + _esc(t.trust_tier || 'safe_auto') + ')</span> — ' + _esc(t.description) + '</div>').join('') +
+              tools.map(t => '<div style="margin-bottom:5px;"><code>' + _esc(t.name) + '</code> ' + (t.at_cmd ? '<code style="color:#e9d5ff;">' + _esc(t.at_cmd) + '</code> ' : '') + (t.slash_cmd ? '<code style="color:#a7f3d0;">' + _esc(t.slash_cmd) + '</code> ' : '') + '<span style="color:#9ca3af;">(' + _esc(t.timeout || 15) + 's · ' + _esc(t.trust_tier || 'safe_auto') + ')</span> — ' + _esc(t.description) + '</div>').join('') +
             '</div>'
           : '';
         const errHtml = !ok && p.error
@@ -64,6 +65,8 @@
                 '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
                   '<strong style="font-size:0.9rem;color:#fff;">' + _esc(p.icon || '🧩') + ' ' + _esc(p.title || pname) + '</strong>' +
                   (p.codename ? '<span class="gear-pill" style="border-color:#ec4899;color:#f9a8d4;font-size:0.68rem;">🪶 ' + _esc(p.codename) + '</span>' : '') +
+                  (p.at_cmd ? '<span class="gear-pill" style="border-color:#a855f7;color:#e9d5ff;font-size:0.68rem;font-family:Consolas,monospace;" title="Chat @ tag trigger">' + _esc(p.at_cmd) + '</span>' : '') +
+                  (p.slash_cmd ? '<span class="gear-pill" style="border-color:#10b981;color:#a7f3d0;font-size:0.68rem;font-family:Consolas,monospace;" title="Direct /codename execution in Chat &amp; Web Terminal">' + _esc(p.slash_cmd) + '</span>' : '') +
                   '<span style="font-size:0.7rem;color:#9ca3af;">v' + _esc(p.version || '1.0.0') + ' · <code>' + _esc(p.file || (pname + '.py')) + '</code></span>' +
                   '<span class="gear-pill" style="border-color:' + badgeColor + ';color:' + badgeColor + ';font-size:0.68rem;">' + badgeText + '</span>' +
                   tierBadge +

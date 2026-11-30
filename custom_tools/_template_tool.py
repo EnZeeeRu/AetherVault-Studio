@@ -11,6 +11,7 @@ from avs.tool_sdk import avs_tool, get_vault
 PLUGIN_META = {
     "title": "Starter Greeter Plugin",
     "codename": "Feather",
+    "tag": "feather",
     "version": "1.0.0",
     "author": "Your Name",
     "icon": "🛠️",
@@ -31,6 +32,7 @@ CONFIG_SCHEMA = [
     aliases=("hello_plugin",),
     category="utility",
     timeout=15,
+    tag="feather",
 )
 def greet_user(name: str = "Creator", vault: Any = None) -> Dict[str, Any]:
     v = vault or get_vault()

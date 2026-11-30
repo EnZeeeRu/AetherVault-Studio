@@ -16,6 +16,7 @@ from avs.tool_sdk import avs_tool, get_vault
 PLUGIN_META = {
     "title": "The Council (5-Agent Debate)",
     "codename": "Parliament",
+    "tag": "council",
     "version": "1.0.0",
     "author": "Enzeru (EnZeeeRu)",
     "icon": "🏛️",
@@ -82,6 +83,7 @@ def _ask_seat(
     aliases=("council", "parliament", "ask_council", "debate_council"),
     category="reasoning",
     timeout=240,
+    tag="council",
 )
 def consult_council(topic: str, rounds: Optional[int] = None, vault: Any = None) -> Dict[str, Any]:
     """Runs Stage 1 (5 opening briefs) + Stage 2 (1-3 bounded discussion rounds) and returns a crisp dossier for final synthesis."""

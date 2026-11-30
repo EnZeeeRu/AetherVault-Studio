@@ -1035,6 +1035,184 @@
     color: #fef3c7;
     font-weight: 700;
   }
+  #leo-composer {
+    position: relative;
+  }
+  .avs-at-popover {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 6px;
+    width: min(410px, calc(100vw - 32px));
+    background: color-mix(in srgb, var(--sidebar) 97%, #000);
+    border: 1.5px solid var(--accent);
+    border-radius: 12px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85), 0 0 18px color-mix(in srgb, var(--accent) 26%, transparent);
+    z-index: 320;
+    overflow: hidden;
+    color: var(--text);
+  }
+  .avs-at-popover.open {
+    display: flex;
+    flex-direction: column;
+    animation: toastSlideIn 0.14s ease-out;
+  }
+  .avs-at-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 85%, #000);
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+  .avs-at-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .avs-at-mini-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    color: #cbd5e1;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.68rem;
+    cursor: pointer;
+  }
+  .avs-at-mini-btn:hover {
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .avs-at-body {
+    max-height: 224px;
+    overflow-y: auto;
+    padding: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
+  .avs-at-cat {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #9ca3af;
+    padding: 5px 8px 3px 8px;
+  }
+  .avs-at-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background 0.1s ease, border-color 0.1s ease;
+  }
+  .avs-at-item:hover,
+  .avs-at-item.active {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .avs-at-item-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+  .avs-at-ico {
+    font-size: 0.95rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+    width: 20px;
+    text-align: center;
+  }
+  .avs-at-cmd {
+    font-family: Consolas, monospace;
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .avs-at-desc {
+    font-size: 0.69rem;
+    color: #9ca3af;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .avs-at-badges {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .avs-at-badge {
+    font-size: 0.63rem;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(168, 85, 247, 0.16);
+    border: 1px solid rgba(168, 85, 247, 0.4);
+    color: #e9d5ff;
+    white-space: nowrap;
+  }
+  .avs-at-badge-slash {
+    font-family: Consolas, monospace;
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+  }
+  .avs-at-submenu-wrap {
+    border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 55%, #000);
+  }
+  .avs-at-submenu-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    background: transparent;
+    border: none;
+    color: #e5e7eb;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+  }
+  .avs-at-submenu-toggle:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .avs-at-submenu-scroll {
+    max-height: 184px;
+    overflow-y: auto;
+    padding: 3px 5px 6px 5px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
+  .avs-at-submenu-scroll::-webkit-scrollbar,
+  .avs-at-body::-webkit-scrollbar {
+    width: 6px;
+  }
+  .avs-at-submenu-scroll::-webkit-scrollbar-thumb,
+  .avs-at-body::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--accent) 55%, #4b5563);
+    border-radius: 999px;
+  }
+  .avs-at-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    border-top: 1px solid var(--border);
+    font-size: 0.65rem;
+    color: #9ca3af;
+    background: color-mix(in srgb, var(--sidebar) 90%, #000);
+  }
   .p-toast-close {
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid var(--border);
@@ -1533,6 +1711,28 @@
   <div id="leo-composer-wrap">
     <div id="leo-composer">
       <input type="file" id="attach-input" multiple accept=".txt,.md,.py,.json,.csv,.pdf,.png,.jpg,.jpeg,.webp,.gif,.avif" style="display:none" onchange="handleAttachment(this)">
+      <div class="avs-at-popover" id="leo-at-popover" role="listbox" aria-label="@ Commands Menu">
+        <div class="avs-at-head">
+          <span id="leo-at-head-title">⚡ @ Commands &amp; Custom Scripts</span>
+          <div class="avs-at-head-actions">
+            <button type="button" class="avs-at-mini-btn" onclick="refreshAtCustomScripts(true)" title="Rescan custom_tools/">↻ Scripts</button>
+            <button type="button" class="avs-at-mini-btn" onclick="closeAtCommandMenu(); openStudioModal('tab-plugins');" title="Open Plugins &amp; Custom Tools">⚙️ Plugins</button>
+            <button type="button" class="avs-at-mini-btn" onclick="closeAtCommandMenu()" title="Close">✖</button>
+          </div>
+        </div>
+        <div class="avs-at-body" id="leo-at-builtins-list"></div>
+        <div class="avs-at-submenu-wrap" id="leo-at-submenu-wrap">
+          <button type="button" class="avs-at-submenu-toggle" id="leo-at-submenu-btn" onclick="toggleAtCustomSubmenu()">
+            <span>🧩 Custom Scripts (<span id="leo-at-scripts-count">0</span>)</span>
+            <span id="leo-at-submenu-arrow">▾</span>
+          </button>
+          <div class="avs-at-submenu-scroll" id="leo-at-scripts-list"></div>
+        </div>
+        <div class="avs-at-foot">
+          <span>↑↓ Navigate · Enter/Tab Insert · /codename also runs tools</span>
+          <span id="leo-at-filter-pill">Type @ in chat</span>
+        </div>
+      </div>
       <div class="leo-popover" id="leo-skills-popover">
         <div class="leo-pop-scroll" id="leo-skills-scroll"></div>
         <div class="leo-pop-footer">
@@ -1570,6 +1770,7 @@
       <textarea id="user-input" rows="1" spellcheck="true" lang="en" placeholder="Message Aether... (Enter to send, Shift+Enter newline, Ctrl+V or drop files anywhere)" onkeydown="handleChatInputKeydown(event)" oninput="autoResizeChatInput(this)"></textarea>
       <div class="leo-bottom-row">
         <div class="leo-left-actions">
+          <button class="leo-icon-btn" id="leo-at-btn" onclick="toggleAtCommandMenu(event)" title="@ Commands &amp; Custom Scripts Submenu" style="font-weight:800;">@</button>
           <button class="leo-icon-btn" id="leo-slash-btn" onclick="toggleLeoPopover('leo-skills-popover', event)" title="Quick Actions &amp; Custom /Skills (Brave Leo style)">/</button>
           <button class="leo-icon-btn" id="leo-attach-btn" onclick="toggleLeoPopover('leo-attach-popover', event)" title="Attach Media, Vault Cloud, Screenshot, Art &amp; Voice">📎</button>
           <button class="leo-icon-btn" onclick="document.getElementById('attach-input').click()" title="Quick Upload Files or Full-Res Images">+</button>
@@ -8168,10 +8369,323 @@ function closeSpecPulseModal() {
       window.unlockFangEgg('emblem');
     }
   };
+  // =========================================================================
+  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v8.0.0 Aries)
+  // =========================================================================
+  const _AT_BUILTINS = [
+    { cmd: 'council',  icon: '🏛️', badge: 'Parliament', slash: '/parliament', desc: 'Convene the 5-Agent Council debate (Pros, Cons, Expansionist, Outsider, Executor)', hint: 'topic' },
+    { cmd: 'web',      icon: '🌐', badge: 'Live Web',   slash: '',            desc: 'Force live internet search & answer from real results', hint: 'query' },
+    { cmd: 'weather',  icon: '🌦️', badge: 'Forecast',   slash: '',            desc: 'Live weather & 2-day forecast for your city or saved pin', hint: 'city' },
+    { cmd: 'pc',       icon: '💻', badge: 'Telemetry',  slash: '',            desc: 'Inspect live PC specs, RAM, GPU, models & workspace status', hint: '' },
+    { cmd: 'gauntlet', icon: '🧪', badge: 'Self-Test',  slash: '/wings',      desc: 'Run step-by-step Tool Gauntlet (add "active" for full 21 checks)', hint: '' },
+    { cmd: 'screen',   icon: '🖥️', badge: 'OSWorld',    slash: '',            desc: 'Capture live desktop screenshot or list open windows', hint: '' },
+    { cmd: 'spotify',  icon: '🎵', badge: 'Music',      slash: '',            desc: 'Control Spotify playback, queue, or inspect current track', hint: 'action' },
+    { cmd: 'lore',     icon: '📖', badge: 'Knowledge',  slash: '',            desc: 'Search Priority PDFs & Lore vault chunks directly', hint: 'keywords' },
+    { cmd: 'py',       icon: '🐍', badge: 'Workbench',  slash: '/py',         desc: 'Execute a Python snippet directly in the killable sandbox', hint: 'code' },
+    { cmd: 'handoff',  icon: '🔄', badge: 'Mode',       slash: '',            desc: 'Switch workspace specialist mode (assistant or roleplay)', hint: 'assistant|roleplay' }
+  ];
+
+  let _atCustomScripts = [];
+  let _atScriptsLoaded = false;
+  let _atSubmenuOpen = true;
+  let _atActiveIdx = 0;
+  let _atVisibleItems = [];
+  let _atTriggerRange = null;
+
+  function _escAt(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  window.refreshAtCustomScripts = async function(forceReload = false) {
+    try {
+      const res = await fetch('/api/custom_tools?reload=' + (forceReload ? '1' : '0'));
+      const data = await res.json();
+      const plugs = (data && data.plugins) ? data.plugins : {};
+      const list = [];
+      Object.keys(plugs).sort().forEach(pkey => {
+        const entry = plugs[pkey] || {};
+        if (!entry.ok || !entry.enabled) return;
+        const icon = entry.icon || '🧩';
+        const codename = entry.codename || entry.file || pkey;
+        const pTag = String(entry.tag || pkey).replace(/^[@/]+/, '');
+        const pSlash = String(entry.slash_cmd || ('/' + pTag));
+        const tools = Array.isArray(entry.tools) ? entry.tools : [];
+        if (tools.length > 0) {
+          tools.forEach(t => {
+            const tname = String(t.name || '').trim();
+            if (!tname) return;
+            const tTag = String(t.tag || (tools.length === 1 ? pTag : tname)).replace(/^[@/]+/, '');
+            const tSlash = String(t.slash_cmd || (tools.length === 1 ? pSlash : ('/' + tname)));
+            list.push({
+              cmd: tTag,
+              toolName: tname,
+              icon: icon,
+              badge: codename,
+              slash: tSlash,
+              desc: String(t.description || entry.description || ('Custom script: ' + (entry.file || pkey))),
+              file: entry.file || (pkey + '.py'),
+              isCustom: true
+            });
+          });
+        } else {
+          list.push({
+            cmd: pTag,
+            toolName: pkey,
+            icon: icon,
+            badge: codename,
+            slash: pSlash,
+            desc: String(entry.description || ('Custom script: ' + (entry.file || pkey))),
+            file: entry.file || (pkey + '.py'),
+            isCustom: true
+          });
+        }
+      });
+      _atCustomScripts = list;
+      _atScriptsLoaded = true;
+      const pop = document.getElementById('leo-at-popover');
+      if (pop && pop.classList.contains('open')) {
+        _renderAtMenu(_currentAtFilter());
+      }
+    } catch (e) {}
+  };
+
+  function _currentAtFilter() {
+    const inp = document.getElementById('user-input');
+    if (!inp || !_atTriggerRange) return '';
+    const v = inp.value || '';
+    return v.slice(_atTriggerRange.start + 1, _atTriggerRange.end).trim().toLowerCase();
+  }
+
+  function _detectAtToken(inp) {
+    if (!inp) return null;
+    const pos = typeof inp.selectionStart === 'number' ? inp.selectionStart : (inp.value || '').length;
+    const before = (inp.value || '').slice(0, pos);
+    const m = before.match(/(^|\s)@([a-zA-Z0-9_-]{0,40})$/);
+    if (!m) return null;
+    return { start: pos - m[2].length - 1, end: pos, query: (m[2] || '').toLowerCase() };
+  }
+
+  function _renderAtMenu(filterText) {
+    const q = String(filterText || '').trim().toLowerCase();
+    const bBox = document.getElementById('leo-at-builtins-list');
+    const sBox = document.getElementById('leo-at-scripts-list');
+    const cntEl = document.getElementById('leo-at-scripts-count');
+    const arrEl = document.getElementById('leo-at-submenu-arrow');
+    const pillEl = document.getElementById('leo-at-filter-pill');
+    if (!bBox || !sBox) return;
+
+    const matchItem = (it) => {
+      if (!q) return true;
+      return (
+        it.cmd.toLowerCase().includes(q) ||
+        (it.toolName || '').toLowerCase().includes(q) ||
+        (it.badge || '').toLowerCase().includes(q) ||
+        (it.slash || '').toLowerCase().includes(q) ||
+        (it.desc || '').toLowerCase().includes(q) ||
+        (it.file || '').toLowerCase().includes(q)
+      );
+    };
+
+    const builtHits = _AT_BUILTINS.filter(matchItem);
+    const customHits = _atCustomScripts.filter(matchItem);
+
+    const showSub = _atSubmenuOpen || (q.length > 0 && customHits.length > 0);
+    sBox.style.display = showSub ? 'block' : 'none';
+    if (arrEl) arrEl.textContent = showSub ? '▾' : '▸';
+    if (cntEl) cntEl.textContent = String(q ? customHits.length : _atCustomScripts.length);
+    if (pillEl) pillEl.textContent = q ? ('Filter: @' + q) : 'Type @ in chat';
+
+    _atVisibleItems = [];
+    let bHtml = '<div class="avs-at-cat">Built-in Commands</div>';
+    if (!builtHits.length) {
+      bHtml += '<div style="padding:6px 9px;font-size:0.72rem;color:#9ca3af;">No built-in commands matched.</div>';
+    } else {
+      builtHits.forEach(it => {
+        const idx = _atVisibleItems.length;
+        _atVisibleItems.push(it);
+        bHtml += `
+          <div class="avs-at-item" data-at-idx="${idx}" onmousedown="event.preventDefault(); selectAtCommand(${idx});">
+            <div class="avs-at-item-main">
+              <span class="avs-at-ico">${_escAt(it.icon)}</span>
+              <div style="min-width:0;flex:1;">
+                <div class="avs-at-cmd">@${_escAt(it.cmd)}${it.hint ? ' <span style="color:#9ca3af;font-weight:400;">&lt;' + _escAt(it.hint) + '&gt;</span>' : ''}</div>
+                <div class="avs-at-desc">${_escAt(it.desc)}</div>
+              </div>
+            </div>
+            <div class="avs-at-badges">
+              ${it.slash ? '<span class="avs-at-badge avs-at-badge-slash" title="Also executable with slash">' + _escAt(it.slash) + '</span>' : ''}
+              <span class="avs-at-badge">${_escAt(it.badge)}</span>
+            </div>
+          </div>`;
+      });
+    }
+    bBox.innerHTML = bHtml;
+
+    let sHtml = '';
+    if (!customHits.length) {
+      sHtml = `<div style="padding:7px 9px;font-size:0.72rem;color:#9ca3af;">${_atCustomScripts.length ? 'No custom scripts matched.' : 'No enabled custom scripts found in custom_tools/.'}</div>`;
+    } else {
+      customHits.forEach(it => {
+        const idx = _atVisibleItems.length;
+        _atVisibleItems.push(it);
+        sHtml += `
+          <div class="avs-at-item" data-at-idx="${idx}" onmousedown="event.preventDefault(); selectAtCommand(${idx});">
+            <div class="avs-at-item-main">
+              <span class="avs-at-ico">${_escAt(it.icon)}</span>
+              <div style="min-width:0;flex:1;">
+                <div class="avs-at-cmd">@${_escAt(it.cmd)}${it.toolName && it.toolName !== it.cmd ? ' <span style="color:#9ca3af;font-weight:400;font-size:0.68rem;">(' + _escAt(it.toolName) + ')</span>' : ''}</div>
+                <div class="avs-at-desc">${_escAt(it.desc)}</div>
+              </div>
+            </div>
+            <div class="avs-at-badges">
+              ${it.slash ? '<span class="avs-at-badge avs-at-badge-slash" title="Run directly with ' + _escAt(it.slash) + '">' + _escAt(it.slash) + '</span>' : ''}
+              <span class="avs-at-badge" style="background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4);color:#bae6fd;">${_escAt(it.badge)}</span>
+            </div>
+          </div>`;
+      });
+    }
+    sBox.innerHTML = sHtml;
+
+    if (_atActiveIdx >= _atVisibleItems.length) _atActiveIdx = 0;
+    _highlightAtItem();
+  }
+
+  function _highlightAtItem() {
+    const pop = document.getElementById('leo-at-popover');
+    if (!pop) return;
+    pop.querySelectorAll('.avs-at-item').forEach(el => {
+      const idx = Number(el.getAttribute('data-at-idx'));
+      const on = idx === _atActiveIdx;
+      el.classList.toggle('active', on);
+      if (on && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  window.openAtCommandMenu = function(filterText = '') {
+    const pop = document.getElementById('leo-at-popover');
+    if (!pop) return;
+    ['leo-skills-popover', 'leo-attach-popover'].forEach(pid => {
+      const el = document.getElementById(pid);
+      if (el) { el.classList.remove('open'); el.style.display = ''; }
+    });
+    pop.classList.add('open');
+    _atActiveIdx = 0;
+    _renderAtMenu(filterText);
+    if (!_atScriptsLoaded) window.refreshAtCustomScripts(false);
+  };
+
+  window.closeAtCommandMenu = function() {
+    const pop = document.getElementById('leo-at-popover');
+    if (pop) pop.classList.remove('open');
+    _atTriggerRange = null;
+  };
+
+  window.toggleAtCommandMenu = function(ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const pop = document.getElementById('leo-at-popover');
+    if (!pop) return;
+    if (pop.classList.contains('open')) {
+      window.closeAtCommandMenu();
+      return;
+    }
+    _atTriggerRange = null;
+    window.openAtCommandMenu('');
+    window.refreshAtCustomScripts(false);
+  };
+
+  window.toggleAtCustomSubmenu = function() {
+    _atSubmenuOpen = !_atSubmenuOpen;
+    _renderAtMenu(_currentAtFilter());
+  };
+
+  window.selectAtCommand = function(idx) {
+    const it = _atVisibleItems[idx];
+    const inp = document.getElementById('user-input');
+    if (!it || !inp) return;
+    const insertTxt = '@' + it.cmd + ' ';
+    const val = inp.value || '';
+    if (_atTriggerRange) {
+      const before = val.slice(0, _atTriggerRange.start);
+      const after = val.slice(_atTriggerRange.end);
+      inp.value = before + insertTxt + after.replace(/^\s+/, '');
+      const nextPos = before.length + insertTxt.length;
+      inp.focus();
+      inp.setSelectionRange(nextPos, nextPos);
+    } else {
+      const trimmed = val.trimStart();
+      if (/^@[a-zA-Z0-9_-]+\s*/.test(trimmed)) {
+        inp.value = insertTxt + trimmed.replace(/^@[a-zA-Z0-9_-]+\s*/, '');
+      } else {
+        inp.value = insertTxt + val;
+      }
+      const nextPos = insertTxt.length;
+      inp.focus();
+      inp.setSelectionRange(nextPos, nextPos);
+    }
+    if (typeof autoResizeChatInput === 'function') autoResizeChatInput(inp);
+    window.closeAtCommandMenu();
+  };
+
+  function _bindAtPaletteListeners() {
+    const inp = document.getElementById('user-input');
+    if (!inp || inp._avsAtBound) return;
+    inp._avsAtBound = true;
+
+    inp.addEventListener('input', () => {
+      const tok = _detectAtToken(inp);
+      if (tok) {
+        _atTriggerRange = tok;
+        window.openAtCommandMenu(tok.query);
+      } else {
+        const pop = document.getElementById('leo-at-popover');
+        if (pop && pop.classList.contains('open') && _atTriggerRange) {
+          window.closeAtCommandMenu();
+        }
+      }
+    });
+
+    inp.addEventListener('keydown', (e) => {
+      const pop = document.getElementById('leo-at-popover');
+      if (!pop || !pop.classList.contains('open')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        window.closeAtCommandMenu();
+        return;
+      }
+      if (!_atVisibleItems.length) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        _atActiveIdx = (_atActiveIdx + 1) % _atVisibleItems.length;
+        _highlightAtItem();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        _atActiveIdx = (_atActiveIdx - 1 + _atVisibleItems.length) % _atVisibleItems.length;
+        _highlightAtItem();
+      } else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        window.selectAtCommand(_atActiveIdx);
+      }
+    }, true);
+
+    document.addEventListener('click', (e) => {
+      const pop = document.getElementById('leo-at-popover');
+      const btn = document.getElementById('leo-at-btn');
+      if (!pop || !pop.classList.contains('open')) return;
+      if (pop.contains(e.target) || (btn && btn.contains(e.target)) || e.target === inp) return;
+      window.closeAtCommandMenu();
+    });
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
+    _bindAtPaletteListeners();
     setTimeout(() => {
       if (typeof window.refreshRackOpsCard === 'function') window.refreshRackOpsCard();
       if (typeof window.syncThermalEcoUI === 'function') window.syncThermalEcoUI();
+      if (typeof window.refreshAtCustomScripts === 'function') window.refreshAtCustomScripts(false);
     }, 900);
   });
 })();

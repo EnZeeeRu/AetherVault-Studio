@@ -13,6 +13,7 @@ from avs.tool_sdk import avs_tool, get_vault
 PLUGIN_META = {
     "title": "LAN FTP Media Drop (Optional)",
     "codename": "Courier",
+    "tag": "courier",
     "version": "1.0.0",
     "author": "AetherVault Studio",
     "icon": "📡",
@@ -31,13 +32,13 @@ CONFIG_SCHEMA = [
 _STATE: Dict[str, Any] = {"server": None, "thread": None, "port": 2121, "folder": "dlna_media"}
 
 
-@avs_tool(name="ftp_drop_status", description="Check whether the optional LAN FTP media drop server is running.", trust_tier="safe_auto", category="media", timeout=10)
+@avs_tool(name="ftp_drop_status", description="Check whether the optional LAN FTP media drop server is running.", trust_tier="safe_auto", category="media", timeout=10, tag="courier_status")
 def ftp_drop_status() -> Dict[str, Any]:
     running = bool(_STATE.get("server") is not None and _STATE.get("thread") and _STATE["thread"].is_alive())
     return {"ok": True, "running": running, "port": _STATE.get("port", 2121), "folder": _STATE.get("folder", "dlna_media"), "summary": f"FTP Drop is {'ON' if running else 'OFF'} (port {_STATE.get('port', 2121)})."}
 
 
-@avs_tool(name="ftp_drop_control", description="Start or stop the optional LAN FTP drop server (action='start' or 'stop').", trust_tier="full_pc", category="media", timeout=15)
+@avs_tool(name="ftp_drop_control", description="Start or stop the optional LAN FTP drop server (action='start', 'stop', or 'status').", trust_tier="full_pc", aliases=("courier", "ftp_drop"), category="media", timeout=15, tag="courier")
 def ftp_drop_control(action: str = "status", vault: Any = None) -> Dict[str, Any]:
     act = str(action or "status").strip().lower()
     if act == "status":

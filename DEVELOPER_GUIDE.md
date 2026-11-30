@@ -20,6 +20,8 @@ from avs.tool_sdk import avs_tool, get_vault
 
 PLUGIN_META = {
     "title": "Dice & Oracle",
+    "codename": "Oracle",
+    "tag": "dice",
     "version": "1.0.0",
     "author": "Your Handle",
     "icon": "🎲",
@@ -38,6 +40,7 @@ CONFIG_SCHEMA = [
     aliases=("dice", "roll"),
     category="roleplay",
     timeout=15,
+    tag="dice",
 )
 def roll_dice(count: int = 1, sides: int = 0, vault=None) -> dict:
     import random
@@ -69,9 +72,11 @@ python -m avs.tool_sdk test custom_tools/dice_oracle.py
 
 ## 2. Anatomy of an Aries Plugin
 
-### `PLUGIN_META` (Optional Dict — Supports Custom Tool Codenames!)
-Controls how your plugin card renders inside **Settings → 🧩 Plugins & Custom Tools**:
-`title`, `codename` *(optional short badge shown as `🪶 <Codename>` on the plugin card, searchable via `vault.toolbox.search()`, and printed by CLI tests — e.g. `"Parliament"` on `council.py`, `"Courier"` on `ftp_drop.py`, `"Feather"` on `_template_tool.py`)*, `version`, `author`, `icon`, `category`, `description`.
+### `PLUGIN_META` (Optional Dict — Developer Custom `tag` & `codename`!)
+Controls how your plugin card renders inside **Settings → 🧩 Plugins & Custom Tools** and how users invoke it from Chat or Web Terminal:
+* `title`, `version`, `author`, `icon`, `category`, `description`
+* `codename` — Optional short badge shown as `🪶 <Codename>` on the plugin card and automatically wired as a direct **`/<codename> [args]`** execution command in both Chat and Web Terminal (e.g., `/parliament <topic>` for `council.py`, `/courier status` for `ftp_drop.py`, `/feather` for `_template_tool.py`).
+* `tag` — Optional developer-defined command tag (normalized lowercase `[a-z0-9_-]`) that registers your script under **`@<tag>`** in the Composer **`@` Command Palette** (inside the scrollable **🧩 Custom Scripts** submenu) and as `/<tag>`. Defaults cleanly to `codename.lower()` or the filename stem if omitted.
 
 ### `@avs_tool(...)` Decorator Options
 | Parameter | Default | Purpose |
@@ -82,6 +87,7 @@ Controls how your plugin card renders inside **Settings → 🧩 Plugins & Custo
 | `aliases` | `()` | Short alternate names the AI might guess (e.g., `("council", "debate")`). |
 | `category` | `"custom"` | Keyword bucket searched by `vault.toolbox.search("keyword")`. |
 | `timeout` | `15` | Execution ceiling in seconds (`5`–`300`; raise for multi-round LLM tools like `council.py`). |
+| `tag` | `""` | Optional per-tool `@<tag>` / `/<tag>` trigger for multi-tool plugins (defaults to `PLUGIN_META["tag"]` for single-tool scripts). |
 
 ### Tier 1 Declarative `CONFIG_SCHEMA` Popup Fields
 Declare a `CONFIG_SCHEMA = [...]` list to automatically generate a **⚙️ Configure** popup in Studio:
@@ -115,7 +121,10 @@ Accept `vault=None` as a parameter **or** call `from avs.tool_sdk import get_vau
 
 Understanding how AetherVault Studio connects your Python function to the running AI guarantees it works on the first try:
 
-### A. Four Ways AVS Invokes Your Plugin
+### A. Five Ways AVS Invokes Your Plugin
+0. **Direct `@<tag>` Command Palette & `/<codename>` Execution (Zero LLM Guesswork!):**
+   * Type **`@`** in Chat (or click the **`@`** button beside `/`) to pick your script from the scrollable **🧩 Custom Scripts** submenu (`@council <topic>`, `@courier status`, `@dice 2`), **or** type **`/<codename> [args]`** (`/parliament <topic>`, `/oracle 2`, `/tool oracle 2`) in **Chat or Web Terminal**.
+   * AVS automatically routes directly to Operator Mode, maps plain text or JSON `{...}` onto your declared parameter schema, executes the plugin deterministically, and feeds the real output straight into synthesis!
 1. **Recommended (Python Workbench via `vault.call_tool`):**
    ```python
    print(vault.call_tool("roll_dice", {"count": 2, "sides": 20}))
