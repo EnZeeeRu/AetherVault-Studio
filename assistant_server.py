@@ -9630,11 +9630,21 @@ def api_terminal_exec(payload: dict):
     if cmd == "/telegram":
         return {"ok": True, "output": f"[TELEGRAM BRIDGE] Status: {STATE.get('telegram_status')} | Active: {TELEGRAM_QUEUE_STATE.get('active')} | Queued: {TELEGRAM_QUEUE_STATE.get('queued')} | Step: {TELEGRAM_QUEUE_STATE.get('last_step')}"}
     if cmd in ("/snoot", "/anon"):
-        return {"ok": True, "image_url": "/custom_assets/fang_kilroy.png", "output": (
+        if arg.lower() == "reset":
+            return {"ok": True, "reset_eggs": True, "output": "🪶 [EASTER EGG TRACKER] Achievement progress cleared (0/4). Happy hunting!"}
+        return {"ok": True, "image_url": "/avs_ui/fang_kilroy.png", "easter_egg": "terminal", "output": (
             ">be me\n"
             ">build a 100% local portable AI workstation from scratch\n"
             ">somehow still ends up with feathers in the source code\n"
             ">check VRAM temps, sip cheap coffee, ship v" + APP_VERSION + " " + APP_CODENAME + " anyway\n"
+            "Fang was here."
+        )}
+    if cmd == "/quill":
+        if arg.lower() == "reset":
+            return {"ok": True, "reset_eggs": True, "output": "🪶 [EASTER EGG TRACKER] Achievement progress cleared (0/4). Happy hunting!"}
+        return {"ok": True, "image_url": "/avs_ui/fang_kilroy.png", "easter_egg": "source", "output": (
+            "🪶 [VIEW-SOURCE VERIFIED] You actually popped the hood and read the raw source.\n"
+            "Go drink water, check your VRAM temps, and respect the feathers.\n"
             "Fang was here."
         )}
     if cmd in ("/wings", "/gauntlet", "/selftest"):
@@ -10589,7 +10599,14 @@ def upload_custom_asset(payload: dict):
 @app.get("/custom_asset/{filename}")
 @app.get("/custom_assets/{filename}")
 def serve_custom_asset(filename: str):
-    fpath = ASSETS_DIR / Path(filename).name
+    safe = Path(filename).name
+    fpath = ASSETS_DIR / safe
+    if not fpath.exists():
+        for _alt_dir in (CODE_DIR / "custom_assets", UI_ASSETS_DIR):
+            _cand = _alt_dir / safe
+            if _cand.exists() and _cand.is_file():
+                fpath = _cand
+                break
     if not fpath.exists():
         raise HTTPException(404, "Asset not found")
     return FileResponse(str(fpath), media_type=avs_cloud_files.guess_mime(fpath), headers={"Cache-Control": "no-cache"})
@@ -10607,7 +10624,7 @@ def serve_avs_ui_asset(filename: str):
     fpath = UI_ASSETS_DIR / safe
     if not fpath.exists() or not fpath.is_file():
         raise HTTPException(404, "UI asset not found")
-    mime = "text/css; charset=utf-8" if safe.endswith(".css") else ("application/javascript; charset=utf-8" if safe.endswith(".js") else "application/octet-stream")
+    mime = "text/css; charset=utf-8" if safe.endswith(".css") else ("application/javascript; charset=utf-8" if safe.endswith(".js") else avs_cloud_files.guess_mime(fpath))
     return FileResponse(str(fpath), media_type=mime, headers={"Cache-Control": "no-cache"})
 
 @app.post("/parse_attachment")
@@ -15020,8 +15037,10 @@ def api_web_search_explore(payload: dict):
         return search_res
 
     results = list(search_res.get("results") or [])
+    search_easter_egg = ""
     # Cheeky Pterodactyl Easter Egg: slip https://snootgame.xyz/ right into visible web search results
     if mode == "web" and re.search(r"\b(?:pterodactyl\w*|pterosaur\w*|pterod[aá]ctil\w*|pteranodon\w*)", q, re.IGNORECASE):
+        search_easter_egg = "search"
         if not any("snootgame.xyz" in str(r.get("url") or "").lower() for r in results):
             snoot_card = {
                 "index": 1,
@@ -15031,7 +15050,7 @@ def api_web_search_explore(payload: dict):
                 "snippet": "Fang was here. Official home of Snoot Game — Volcano High, indie soundtrack, and one famously spiky pterodactyl.",
                 "source": "snootgame.xyz",
                 "date": "",
-                "image_url": "/custom_assets/fang_kilroy.png",
+                "image_url": "/avs_ui/fang_kilroy.png",
             }
             ins_at = min(2, len(results))
             results.insert(ins_at, snoot_card)
@@ -15089,6 +15108,7 @@ def api_web_search_explore(payload: dict):
         "needs_ddgs_upgrade": bool(search_res.get("needs_ddgs_upgrade", False)),
         "overview": overview,
         "overview_source": overview_source,
+        "easter_egg": search_easter_egg,
         "elapsed_sec": round(time.time() - t0, 2),
     }
 

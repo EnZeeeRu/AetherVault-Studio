@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Fang was here. If you're reading this, go drink water and check your VRAM temps. -->
+<!-- Fang was here. If you're reading this, go drink water, check your VRAM temps, and type /quill in the Web Terminal to claim your View-Source achievement. -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -987,6 +987,51 @@
     border-color: #ef4444;
     border-left-color: #ef4444;
     background: color-mix(in srgb, #7f1d1d 32%, var(--sidebar));
+  }
+  .p-toast.toast-achievement {
+    border-color: #a855f7;
+    border-left: 5px solid #f59e0b;
+    background: linear-gradient(135deg, color-mix(in srgb, #3b0764 70%, var(--sidebar)), color-mix(in srgb, #1e1b4b 85%, #000));
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85), 0 0 18px rgba(168, 85, 247, 0.35);
+  }
+  .p-toast.toast-achievement-master {
+    border-color: #fbbf24;
+    border-left: 5px solid #fde047;
+    background: linear-gradient(135deg, color-mix(in srgb, #78350f 65%, var(--sidebar)), color-mix(in srgb, #3b0764 75%, #000));
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.9), 0 0 26px rgba(251, 191, 36, 0.45);
+  }
+  .avs-egg-toast-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .avs-egg-toast-img {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+  }
+  .avs-egg-pips {
+    display: flex;
+    gap: 5px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .avs-egg-pip {
+    font-size: 0.66rem;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    color: #9ca3af;
+  }
+  .avs-egg-pip.unlocked {
+    border-color: rgba(251, 191, 36, 0.65);
+    background: rgba(245, 158, 11, 0.22);
+    color: #fef3c7;
+    font-weight: 700;
   }
   .p-toast-close {
     background: rgba(255, 255, 255, 0.08);
@@ -7113,6 +7158,9 @@ async function runWebTerminalCmd(presetCmd) {
     });
     const data = await res.json();
     out.innerText = out.innerText.replace(/\n⏳ Running\.\.\.$/, '') + `\n${data.output || '(done)'}\n`;
+    if (data && data.reset_eggs && typeof window.resetFangEggTracker === 'function') {
+      window.resetFangEggTracker();
+    }
     if (data && data.image_url) {
       const oldEgg = out.querySelector('.avs-term-egg-img');
       if (oldEgg) oldEgg.remove();
@@ -7120,8 +7168,11 @@ async function runWebTerminalCmd(presetCmd) {
       eggImg.src = data.image_url;
       eggImg.alt = 'Fang Kilroy';
       eggImg.className = 'avs-term-egg-img';
-      eggImg.style.cssText = 'display:block;max-width:112px;max-height:112px;margin:6px 0 2px 0;border-radius:8px;background:rgba(255,255,255,0.06);padding:4px;';
+      eggImg.style.cssText = 'display:block;width:96px;height:96px;object-fit:contain;margin:6px 0 2px 0;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.75));';
       out.appendChild(eggImg);
+    }
+    if (data && data.easter_egg && typeof window.unlockFangEgg === 'function') {
+      window.unlockFangEgg(data.easter_egg);
     }
     out.scrollTop = out.scrollHeight;
     if (cmd.startsWith('/toggle') || cmd.startsWith('/inject') || cmd.startsWith('/update')) refreshStatus();
@@ -7968,6 +8019,132 @@ function closeSpecPulseModal() {
       if (glEl && d.gpu_layers_mode) glEl.value = String(d.gpu_layers_mode);
     } catch (e) {}
   };
+  const _EGG_STORE_KEY = 'avs_fang_eggs_v1';
+  const _EGG_PNG = '/avs_ui/fang_kilroy.png';
+  const _EGG_CATALOG = {
+    emblem:   { label: 'Emblem',   title: 'Forged in the Trenches',  desc: 'Fang was here — Long live 4chan. Forged in the trenches, polished for the vault.' },
+    terminal: { label: 'Terminal', title: 'Greentext Enjoyer',       desc: 'Found the secret terminal whisper. Feathers confirmed in the source code.' },
+    search:   { label: 'Search',   title: 'Snoot Sniffer',           desc: 'Searched for a pterodactyl and found one famously spiky bird.' },
+    source:   { label: 'Source',   title: 'View-Source Archaeologist', desc: 'Popped the hood, read the raw source, and claimed /quill.' }
+  };
+  const _EGG_ORDER = ['emblem', 'terminal', 'search', 'source'];
+
+  function _readUnlockedEggs() {
+    try {
+      const raw = localStorage.getItem(_EGG_STORE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return [];
+      return _EGG_ORDER.filter(k => arr.includes(k));
+    } catch (e) {
+      return [];
+    }
+  }
+  function _saveUnlockedEggs(list) {
+    try { localStorage.setItem(_EGG_STORE_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function _renderEggPipsHtml(unlockedList) {
+    return '<div class="avs-egg-pips">' + _EGG_ORDER.map(k => {
+      const hit = unlockedList.includes(k);
+      return `<span class="avs-egg-pip${hit ? ' unlocked' : ''}">${hit ? '✓ ' : '○ '}${_EGG_CATALOG[k].label}</span>`;
+    }).join('') + '</div>';
+  }
+  window.resetFangEggTracker = function() {
+    try { localStorage.removeItem(_EGG_STORE_KEY); } catch (e) {}
+    if (typeof dismissPersistentToast === 'function') {
+      _EGG_ORDER.forEach(k => dismissPersistentToast('egg_' + k));
+      dismissPersistentToast('egg_master');
+    }
+  };
+  window.unlockFangEgg = function(eggId) {
+    if (!_EGG_CATALOG[eggId]) return;
+    const unlocked = _readUnlockedEggs();
+    const isNew = !unlocked.includes(eggId);
+    if (isNew) {
+      unlocked.push(eggId);
+      _saveUnlockedEggs(unlocked);
+    }
+    const meta = _EGG_CATALOG[eggId];
+    const count = unlocked.length;
+    const total = _EGG_ORDER.length;
+    const tid = 'egg_' + eggId;
+    const heading = isNew
+      ? `🏆 Achievement Unlocked! (${count}/${total})`
+      : `🪶 Easter Egg Found (${count}/${total})`;
+    const bodyHtml = `
+      <div class="avs-egg-toast-row">
+        <img src="${_EGG_PNG}" alt="Fang Kilroy" class="avs-egg-toast-img">
+        <div style="min-width:0;">
+          <div style="font-weight:700; color:#fde68a; font-size:0.78rem;">${meta.title}</div>
+          <div style="color:#e5e7eb; margin-top:2px;">${meta.desc}</div>
+          ${_renderEggPipsHtml(unlocked)}
+        </div>
+      </div>
+    `;
+    if (typeof upsertPersistentToast === 'function') {
+      upsertPersistentToast(tid, 'toast-achievement', heading, bodyHtml, false);
+      window._eggToastTimers = window._eggToastTimers || {};
+      clearTimeout(window._eggToastTimers[tid]);
+      window._eggToastTimers[tid] = setTimeout(() => {
+        if (typeof dismissPersistentToast === 'function') dismissPersistentToast(tid);
+      }, 9500);
+    }
+    if (count >= total && typeof upsertPersistentToast === 'function') {
+      const masterBody = `
+        <div class="avs-egg-toast-row">
+          <img src="${_EGG_PNG}" alt="Fang Kilroy" class="avs-egg-toast-img" style="width:64px;height:64px;filter:drop-shadow(0 0 10px rgba(251,191,36,0.75));">
+          <div style="min-width:0;">
+            <div style="font-weight:700; color:#fef08a; font-size:0.8rem;">Congratulations, Vault Hunter!</div>
+            <div style="color:#f3f4f6; margin-top:2px;">You tracked down all 4 hidden Easter eggs in AetherVault Studio. Fang was here.</div>
+            ${_renderEggPipsHtml(unlocked)}
+          </div>
+        </div>
+      `;
+      setTimeout(() => {
+        upsertPersistentToast('egg_master', 'toast-achievement-master', '👑 ALL 4/4 EASTER EGGS FOUND!', masterBody, false);
+      }, 320);
+    }
+  };
+
+  function _stampKilroyOnSearchCard() {
+    const list = document.getElementById('web-results-list');
+    if (!list || list.querySelector('.avs-egg-card-thumb')) return;
+    const nodes = Array.from(list.querySelectorAll('div, article, li'));
+    const hasBoth = (el) => {
+      const t = (el.textContent || '').toLowerCase();
+      return t.includes('snootgame.xyz') && t.includes('fang was here');
+    };
+    const target = nodes.find(el => hasBoth(el) && !Array.from(el.children || []).some(hasBoth));
+    if (!target) return;
+    const img = document.createElement('img');
+    img.src = _EGG_PNG;
+    img.alt = 'Fang Kilroy';
+    img.className = 'avs-egg-card-thumb';
+    img.style.cssText = 'float:right;width:54px;height:54px;object-fit:contain;margin:2px 0 4px 8px;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.65));';
+    target.insertBefore(img, target.firstChild);
+  }
+
+  // Lightweight fetch watcher for Online Search Easter Egg
+  if (!window._avsEggFetchHooked && typeof window.fetch === 'function') {
+    window._avsEggFetchHooked = true;
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = async function(...args) {
+      const resp = await _origFetch(...args);
+      try {
+        const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url ? args[0].url : '');
+        if (u && u.includes('/api/web_search/query')) {
+          resp.clone().json().then(d => {
+            if (d && d.easter_egg === 'search') {
+              window.unlockFangEgg('search');
+              setTimeout(_stampKilroyOnSearchCard, 90);
+              setTimeout(_stampKilroyOnSearchCard, 300);
+            }
+          }).catch(() => {});
+        }
+      } catch (e) {}
+      return resp;
+    };
+  }
+
   let _ariesEmblemTaps = 0;
   let _ariesEmblemResetTimer = null;
   window.tapAriesEmblemEgg = function() {
@@ -7986,9 +8163,7 @@ function closeSpecPulseModal() {
         sub.style.color = '#fde68a';
         sub.innerHTML = '🪶 <b>Fang was here — Long live 4chan</b> · Forged in the trenches, polished for the vault.';
       }
-      if (typeof showToast === 'function') {
-        showToast('🪶 Fang was here. Long live 4chan — Forged in the trenches, polished for the vault.', 'info');
-      }
+      window.unlockFangEgg('emblem');
     }
   };
   window.addEventListener('DOMContentLoaded', () => {

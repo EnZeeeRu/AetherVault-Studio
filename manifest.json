@@ -13,10 +13,10 @@
     "Launch.bat": "415600c00cf5014fbc053e1ad0fcd6fc8f78e039d8e01095d2f399a1f17d73ec",
     "Launch.sh": "e1fd0734f10ab4114e6d699056d465cb88cbea78e38a8f434eb6387398bc50c8",
     "manager.py": "77815706cf5669ad52ae6802b35ced6cf1e5fde2389049fb7dd9fde7b669ee04",
-    "assistant_server.py": "0f64389ae1f5dd53d8658518c0735229b11c7c518d984b594f97826f8247825e",
-    "ui_studio.html": "22b8efcc41e1f9322ae1811b127ebf2e6158355ecb25ed9b561dead73d9729a0",
+    "assistant_server.py": "34a8562e7b9ed957051cd943428cb7056f94b6da98c66ec6313294f12096c4e2",
+    "ui_studio.html": "46a859079e1a6dc66e774b20f269fc5bd292f501d489947ac51955ca0278f883",
     "aethervault_logo.svg": "83252944100dff39d7b1e7a2347c1badbb839d5faf7d6d21c90d895210df322c",
-    "release_emblem.svg": "ff626cb5b8ea96e36401c042717e6442a4f35f5f73c2dfa1b250246b168d54cc",
+    "release_emblem.svg": "7fadc49f33317bfd190f3a53ca601f46cacd2481c2ea33ad54488bdb6275be0e",
     "AetherVault_Studio_Manual.pdf": "17424ee9cdcf396b7240a1fe1000a46197b617760929292bc2de8721cfaa3a52",
     "locales/en.json": "6b96de848bbabf6dc0310988436d9e4d6660184f7ac148c22a9b90ba18ee4c0b",
     "locales/es.json": "5ee7edb73fbe7d1e16a4986f8a0ca0338a3c0fafa7def9b4f6ca67e7e41f2736",
@@ -70,6 +70,6 @@
     "README.md": "782e6dac61e99f81ea398dd3b8a49dd8dd4f8d0b8ec2e2231abbb8da69ae6bc4",
     "avs/specpulse_ui.py": "4ce5d4a62911965fc7ae8b99a5c1001771b7e4a9433ed4b145495c2ec8554d3d",
     "avs/vram_guard.py": "d2e0f3f0d69ef9ddf9e4af0424bc550193790831780a59d1117b81e6a7cc6c1e",
-    "custom_assets/fang_kilroy.png": "e4a5892635fc1c60b6986b05616ba90870ce94c7749f9111da8abc4f882be3b1"
+    "avs/ui/fang_kilroy.png": "1c75782483d9a5901cba28f089ac2fe94b2957170ba3a9756dfa251594dbff3f"
   }
 }
