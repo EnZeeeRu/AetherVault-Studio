@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v7.15.3 Lamppost Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v8.0.0 Aries Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v7.15.3 — Lamppost</h1>
+  <h1>AetherVault Studio v8.0.0 — Aries</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v7.15.3%20Lamppost-f59e0b?style=for-the-badge&logo=github" alt="Release v7.15.3 Lamppost" />
+      <img src="https://img.shields.io/badge/Release-v8.0.0%20Aries-f59e0b?style=for-the-badge&logo=github" alt="Release v8.0.0 Aries" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -22,12 +22,20 @@
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/raw/main/AetherVault_Studio_Manual.pdf">
       <img src="https://img.shields.io/badge/%F0%9F%93%96%20Download%20Manual%20(PDF)-0284c7?style=for-the-badge" alt="Download Manual PDF" />
     </a>
+    &nbsp;
+    <a href="DEVELOPER_GUIDE.md">
+      <img src="https://img.shields.io/badge/%F0%9F%A7%A9%20Plugin%20Dev%20Guide-ec4899?style=for-the-badge" alt="Plugin Developer Guide" />
+    </a>
   </p>
 
   <p>
     <a href="#features">Features</a>
     &nbsp;•&nbsp;
     <a href="#architecture">Modular Architecture</a>
+    &nbsp;•&nbsp;
+    <a href="DEVELOPER_GUIDE.md">Plugin Dev Guide</a>
+    &nbsp;•&nbsp;
+    <a href="custom_tools/README.md">Custom Tools</a>
     &nbsp;•&nbsp;
     <a href="#specpulse">SpecPulse</a>
     &nbsp;•&nbsp;
@@ -46,10 +54,12 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v7.15.3 Lamppost`)
+## ✨ Key Features (`v8.0.0 Aries`)
 
 | Module | What It Does |
 | :--- | :--- |
+| **🧩 Aries Plugin SDK &amp; 🏛️ 5-Agent Council** | Drop any `.py` plugin with `@avs_tool` and declarative `CONFIG_SCHEMA` into [`custom_tools/`](custom_tools/README.md) to get auto-generated **⚙️ Configure** popups, lazy 4B discovery, lock-safe `vault.complete()`, and a 1-command CLI sandbox verifier. Ships with the 5-agent [`council.py`](custom_tools/council.py) debate plugin, [`_template_tool.py`](custom_tools/_template_tool.py), and the full [**Developer Guide**](DEVELOPER_GUIDE.md). |
+| **🖥️ Headless Rack, 📊 SpecPulse 2.0 &amp; 🛡️ 3-Tier VRAM Guard** | Run headless via `AVS_HEADLESS=1` with Bearer/Basic keyfile auth, `/health/live` &amp; `/health/ready`, dedicated `dlna_media/` Drop Folder (+ Roku `.srt` XML), and toggleable `/webdav/` drive mounting. Features **SpecPulse 2.0** living SVG hardware telemetry (spinning fans &amp; animated CPU data buses), AMD Vulkan VRAM-first protection (`avs/vram_guard.py`), Stepped Partial Offload, and throttled SSD→OS Cache Warm Standby. |
 | **✨ Modern Leo × Claude/Gemini UI (`avs/ui/`)** | Modular zero-build vanilla JS/CSS interface featuring a floating glassmorphic composer over your custom wallpaper, `/` Quick Actions &amp; custom `/skills` (`+ New`), unified `📎` media popover, inline multi-file thumbnail staging, full-window drag-and-drop + `Ctrl+V` paste, collapsible right controls drawer, and interactive zero-manual walkthroughs. |
 | **🖼️ Full-Res Lossless Media &amp; Lightbox** | Preserves untouched full-resolution chat &amp; generated images in SQLite + `/custom_assets/chat_media/` across reloads, opens any image in a zoomable Media Lightbox, and upgrades Avatar (`512×512`) &amp; Wallpaper (`1920×1080+`) croppers with a **✨ Use Original** lossless bypass. |
 | **☁️ Vault Cloud &amp; 📺 DLNA Media Server** | Built-in Nextcloud-style LAN file manager (`avs/cloud_files.py`) with Grid/List views, HTTP `206` byte-range streaming for every phone (iPhone Safari + Android Chrome), 1-click **Attach to Chat / Core / Lore**, and a toggleable pure-Python **DLNA / UPnP** server (`avs/dlna_server.py`) for **Roku Media Player** &amp; **VLC** (plus `.m3u` playlist fallback)—controllable from UI, Telegram, `manager.py`, or directly by the AI (`vault.toggle("dlna_enabled", True)`). |
@@ -64,9 +74,11 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v7.15.3 Lamppost` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+AetherVault Studio `v8.0.0 Aries` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
-* **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`) served from `/avs_ui/` and synced automatically via OTA.
+* **[`custom_tools/`](custom_tools/README.md) &amp; [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md)** — Hot-reload Aries Plugin SDK (`avs/tool_sdk.py`), starter template ([`_template_tool.py`](custom_tools/_template_tool.py)), 5-agent Council ([`council.py`](custom_tools/council.py)), and optional LAN FTP drop ([`ftp_drop.py`](custom_tools/ftp_drop.py)).
+* **`avs/rack_ops.py` / `webdav.py` / `specpulse_ui.py` / `vram_guard.py` / `vibe_state.py`** — Headless Server-Rack hardening (`deploy/` templates), toggleable WebDAV Level 1 drive mount, SpecPulse 2.0 living SVG hardware architecture, 3-Tier VRAM failsafe &amp; Warm Standby preloader, and opt-in Roleplay Vibe state.
+* **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`, `search.js`, `plugins.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
 * **`avs/fs_ops.py` &amp; `avs/introspect.py`** — Native `robocopy`/`rsync` file operations, Recycle Bin trash, NTFS `mklink /J` app relocation, PowerShell `.lnk` shortcut engine, live Python/OpenAPI introspection, and automatic error signature hinting.
 * **`avs/cloud_sync.py`** — Nextcloud/WebDAV, Google Drive API v3, 1-click Google Doc/Drive URL pull, and local mirror sync into `/priority_pdfs`.
@@ -76,20 +88,20 @@ AetherVault Studio `v7.15.3 Lamppost` cleanly separates its **3-File Bootstrappe
 ---
 
 <a id="specpulse"></a>
-## 📊 SpecPulse :: Visual Hardware Telemetry &amp; Benchmark
+## 📊 SpecPulse 2.0 :: Living SVG Hardware Architecture &amp; VRAM Guard
 
-Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** (uses **0% CPU/GPU** when closed):
+Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** (pauses automatically via `document.hidden` for **0% background CPU/GPU** when closed):
 
-* **60-FPS Living Hardware Schematic:** Interactive PCB-style diagram showing real-time data flow between **CPU, RAM, GPU, Storage, and Motherboard**. Click any block to inspect specs.
-* **True 64-Bit GPU VRAM Reader:** Reads `HardwareInformation.qwMemorySize` from the Windows Registry to bypass the 4 GB 32-bit WMI `AdapterRAM` cap, alongside live GPU 3D/Compute load &amp; dedicated VRAM usage.
-* **Mini-Benchmark Reactor Suite:** Stress-tests Single-Core math, Multi-Core scaling, Memory bandwidth, and 128 MB Sequential Storage R/W inside isolated `.temp_cache` with automatic cleanup.
+* **Living Vector Hardware Rig (`avs/specpulse_ui.py`):** Interactive PCB architecture with realistic SVG hardware — metallic CPU package with dynamic spinning cooler fan, dual counter-spinning axial GPU card with live GDDR VRAM bar, DDR RAM DIMMs, M.2 NVMe stick with activity LED, and animated CPU-to-component data buses (`PCIe x16`, `DDR`, `NVMe`, `GGUF`). Click any component to inspect specs.
+* **Live Vulkan vs. System RAM Diagnostics &amp; 3-Tier VRAM Guard (`avs/vram_guard.py`):** Automatically probes `ggml-vulkan.dll`, sets `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1` on Windows AMD GPUs, defaults **🚀 VRAM-First (`use_mmap=False`)**, steps down partial GPU layers safely on tight 8 GB cards, and offers 1-click **❄️ Unload VRAM** (`llama.close()`) + **📋 Copy Vulkan Fix**.
+* **True 64-Bit GPU VRAM Reader &amp; Benchmark Reactor:** Reads `HardwareInformation.qwMemorySize` from Windows Registry (bypassing the 4 GB WMI cap) and benchmarks Single-Core, Multi-Core, RAM bandwidth, and 128 MB storage R/W inside `.temp_cache`.
 
 ---
 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v7.15.3_Lamppost_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_Studio_v8.0.0_Aries_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -99,7 +111,9 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 | **🍎 macOS** | Open Terminal and run:<br>`chmod +x Launch.sh && ./Launch.sh` | Auto-detects Python 3.10+ (or offers `brew install python@3.11`) and launches `manager.py`. |
 | **🐧 Linux / Unix** | Open Terminal and run:<br>`chmod +x Launch.sh && ./Launch.sh` | Supports `apt`, `dnf`, `pacman`, and `zypper`. On headless servers/SSH, run `./Launch.sh --cli`. |
 
-4. Click **1. Launch AetherVault Server**—`manager.py` auto-hydrates any missing runtime files from GitHub, builds `.venv`, and opens the Studio UI (`http://127.0.0.1:8000` / `http://<LAN_IP>:8000`).
+4. Click **1. Launch AetherVault Server**—`manager.py` auto-hydrates any missing runtime files from GitHub, builds `.venv`, and prints your ready-to-click URLs:
+   * **💻 This PC (Click to Open/Re-Open):** `http://127.0.0.1:8000`
+   * **📱 Phone / Tablet on Same Wi-Fi:** `http://<LAN_IP>:8000` *(also shown anytime via the **📱 LAN / PC** topbar chip & QR code)*
 5. Run `python tests/smoke.py` (or Option `9` in `manager.py`) anytime to run the full automated integrity suite.
 
 ---
@@ -110,9 +124,12 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 | Command | Action |
 | :--- | :--- |
 | `/help` / `⌨️ Cmds` | Show searchable command cheat sheet (Terminal, Telegram, `vault.*`, Hotkeys) |
-| `/status` / `/specs` | Live model, GPU/CPU, RAM, mode, LAN URL &amp; deep SpecPulse hardware specs |
-| `/dlna on\|off` / `/cloud on\|off` | Toggle built-in DLNA/UPnP Media Server (Roku/VLC) or Vault Cloud LAN File Server |
-| `/unload` / `/wake` / `/sleep N` | Free RAM/VRAM into Idle Sleep, wake GGUF model, or set idle auto-sleep minutes |
+| `/status` / `/specs` / `/gpu` | Live model, GPU/CPU, RAM, LAN URL, SpecPulse specs, Vulkan DLL &amp; 3-Tier VRAM status |
+| `/wings [active\|plugins\|smoke]` | Full-spectrum surgical self-check (17/21 tools, all `custom_tools/`, `/v1` API, Vulkan `Perch` &amp; `tests/smoke.py`) |
+| `/plugins [reload]` / `/rack` | Manage Aries [`custom_tools/`](custom_tools/README.md) plugins or check Headless Rack `/health` probes |
+| `/dlna on\|off\|drop` / `/webdav on\|off` | Toggle Roku/VLC DLNA (`dlna_media/` Drop-Only) or mountable `/webdav/` drive |
+| `/unload` / `/wake` / `/sleep N` / `/cooldown on\|off` | Explicitly `llama.close()` VRAM, wake GGUF, set idle timer, or unload after every turn |
+| `/vibe on\|off\|reset` | Inspect, toggle, or reset the opt-in Roleplay Character-State / Vibe module |
 | `/inject <cat> \| <fact>` | Save a fact directly into Priority #1 SQLite Memory Vault |
 | `/toggle <key> <val>` | Flip Studio toggles live (`workspace_mode`, `workbench_trust`, `dlna_enabled`, `cloud_enabled`, `theme_preset`) |
 | `/py <code>` / `/pip <pkg>` | Run isolated subprocess Python or install a PyPI library into `.venv` |
@@ -125,7 +142,15 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="changelog"></a>
 ## 📜 Changelog
 
-### 🏮 `v7.15.3 — Lamppost` (Current Release — Full Audit & Bug-Squash Patch: Torch Return Lock, Specialist Swap Cleanup, Stream & XHR Error Handling)
+### ♈ `v8.0.0 — Aries` (Current Major Release — Aries Plugin SDK, 5-Agent Council POC, Headless Rack Mode, DLNA Drop/WebDAV & Opt-In Vibe Module)
+* **🧩 Aries Plugin SDK, `🧩 Plugins & Custom Tools` Tab & Tier 1 Config Popups (`avs/tool_sdk.py`, `avs/ui/plugins.js`, [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md)):** Drop any `.py` plugin with `@avs_tool(...)` and declarative `CONFIG_SCHEMA` into [`custom_tools/`](custom_tools/README.md) to get automatic `UNIFIED_TOOL_REGISTRY` wiring, lazy 4B discovery (`vault.toolbox.search/schema`), sub-LLM primitives (`vault.complete`, `vault.emit_step`, `vault.stop_requested`, `vault.plugin_config`), a 1-command CLI sandbox verifier (`python -m avs.tool_sdk test`), and automatic **⚙️ Configure** popups (non-secrets in `custom_tools_config.json`, masked secrets in `api_keys_vault.json`).
+* **🏛️ Flagship Pre-Cut Custom Tool — The Council (`🪶 Parliament`, [`custom_tools/council.py`](custom_tools/council.py)):** 5 orthogonal advisors (**Pros, Cons, Expansionist, Outsider, Executor**) running Stage 1 opening pitches + configurable Stage 2 cross-exam rounds (1–3) with rolling brief compression for 4B local GGUFs, parallel Smart API mode, optional 0ms dual-resident casting, live step streaming, and Stop awareness.
+* **🖥️ Headless Server-Rack Mode, Dedicated DLNA Drop Folder & Toggleable WebDAV (`avs/rack_ops.py`, `avs/webdav.py`, `deploy/`):** `AVS_HEADLESS=1` / `--headless` cleanly disables desktop-only OS calls; adds `.env` overrides (`AVS_HOST`, `AVS_PORT`, `AVS_DATA_DIR`, `AVS_API_KEY_FILE`, `AVS_TRUSTED_PROXIES`), optional persistent Bearer auth, `X-Accel-Buffering: no`, `/health/live` & `/health/ready`, bounded `503 Retry-After` local inference guard, `SIGTERM` drain + WAL checkpoint, `dlna_media/` Cast & DLNA Drop folder + **🎯 Drop Folder Only** toggle + Roku `.srt`/`.vtt` `<sec:CaptionInfoEx>` subtitle tags, toggleable `/webdav/` drive mount, optional [`custom_tools/ftp_drop.py`](custom_tools/ftp_drop.py), and `deploy/` (`systemd`, non-root `Dockerfile`, Nginx).
+* **📊 SpecPulse 2.0 Living SVG Hardware Architecture & AMD Vulkan VRAM-First Guard (`avs/specpulse_ui.py`):** Upgraded `/specpulse` with detailed interactive SVG hardware components (CPU cooler with dynamic spinning fan, dual-fan dedicated graphics card with live GDDR VRAM bar, DDR RAM DIMMs, M.2 NVMe stick, animated CPU-to-component data buses, and live Vulkan vs. RAM offload diagnostics via `/api/specpulse/gpu_diag` & `/gpu`). Auto-sets `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1` before importing `llama_cpp`, adds **🚀 VRAM-First (`use_mmap=False`)**, explicit `llama.close()` VRAM release, and **❄️ Cool-Down After Turn**.
+* **🛡️ 3-Tier Memory Router & Hardware Failsafes (`avs/vram_guard.py`):** Pre-flight **Stepped Partial GPU Offload** (`Auto Stepped Failsafe` steps down layers instead of crashing 7 GB models onto 100% CPU), optional **🧠 KV Cache in RAM** (`offload_kqv=False`) to save ~1–2 GB of VRAM on 8 GB cards, **VRAM-aware Dual-Preload** startup protection, and throttled **⚡ Warm Standby (SSD → OS Standby RAM Cache)** with a hard 70% RAM / 6 GB free safety ceiling.
+* **♈ Opt-In Roleplay Character-State / Vibe Module (`avs/vibe_state.py`):** OFF by default and strictly Roleplay-only (bypassed in Assistant/Tool mode). Tracks 4 capped numeric pacing drives (`energy`, `warmth`, `curiosity`, `tension`) with automatic homeostatic baseline decay every turn, live UI readout, and 1-click **Reset Vibe**.
+
+#### Previous `v7.15.3 — Lamppost`
 * **🔒 Lock-Safe Torch Return-to-Post (`assistant_server.py`):** Hardened `_return_torch_to_post()` with `LLM_LOCK` and exception isolation so returning from a specialist tool relay never corrupts `STATE['current_model']` or `STATE['llm']`.
 * **🧹 Complete Pool Cleanup on Specialist VRAM Swap (`run_with_specialist_swap`):** Clears `STATE['llm_pool']` alongside `STATE['llm']` under `LLM_LOCK` whenever a specialist swap parks VRAM.
 * **🛡️ HTTP Status & JSON Error Resilience (`avs/ui/explorer_player.js`, `ui_studio.html`):** Checked `r.ok` on Explorer preview fetches and surfaced `detail` or clean text snippets on non-OK `XMLHttpRequest` responses.

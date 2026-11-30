@@ -72,6 +72,15 @@ from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Body
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse, RedirectResponse
 import uvicorn
 from huggingface_hub import hf_hub_url
+# Aries v8.0.0 AMD/Windows Vulkan VRAM Fix: force pure DEVICE_LOCAL dedicated VRAM allocations
+# instead of HOST_VISIBLE buffers that Windows WDDM silently backs in System RAM (Shared GPU Memory)!
+try:
+    _ef_pre = Path(__file__).parent.resolve() / ".venv" / "engine_mode.flag"
+    _ef_mode = _ef_pre.read_text(encoding="utf-8", errors="ignore").strip().lower() if _ef_pre.exists() else "vulkan"
+except Exception:
+    _ef_mode = "vulkan"
+if _ef_mode != "cpu":
+    os.environ.setdefault("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "1")
 try:
     from llama_cpp import Llama
 except ImportError:
@@ -128,8 +137,8 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "7.15.3"
-APP_CODENAME = "Lamppost"
+APP_VERSION = "8.0.0"
+APP_CODENAME = "Aries"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
 from avs import toolbox as avs_toolbox
@@ -153,8 +162,25 @@ from avs import security as avs_security
 from avs import coder as avs_coder
 from avs import api_gateway as avs_gateway
 from avs import context_crusher as avs_crusher
-BASE_DIR = Path(__file__).parent.resolve()
-LOCALES_DIR = BASE_DIR / "locales"
+from avs import tool_sdk as avs_tool_sdk
+from avs import rack_ops as avs_rack
+from avs import webdav as avs_webdav
+from avs import vibe_state as avs_vibe
+from avs import specpulse_ui as avs_specpulse_ui
+from avs import vram_guard as avs_vram_guard
+WARM_STANDBY_PRELOADER = avs_vram_guard.WarmStandbyPreloader()
+import signal
+RACK_ENV = avs_rack.get_env_overrides()
+HEADLESS_MODE = bool(RACK_ENV['headless'])
+SERVER_HOST = str(RACK_ENV['host'] or '0.0.0.0')
+LOCAL_INFERENCE_GUARD = avs_rack.LocalInferenceGuard(max_slots=RACK_ENV['max_concurrent_local'])
+CODE_DIR = Path(__file__).parent.resolve()
+BASE_DIR = Path(RACK_ENV['data_dir']).expanduser().resolve() if RACK_ENV.get('data_dir') else CODE_DIR
+BASE_DIR.mkdir(parents=True, exist_ok=True)
+DLNA_DROP_DIR = avs_rack.ensure_dlna_drop_folder(BASE_DIR)
+PLUGIN_CONFIG_PATH = BASE_DIR / avs_tool_sdk.PLUGIN_CONFIG_FILENAME
+VIBE_STATE_PATH = BASE_DIR / avs_vibe.VIBE_STATE_FILENAME
+LOCALES_DIR = CODE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
 PDF_DIR = BASE_DIR / "priority_pdfs"
 LORE_SUBDIR = PDF_DIR / "lore"
@@ -173,7 +199,7 @@ CHAT_MEDIA_DIR = ASSETS_DIR / "chat_media"
 VAULT_FILES_DIR = BASE_DIR / "vault_files"
 DOWNLOADED_MEDIA_DIR = BASE_DIR / "downloaded_media"
 CODED_PROJECTS_DIR = BASE_DIR / "coded_projects"
-UI_ASSETS_DIR = BASE_DIR / "avs" / "ui"
+UI_ASSETS_DIR = CODE_DIR / "avs" / "ui"
 STICKERS_PATH = BASE_DIR / "telegram_stickers.json"
 SKILLS_PATH = BASE_DIR / "custom_skills.json"
 BACKUPS_DIR = BASE_DIR / "workspace_backups"
@@ -185,9 +211,9 @@ TEMP_SESSION_DIR = BASE_DIR / ".temp_cache"
 DB_PATH = BASE_DIR / "memory_core.db"
 GLOSSARY_PATH = BASE_DIR / "glossary_index.json"
 PARTNER_EVOLUTION_PATH = BASE_DIR / "partner_evolution.json"
-MANUAL_PDF_PATH = BASE_DIR / "AetherVault_Studio_Manual.pdf"
+MANUAL_PDF_PATH = CODE_DIR / "AetherVault_Studio_Manual.pdf"
 CONFIG_PATH = BASE_DIR / "workspace_config.json"
-UI_HTML_PATH = BASE_DIR / "ui_studio.html"
+UI_HTML_PATH = CODE_DIR / "ui_studio.html"
 
 TRANSLATE_MODEL_DIR = MODEL_DIR / "translate"
 for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
@@ -369,7 +395,12 @@ DEFAULT_CONFIG = {
     "workbench_trust": "safe_auto",
     "auto_web_search": True,
     "unrestricted_tokens": True,
-    "idle_unload_minutes": 30,
+    "idle_unload_minutes": 10,
+    "cool_down_after_turn": False,
+    "vram_first_no_mmap": True,
+    "kv_cache_in_ram": False,
+    "ram_warm_standby": True,
+    "gpu_layers_mode": "auto",
     "mcp_auth_token": "",
     "ui_language": "en",
     "speech_locale": "en-US",
@@ -485,6 +516,9 @@ STATE = {
     "loading_model": False,
     "last_activity_ts": time.time(),
     "idle_sleeping": False,
+    "last_load_accel": "",
+    "last_vram_plan_note": "",
+    "last_dual_guard_note": "",
     "last_unloaded_model": "",
     "generating": False,
     "stop_requested": False,
@@ -1695,7 +1729,7 @@ def build_assistant_workbench_system_prompt(ai_name: str, user_name: str, mem_co
         f"- Media/Desktop: vault.spotify('current_track'|'playlists'|'play_liked'|'play'|'pause'|'next'|'prev', 'q') | vault.osworld('screenshot'|'list_windows'|'open_app', 'arg') | vault.generate_image('p') | vault.generate_music('p')\n"
         f"- Memory/Studio: vault.profile() | vault.update_profile(...) | vault.memory_save(cat, fact) | vault.forget(id_or_kw) | vault.toggle(key, val) | vault.lore('kw') | vault.spellcheck(txt) | vault.translate(txt, to='en')\n"
         f"- Coding & Packaging: vault.coder.create(proj, {{file: code}}) | vault.coder.write(proj, file, code) | vault.coder.test(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {{files}}) -> writes real tested projects & downloadable .ZIP cards!\n"
-        f"- Plugins/More: vault.create_tool(name, code, test_code) | vault.test_all() | vault.help('topic') for all remaining methods.\n"
+        f"- Plugins/More: vault.toolbox.search('kw') | vault.call_tool('consult_council', {{'topic': '...'}}) | vault.create_tool(name, code, test_code) | vault.test_all() | vault.help('topic').\n"
         f"Example:\n```workbench\nprint(vault.web('latest news topic'))\n```\n\n"
         f"- Context & Project Memory: vault.retrieve('ref_id', query='') | vault.coder.remember(proj, note) | vault.coder.recall(proj)\n"
         f"- Dual-Model Mode Handoff: vault.handoff('roleplay'|'assistant', reason='') | vault.models()\n"
@@ -1721,6 +1755,44 @@ def clean_assistant_theatrics(reply_text: str, is_assistant_mode: bool) -> str:
     if len(out) >= 2 and out.startswith('"') and out.endswith('"') and out.count('"') == 2:
         out = out[1:-1].strip()
     return out
+
+_ARIES_SHIM_APPENDIX = """
+# --- Aries v8.0.0 Plugin SDK RPC Extensions ---
+def _rpc_long(action: str, args: dict = None, timeout: int = 180):
+    payload = json.dumps({'action': action, 'args': args or {}}).encode('utf-8')
+    req = urllib.request.Request(_RPC_URL, data=payload, headers={'Content-Type': 'application/json', 'X-Workbench-Token': _TOKEN}, method='POST')
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode('utf-8', errors='replace'))
+    if not data.get('ok'):
+        raise RuntimeError(data.get('error') or f"RPC '{action}' failed")
+    return data.get('result')
+
+def complete(prompt, system='', max_tokens=256, role='auto', model_hint='', temperature=0.72):
+    return _rpc_long('llm_complete', {'prompt': prompt, 'system': system, 'max_tokens': max_tokens, 'role': role, 'model_hint': model_hint, 'temperature': temperature}, timeout=180)
+def emit_step(text): return _rpc('emit_step', {'text': str(text)})
+def stop_requested(): return bool(_rpc('stop_requested', {}))
+def plugin_config(name): return _rpc('plugin_config', {'name': str(name)})
+def brain_is_parallel_safe(): return bool(_rpc('brain_is_parallel_safe', {}))
+def call_tool(name, args=None): return _rpc_long('call_tool', {'name': str(name), 'args': args or {}}, timeout=240)
+class _AriesToolboxRPC:
+    def search(self, query='', limit=8): return _rpc('toolbox_search', {'query': query, 'limit': limit})
+    def schema(self, name): return _rpc('toolbox_schema', {'name': name})
+toolbox = _AriesToolboxRPC()
+"""
+
+if not getattr(avs_workbench.write_dynamic_vault_shim, "_aries_wrapped", False):
+    _orig_write_vault_shim = avs_workbench.write_dynamic_vault_shim
+    def _aries_write_vault_shim(temp_dir: Path, port: int = 8000, token: str = "") -> Path:
+        p = _orig_write_vault_shim(temp_dir, port=port, token=token)
+        try:
+            txt = p.read_text(encoding="utf-8")
+            if "def plugin_config(" not in txt:
+                p.write_text(txt + _ARIES_SHIM_APPENDIX, encoding="utf-8", newline="\n")
+        except Exception:
+            pass
+        return p
+    _aries_write_vault_shim._aries_wrapped = True
+    avs_workbench.write_dynamic_vault_shim = _aries_write_vault_shim
 
 def write_workbench_vault_module() -> Path:
     """Writes the session-scoped vault.py RPC shim inside .temp_cache using the active SERVER_PORT."""
@@ -1989,6 +2061,36 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
         )
         STATE["ui_sync_needed"] = True
         return {"ok": bool(res.get("ok")), "result": res.get("message") or json.dumps(res)}
+    elif act == "llm_complete":
+        out_c = _aries_sub_llm_complete(
+            prompt=str(args.get("prompt") or ""),
+            system=str(args.get("system") or ""),
+            max_tokens=int(args.get("max_tokens") or 256),
+            role=str(args.get("role") or "auto"),
+            model_hint=str(args.get("model_hint") or ""),
+            temperature=float(args.get("temperature") if args.get("temperature") is not None else 0.72),
+        )
+        return {"ok": True, "result": out_c}
+    elif act == "emit_step":
+        set_step(str(args.get("text") or ""))
+        return {"ok": True, "result": True}
+    elif act == "stop_requested":
+        return {"ok": True, "result": bool(STATE.get("stop_requested", False))}
+    elif act == "plugin_config":
+        return {"ok": True, "result": _get_plugin_runtime().get_plugin_config(str(args.get("name") or ""), mask_secrets=False)}
+    elif act == "brain_is_parallel_safe":
+        return {"ok": True, "result": _aries_brain_is_parallel_safe()}
+    elif act == "toolbox_search":
+        return {"ok": True, "result": _get_plugin_runtime().search_tools(str(args.get("query") or ""), int(args.get("limit") or 8))}
+    elif act == "toolbox_schema":
+        return {"ok": True, "result": _get_plugin_runtime().get_tool_schema(str(args.get("name") or ""))}
+    elif act == "call_tool":
+        t_res = _get_plugin_runtime().invoke_tool(
+            str(args.get("name") or ""),
+            args.get("args") if isinstance(args.get("args"), dict) else {},
+            trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"),
+        )
+        return {"ok": bool(t_res.ok), "result": t_res.summary if t_res.ok else (t_res.error or "Plugin tool failed"), "data": t_res.data, "error": t_res.error}
     return {"ok": False, "error": f"Unknown vault action: {act}"}
 
 
@@ -2095,6 +2197,8 @@ def open_browser_silently(url: str = "", search: str = "", private: bool = False
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             mode_lbl = "Private/Incognito window" if private else "new tab"
             return f"Opened '{target}' silently in {bname.capitalize()} ({mode_lbl}) without touching your mouse or keyboard."
+        if HEADLESS_MODE:
+            return f"Headless Mode active — open this URL on your client browser: {target}"
         webbrowser.open_new_tab(target)
         return f"Opened '{target}' in your system default browser."
     except Exception as e:
@@ -2546,7 +2650,11 @@ GAUNTLET_INTENT_PATTERNS = (
     "gauntlet test", "gauntlet", "full tool test", "test all your tools", "test every tool",
     "test every single tool", "test all tools", "test all we have", "run a full test", "run full test",
     "step by step test", "step-by-step test", "test everything you can do",
-    "check all your tools", "full system test", "test all apis", "test all your apis"
+    "check all your tools", "full system test", "test all apis", "test all your apis",
+    "test yourself", "run a self-test", "run a self test", "self-test", "self test",
+    "self-check", "self check", "check yourself", "diagnose yourself", "run diagnostics",
+    "system health check", "verify everything works", "test all plugins", "test custom tools",
+    "spread your wings", "run wings", "wings check", "wings test"
 )
 
 def is_tool_gauntlet_query(user_msg: str) -> tuple:
@@ -2744,6 +2852,85 @@ def _gauntlet_step_specs(include_active: bool = False) -> list:
         ("osworld_windows", "🪟", "OSWorld Window Enumeration (Optional)",  4.0, _t_osworld_win),
     ]
 
+    # --- Aries v8.0.0 Full-Spectrum Surgical Checks (Talons, Roost, Perch & Smoke Gate) ---
+    def _t_aries_plugins():
+        rt = _get_plugin_runtime()
+        man_p = reload_custom_tools()
+        active_files = []
+        for py_f in sorted(CUSTOM_TOOLS_DIR.glob("*.py")):
+            if py_f.name.startswith("_"):
+                continue
+            if (man_p.get(py_f.stem) or {}).get("enabled", True):
+                active_files.append(py_f)
+        if not active_files:
+            return "SKIP", "No active custom_tools/*.py plugins installed"
+        passed_lbls = []
+        failed_lbls = []
+        for pf in active_files:
+            vr = avs_tool_sdk.verify_plugin_file(pf, timeout_sec=15.0)
+            cn = vr.get("codename") or (man_p.get(pf.stem) or {}).get("codename") or ""
+            tag = f"{pf.stem}[{cn}]" if cn else pf.stem
+            if vr.get("ok"):
+                passed_lbls.append(tag)
+            else:
+                failed_lbls.append(f"{tag}:{str(vr.get('error') or 'err')[:28]}")
+        if failed_lbls:
+            return "FAIL", f"{len(passed_lbls)}/{len(active_files)} OK; failed: {', '.join(failed_lbls)[:65]}"
+        return "PASS", f"{len(passed_lbls)}/{len(active_files)} plugins verified ({', '.join(passed_lbls)})"
+
+    def _t_aries_gateway_rack():
+        gw = avs_gateway.run_protocol_self_test()
+        if not gw.get("ok"):
+            return "FAIL", f"/v1 gateway self-test failed: {gw}"
+        db_ok = False
+        try:
+            with get_db() as conn:
+                conn.execute("SELECT 1").fetchone()
+            db_ok = True
+        except Exception:
+            db_ok = False
+        slots_n = len([s for s in (load_api_vault().get("slots") or []) if s.get("enabled", True)])
+        vc = WORKSPACE_CFG.get("vault_cloud") or {}
+        mode_s = "Headless" if HEADLESS_MODE else "Desktop"
+        if not db_ok:
+            return "FAIL", "SQLite /health/ready check failed"
+        return "PASS", f"/v1 OK · API slots:{slots_n} · {mode_s} · DLNA:{'ON' if DLNA_SERVER.running else 'OFF'} · WebDAV:{'ON' if vc.get('webdav_enabled') else 'OFF'}"
+
+    def _t_perch_vram_gpu():
+        gd = _build_gpu_vulkan_diagnostics()
+        sev = gd.get("severity", "warn")
+        st_lbl = "PASS" if sev == "ok" else "WARN"
+        return st_lbl, f"{gd.get('headline')} (no_mmap={gd.get('vram_first_no_mmap')}, layers={gd.get('gpu_layers_mode')})"
+
+    def _t_smoke_suite():
+        smoke_p = CODE_DIR / "tests" / "smoke.py"
+        if not smoke_p.exists():
+            return "SKIP", "tests/smoke.py not present in workspace"
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(smoke_p)],
+                cwd=str(CODE_DIR),
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=34,
+            )
+            lines_out = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+            if proc.returncode == 0:
+                pass_n = sum(1 for ln in lines_out if "[PASS" in ln)
+                return "PASS", f"tests/smoke.py exited 0 ({pass_n}/7 gates incl. SHA-256 manifest)"
+            err_tail = ((proc.stderr or "") + " " + (lines_out[-1] if lines_out else "")).strip()
+            return "FAIL", f"smoke.py exit {proc.returncode}: {err_tail[:72]}"
+        except subprocess.TimeoutExpired:
+            return "WARN", "tests/smoke.py timed out (>34s)"
+        except Exception as se:
+            return "FAIL", f"{type(se).__name__}: {se}"
+
+    steps.extend([
+        ("aries_plugins",      "🧩", "Talons: Custom Tools Sandbox Sweep",    26.0, _t_aries_plugins),
+        ("aries_gateway_rack", "🔌", "Roost: /v1 Gateway, API & Rack Health",  6.0, _t_aries_gateway_rack),
+        ("perch_vram_gpu",     "🚀", "Perch: Vulkan GPU & 3-Tier VRAM Guard",  5.0, _t_perch_vram_gpu),
+        ("smoke_suite",        "🧪", "Wings: tests/smoke.py Integrity Gate",  36.0, _t_smoke_suite),
+    ])
+
     if include_active:
         def _t_screenshot():
             if not WORKSPACE_CFG.get("osworld_enabled", True):
@@ -2846,7 +3033,7 @@ def run_tool_gauntlet_generator(include_active: bool = False, only_tool: str = "
         }
 
     total_sec = round(time.perf_counter() - t_all_0, 2)
-    mode_lbl = "FULL ACTIVE PC GAUNTLET" if include_active else ("SINGLE TOOL CHECK" if only_tool else "SAFE SILENT GAUNTLET")
+    mode_lbl = "WINGS FULL ACTIVE GAUNTLET" if include_active else ("WINGS SINGLE CHECK" if only_tool else "WINGS SAFE FULL-STACK CHECK")
     header = (
         f"=== 🧪 AETHERVAULT v{APP_VERSION} {mode_lbl} ({total_sec}s) | "
         f"✅ {counts['PASS']} PASS | ⚠️ {counts['WARN']} WARN | ❌ {counts['FAIL']} FAIL | ⏭️ {counts['SKIP']} SKIP ==="
@@ -2862,7 +3049,7 @@ def run_tool_gauntlet_generator(include_active: bool = False, only_tool: str = "
         "total_sec": total_sec,
         "counts": counts,
         "total": total,
-        "scorecard": scorecard[:1650],
+        "scorecard": scorecard[:2600],
         "image_url": WORKBENCH_LAST_MEDIA.get("image_url")
     }
 
@@ -3417,27 +3604,78 @@ class _PluginNamespace:
 CUSTOM_PLUGINS = _PluginNamespace()
 CUSTOM_PLUGINS_MANIFEST = {}
 
-def reload_custom_tools() -> dict:
-    """Hot-reloads all .py plugins in custom_tools/ without restarting the server."""
-    global CUSTOM_PLUGINS, CUSTOM_PLUGINS_MANIFEST
-    CUSTOM_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
-    new_ns = _PluginNamespace()
-    manifest = {}
-    for py_file in sorted(CUSTOM_TOOLS_DIR.glob("*.py")):
-        if py_file.name.startswith("_"):
-            continue
-        mod_name = py_file.stem
+PLUGIN_RUNTIME = None
+
+def _get_plugin_runtime():
+    global PLUGIN_RUNTIME
+    if PLUGIN_RUNTIME is None:
+        PLUGIN_RUNTIME = avs_tool_sdk.PluginRuntimeManager(
+            custom_tools_dir=CUSTOM_TOOLS_DIR,
+            base_dir=BASE_DIR,
+            registry=globals().get("UNIFIED_TOOL_REGISTRY"),
+            api_vault_loader=lambda: load_api_vault() if "load_api_vault" in globals() else {},
+            api_vault_saver=lambda d: save_api_vault(d) if "save_api_vault" in globals() else None,
+            vault_factory=lambda: _LiveInProcessVault() if "_LiveInProcessVault" in globals() else None,
+        )
+    elif PLUGIN_RUNTIME.registry is None and "UNIFIED_TOOL_REGISTRY" in globals():
+        PLUGIN_RUNTIME.registry = UNIFIED_TOOL_REGISTRY
+    return PLUGIN_RUNTIME
+
+_SUB_LLM_LOCAL_LOCK = threading.Lock()
+
+def _aries_sub_llm_complete(prompt: str, system: str = "", max_tokens: int = 256, role: str = "auto", model_hint: str = "", temperature: float = 0.72) -> str:
+    """Thread-safe sub-LLM completion primitive exposed to Aries plugins as `vault.complete(...)`."""
+    if STATE.get("stop_requested"):
+        return "(Cancelled by Stop button)"
+    msgs = []
+    if str(system or "").strip():
+        msgs.append({"role": "system", "content": str(system).strip()})
+    msgs.append({"role": "user", "content": str(prompt or "").strip()})
+    cap_tok = max(32, min(1024, int(max_tokens or 256)))
+    temp_v = max(0.05, min(1.4, float(temperature if temperature is not None else 0.72)))
+
+    # When parallel Smart API is active, skip local pool pointer swaps completely so concurrent voices never race!
+    if _aries_brain_is_parallel_safe():
+        return dispatch_brain_sync(messages=msgs, max_tokens=cap_tok, temperature=temp_v)
+
+    # Local execution: serialize optional 0ms dual-resident pool casting so STATE['llm'] can never be clobbered mid-call
+    with _SUB_LLM_LOCAL_LOCK:
+        prev_llm = STATE.get("llm")
+        prev_name = STATE.get("current_model")
+        swapped_local = False
+        pool = STATE.get("llm_pool") or {}
+        target_m = str(model_hint or "").strip()
+        if not target_m and role in ("assistant", "roleplay"):
+            target_m = str(WORKSPACE_CFG.get(f"{role}_model") or "").strip()
+        if target_m and target_m in pool and pool[target_m] is not None and target_m != prev_name:
+            with LLM_LOCK:
+                STATE["llm"] = pool[target_m]
+                STATE["current_model"] = target_m
+                swapped_local = True
         try:
-            spec = importlib.util.spec_from_file_location(f"avs_custom_{mod_name}", str(py_file))
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                setattr(new_ns, mod_name, mod)
-                funcs = [fn for fn in dir(mod) if not fn.startswith("_") and callable(getattr(mod, fn))]
-                manifest[mod_name] = {"ok": True, "file": py_file.name, "functions": funcs}
-        except Exception as e:
-            manifest[mod_name] = {"ok": False, "file": py_file.name, "error": f"{type(e).__name__}: {e}"}
-    CUSTOM_PLUGINS = new_ns
+            return dispatch_brain_sync(messages=msgs, max_tokens=cap_tok, temperature=temp_v)
+        finally:
+            if swapped_local and prev_name and prev_llm is not None:
+                with LLM_LOCK:
+                    STATE["llm"] = prev_llm
+                    STATE["current_model"] = prev_name
+
+def _aries_brain_is_parallel_safe() -> bool:
+    b_mode = WORKSPACE_CFG.get("brain_mode", "local_only")
+    if STATE.get("offline_mode") or b_mode not in ("smart_api", "hybrid"):
+        return False
+    try:
+        slots = load_api_vault().get("slots") or []
+        return bool([s for s in slots if s.get("enabled", True)])
+    except Exception:
+        return False
+
+def reload_custom_tools() -> dict:
+    """Hot-reloads all .py plugins in custom_tools/, wiring @avs_tool blades into UNIFIED_TOOL_REGISTRY."""
+    global CUSTOM_PLUGINS, CUSTOM_PLUGINS_MANIFEST
+    rt = _get_plugin_runtime()
+    manifest = rt.reload()
+    CUSTOM_PLUGINS = rt.namespace
     CUSTOM_PLUGINS_MANIFEST = manifest
     return manifest
 
@@ -3739,6 +3977,25 @@ class _LiveInProcessVault:
     def plugins(self): return CUSTOM_PLUGINS
     def create_tool(self, name, code, test_code=""): return create_and_verify_custom_tool(str(name), str(code), str(test_code))
     def reload_tools(self): return reload_custom_tools()
+    def complete(self, prompt, system="", max_tokens=256, role="auto", model_hint="", temperature=0.72):
+        return _aries_sub_llm_complete(str(prompt), str(system), int(max_tokens), str(role), str(model_hint), float(temperature))
+    def emit_step(self, text):
+        set_step(str(text))
+        return True
+    def stop_requested(self): return bool(STATE.get("stop_requested", False))
+    def plugin_config(self, name): return _get_plugin_runtime().get_plugin_config(str(name), mask_secrets=False)
+    def brain_is_parallel_safe(self): return _aries_brain_is_parallel_safe()
+    def call_tool(self, name, args=None):
+        t_res = _get_plugin_runtime().invoke_tool(str(name), args if isinstance(args, dict) else {}, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+        if t_res.ok:
+            return t_res.summary if t_res.summary else t_res.data
+        return f"[Plugin Error] {t_res.error or 'Tool execution failed'}"
+    @property
+    def toolbox(self):
+        class _AriesToolboxBridge:
+            def search(self_t, query="", limit=8): return _get_plugin_runtime().search_tools(str(query or ""), int(limit or 8))
+            def schema(self_t, name): return _get_plugin_runtime().get_tool_schema(str(name or ""))
+        return _AriesToolboxBridge()
     def hf_inspect(self, repo_id): return inspect_huggingface_repo(str(repo_id))
     def cloud_sync(self, direction="pull"):
         res = avs_cloud_sync.run_configured_cloud_sync(WORKSPACE_CFG.get("cloud_sync") or {}, PDF_DIR, direction=str(direction or "pull"), offline_mode=bool(STATE.get("offline_mode")))
@@ -3940,7 +4197,7 @@ def execute_workbench_code(code_str: str) -> dict:
             full_out = buf.getvalue().strip() or "(Executed cleanly with no stdout output)"
             WORKBENCH_PERSISTENT_NS["_last_output"] = full_out
             WORKBENCH_PERSISTENT_NS["_last_error"] = ""
-            if get_active_guardrails().get("context_crusher", True) and len(full_out) > 1600:
+            if get_active_guardrails().get("context_crusher", True) and len(full_out) > 1600 and "=== COUNCIL DOSSIER:" not in full_out:
                 full_out, _ccr_m = avs_crusher.compress_tool_output(
                     full_out, source="workbench", threshold_chars=1600, target_chars=1350, enabled=True, temp_dir=TEMP_SESSION_DIR
                 )
@@ -3979,7 +4236,7 @@ def execute_workbench_code(code_str: str) -> dict:
     t0 = time.time()
     worker = threading.Thread(target=_run_in_backend_console, daemon=True)
     worker.start()
-    wb_timeout = 45.0 if ("test_all" in clean_code or WORKSPACE_CFG.get("unrestricted_tokens", True)) else 20.0
+    wb_timeout = 240.0 if ("council" in clean_code or "call_tool" in clean_code) else (45.0 if ("test_all" in clean_code or WORKSPACE_CFG.get("unrestricted_tokens", True)) else 20.0)
     worker.join(timeout=wb_timeout)
     elapsed = round(time.time() - t0, 2)
 
@@ -4108,7 +4365,7 @@ OPERATOR_INTENT_PATTERNS = (
     "in queue", "in qeue", "queue it", "qeue it", "song yet", "that song", "this song",
     "current song", "playing right now", "what am i listening", "playlist", "playlists", "album", "wich one", "which one", "dont change", "don't change", "take a look", "changed the song",
     "open steam", "open discord", "open spotify", "open notepad", "open brave", "open chrome", "locate the exe",
-    "gauntlet", "tool gauntlet", "full tool test", "test all your tools", "test all we have", "test every tool", "test every single tool", "step by step test", "step-by-step test", "run the gauntlet",
+    "gauntlet", "tool gauntlet", "full tool test", "test all your tools", "test yourself", "self-test", "self check", "diagnose yourself", "spread your wings", "test all we have", "test every tool", "test every single tool", "step by step test", "step-by-step test", "run the gauntlet",
     "user card", "profile card", "update my profile", "update your persona", "change your name", "forget that", "delete memory", "custom theme", "rename this chat", "knowledge tree",
     "clima", "pronostico", "pronóstico", "temperatura", "buscar en internet", "busca en internet", "noticias", "mi pc", "mis archivos", "captura de pantalla", "escritorio",
     "poné ", "pone ", "reproducir", "reproducí", "canción", "cancion", "siguiente canción", "pausar música", "traducir", "traducción", "ortografía", "revisar ortografía"
@@ -4535,7 +4792,11 @@ def execute_unified_tool(tool_name: str, args: dict, session_id: str = "session_
                 clear_fields=args.get("clear_fields")
             ), None, None
 
-        return f"Unknown tool '{name}'. Available tools: {', '.join(t['function']['name'] for t in AETHER_TOOL_SCHEMAS)}.", None, None
+        rt = _get_plugin_runtime()
+        if rt.is_registered_plugin_tool(name):
+            p_res = rt.invoke_tool(name, args, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+            return (p_res.summary or (p_res.error or "Plugin tool finished.")), None, None
+        return f"Unknown tool '{name}'. Available tools: {', '.join(sorted(set([t['function']['name'] for t in AETHER_TOOL_SCHEMAS] + list(rt.all_tool_names()))))}.", None, None
     except Exception as e:
         return f"Tool '{name}' execution error: {e}", img_url, audio_url
 
@@ -4547,7 +4808,7 @@ def extract_inline_tool_calls(text: str) -> tuple:
     """
     calls = []
     cleaned = text or ""
-    valid_names = {t["function"]["name"] for t in AETHER_TOOL_SCHEMAS}
+    valid_names = {t["function"]["name"] for t in AETHER_TOOL_SCHEMAS} | _get_plugin_runtime().all_tool_names()
 
     for m in re.finditer(r"<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>", cleaned, flags=re.IGNORECASE):
         try:
@@ -5937,17 +6198,108 @@ def _is_gemma_family_model(model_name: str) -> bool:
     return any(k in low for k in ("gemma", "gemma4", "bolt-e4b", "nemotron-3.5-bolt", "nemotron_3.5_bolt", "nemotron-bolt"))
 
 
+def _get_primary_vram_info() -> tuple:
+    """Returns (total_vram_gb, live_used_vram_mb) using SpecPulse's 64-bit Windows Registry reader + live WMI poller."""
+    total_gb = 0.0
+    used_mb = 0.0
+    try:
+        rep = avs_hw.get_full_hardware_report()
+        gpus = ((rep or {}).get("specs") or {}).get("gpus") or []
+        if gpus:
+            best = max(gpus, key=lambda g: float((g or {}).get("vram_gb") or 0.0))
+            total_gb = float(best.get("vram_gb") or 0.0)
+        live = (rep or {}).get("live") or {}
+        used_mb = float(live.get("gpu_vram_used_mb") or 0.0)
+    except Exception:
+        pass
+    return total_gb, used_mb
+
+
+def _trigger_standby_warm_for_other_pin(active_model_name: str) -> None:
+    """Gently warms the inactive pinned specialist model into OS Standby RAM Cache (0 MB VRAM, hard 70% RAM cap)."""
+    if not bool(WORKSPACE_CFG.get("ram_warm_standby", True)):
+        return
+    a_m = str(WORKSPACE_CFG.get("assistant_model") or "").strip()
+    r_m = str(WORKSPACE_CFG.get("roleplay_model") or "").strip()
+    candidates = [m for m in (a_m, r_m) if m and m != active_model_name]
+    if not candidates:
+        return
+    other_p = resolve_local_model_path(candidates[0])
+    if other_p.exists() and other_p.is_file():
+        WARM_STANDBY_PRELOADER.trigger_warm(
+            other_p,
+            is_busy_fn=lambda: bool(STATE.get("generating") or STATE.get("loading_model")),
+            ram_info_fn=get_system_ram_info,
+        )
+
+
 def _can_keep_dual_resident(model_path: Path) -> bool:
-    """Checks whether Dual-Resident Preload is enabled and system has safe RAM headroom."""
+    """VRAM-aware failsafe: only keeps two models simultaneously resident if both fit safely inside GPU VRAM + RAM."""
     if not bool(WORKSPACE_CFG.get("dual_model_preload", False)):
         return False
     try:
-        import psutil as _psutil
-        need_bytes = int(model_path.stat().st_size * 1.15)
-        avail_bytes = int(_psutil.virtual_memory().available)
-        return avail_bytes >= max(need_bytes, 2 * 1024 * 1024 * 1024)
+        pool = STATE.get("llm_pool") or {}
+        paths = [model_path]
+        for k in list(pool.keys()):
+            if k != model_path.name:
+                kp = resolve_local_model_path(k)
+                if kp.exists():
+                    paths.append(kp)
+        tot_vram, used_vram = _get_primary_vram_info()
+        ram_i = get_system_ram_info()
+        ok, reason = avs_vram_guard.can_safely_dual_preload_vram(
+            paths,
+            total_vram_gb=tot_vram,
+            used_vram_mb=used_vram,
+            avail_ram_gb=float(ram_i.get("free_gb") or 0.0),
+            gpu_offload=bool(STATE.get("gpu_offload")),
+            n_ctx=int(WORKSPACE_CFG.get("local_ctx_size", 4096) or 4096),
+        )
+        STATE["last_dual_guard_note"] = reason
+        if not ok:
+            print(f"[VRAM FAILSAFE] {reason}", flush=True)
+        return ok
     except Exception:
-        return True
+        return False
+
+
+def _close_llama_obj(obj) -> None:
+    """Explicitly calls llama-cpp-python `.close()` to free C++ context & Vulkan/CUDA VRAM immediately."""
+    if obj is None:
+        return
+    try:
+        close_fn = getattr(obj, "close", None)
+        if callable(close_fn):
+            close_fn()
+    except Exception:
+        pass
+
+
+def _release_local_models(keep_name: str = "") -> list:
+    """Caller must hold LLM_LOCK. Explicitly closes & drops local Llama instances (optionally keeping one)."""
+    closed_names = []
+    seen_ids = set()
+    pool = STATE.get("llm_pool")
+    if isinstance(pool, dict):
+        for k in list(pool.keys()):
+            if keep_name and k == keep_name:
+                continue
+            obj = pool.pop(k, None)
+            if obj is not None and id(obj) not in seen_ids:
+                seen_ids.add(id(obj))
+                _close_llama_obj(obj)
+                closed_names.append(k)
+    cur_llm = STATE.get("llm")
+    cur_name = STATE.get("current_model") or ""
+    if not keep_name or cur_name != keep_name:
+        STATE["llm"] = None
+        if cur_llm is not None and id(cur_llm) not in seen_ids:
+            seen_ids.add(id(cur_llm))
+            _close_llama_obj(cur_llm)
+            if cur_name:
+                closed_names.append(cur_name)
+    gc.collect()
+    return closed_names
 
 
 def load_local_model(filename: str, keep_resident: bool = None):
@@ -5980,9 +6332,7 @@ def load_local_model(filename: str, keep_resident: bool = None):
         with LLM_LOCK:
             if not dual_ok:
                 if STATE["llm"] is not None or pool:
-                    STATE["llm"] = None
-                    pool.clear()
-                    gc.collect()
+                    _release_local_models()
             else:
                 while len(pool) >= 2:
                     pinned_set = {
@@ -5990,57 +6340,86 @@ def load_local_model(filename: str, keep_resident: bool = None):
                         str(WORKSPACE_CFG.get("roleplay_model") or "").strip(),
                     }
                     evict_k = next((k for k in list(pool.keys()) if k not in pinned_set), next(iter(pool.keys())))
-                    pool.pop(evict_k, None)
+                    evicted_obj = pool.pop(evict_k, None)
+                    if STATE.get("llm") is evicted_obj:
+                        STATE["llm"] = None
+                    _close_llama_obj(evicted_obj)
                     gc.collect()
 
+            WARM_STANDBY_PRELOADER.cancel()
             cfg = get_governor_settings("deep")
             t0 = time.time()
-            gpu_layers = -1 if STATE["gpu_offload"] else 0
-            try:
-                use_mmap_flag = False if (os.cpu_count() or 4) <= 2 else True
-                is_gemma_file = _is_gemma_family_model(model_path.name)
-                # Opt-in flash_attn & Q8_0 KV cache only (both cause 1-3 tok/s regressions on Vulkan/CPU & Gemma!)
-                use_fa = bool(WORKSPACE_CFG.get("flash_attn", False)) and bool(STATE["gpu_offload"])
-                use_q8_kv = bool(WORKSPACE_CFG.get("kv_cache_q8", False)) and use_fa and not is_gemma_file
+            is_gemma_file = _is_gemma_family_model(model_path.name)
+            use_fa = bool(WORKSPACE_CFG.get("flash_attn", False)) and bool(STATE["gpu_offload"])
+            use_q8_kv = bool(WORKSPACE_CFG.get("kv_cache_q8", False)) and use_fa and not is_gemma_file
+            use_mmap_flag = False if (bool(STATE["gpu_offload"]) and bool(WORKSPACE_CFG.get("vram_first_no_mmap", True))) else (False if (os.cpu_count() or 4) <= 2 else True)
+
+            if STATE["gpu_offload"]:
+                tot_vram, used_vram = _get_primary_vram_info()
+                plan = avs_vram_guard.build_stepped_offload_plan(
+                    model_size_gb=model_path.stat().st_size / (1024 ** 3),
+                    total_vram_gb=tot_vram,
+                    used_vram_mb=used_vram,
+                    n_ctx=int(cfg["n_ctx"]),
+                    user_gpu_layers=str(WORKSPACE_CFG.get("gpu_layers_mode") or "auto"),
+                    kv_cache_in_ram=bool(WORKSPACE_CFG.get("kv_cache_in_ram", False)),
+                )
+                STATE["last_vram_plan_note"] = plan["note"]
+                attempts = plan["attempts"]
+                if plan.get("tight_vram"):
+                    print(f"[VRAM GUARD] {plan['note']}", flush=True)
+            else:
+                STATE["last_vram_plan_note"] = "CPU-only build active."
+                attempts = [(0, False, "CPU Multi-Thread (0 layers)")]
+
+            last_err = None
+            loaded_llm = None
+            chosen_ngl = 0
+            chosen_kqv = False
+            chosen_lbl = "CPU Safe Fallback"
+
+            for step_ngl, step_kqv, step_lbl in attempts:
+                set_step(f"Loading {model_path.name} ({step_lbl})...")
+                step_ctx = min(4096, cfg["n_ctx"]) if step_ngl == 0 else cfg["n_ctx"]
+                step_mmap = False if (step_ngl == 0 and STATE["gpu_offload"]) else use_mmap_flag
                 llama_kwargs = dict(
                     model_path=str(model_path),
-                    n_ctx=cfg["n_ctx"],
+                    n_ctx=step_ctx,
                     n_threads=cfg["threads"],
                     n_threads_batch=cfg.get("threads_batch", max(2, (os.cpu_count() or 4) - 1)),
-                    n_batch=cfg["n_batch"],
+                    n_batch=(128 if (os.cpu_count() or 4) <= 2 else 256) if step_ngl == 0 else cfg["n_batch"],
                     n_ubatch=cfg.get("n_ubatch", cfg["n_batch"]),
-                    n_gpu_layers=gpu_layers,
-                    use_mmap=use_mmap_flag,
-                    flash_attn=use_fa,
-                    verbose=False
+                    n_gpu_layers=int(step_ngl),
+                    offload_kqv=bool(step_kqv),
+                    use_mmap=step_mmap,
+                    flash_attn=(use_fa and step_ngl != 0),
+                    verbose=False,
                 )
-                if use_q8_kv:
-                    # GGML_TYPE_Q8_0 = 8 (only when flash_attn is explicitly enabled on non-Gemma GPUs)
+                if use_q8_kv and step_ngl != 0 and step_kqv:
                     llama_kwargs["type_k"] = 8
                     llama_kwargs["type_v"] = 8
                 try:
-                    STATE["llm"] = Llama(**llama_kwargs)
-                except TypeError:
-                    # Older llama-cpp-python wheel fallback (drop optional type_k/type_v/n_ubatch)
-                    for opt_k in ("type_k", "type_v", "n_ubatch"):
-                        llama_kwargs.pop(opt_k, None)
-                    STATE["llm"] = Llama(**llama_kwargs)
-            except Exception as first_err:
-                # Self-healing fallback: if Vulkan GPU offload or flash_attn fails on a 2015 laptop / low VRAM,
-                # automatically fall back to pure CPU multi-thread mode with safe context size!
-                format_predetermined_error("ERR_VULKAN_LEGACY_APU", str(first_err))
-                print(f"[MODEL LOADER AUTO-HEAL] Primary load raised ({first_err}); retrying in Safe CPU Mode (See Manual Section 6)...")
+                    try:
+                        loaded_llm = Llama(**llama_kwargs)
+                    except TypeError:
+                        for opt_k in ("type_k", "type_v", "n_ubatch", "offload_kqv"):
+                            llama_kwargs.pop(opt_k, None)
+                        loaded_llm = Llama(**llama_kwargs)
+                    chosen_ngl, chosen_kqv, chosen_lbl = step_ngl, step_kqv, step_lbl
+                    break
+                except Exception as step_err:
+                    last_err = step_err
+                    print(f"[VRAM STEPPED FAILSAFE] '{step_lbl}' failed ({step_err}); stepping down safely...", flush=True)
+                    gc.collect()
+
+            if loaded_llm is None:
+                format_predetermined_error("ERR_VULKAN_LEGACY_APU", str(last_err or "Model load failed"))
+                raise RuntimeError(f"All stepped load attempts failed: {last_err}")
+
+            STATE["llm"] = loaded_llm
+            if chosen_ngl == 0 and STATE["gpu_offload"]:
                 STATE["gpu_offload"] = False
-                accel = "CPU Safe Fallback"
-                STATE["llm"] = Llama(
-                    model_path=str(model_path),
-                    n_ctx=min(4096, cfg["n_ctx"]),
-                    n_threads=cfg["threads"],
-                    n_batch=128 if (os.cpu_count() or 4) <= 2 else 256,
-                    n_gpu_layers=0,
-                    use_mmap=False,
-                    verbose=False
-                )
+            accel = chosen_lbl
             if STATE.get("llm") is not None:
                 STATE.setdefault("llm_pool", {})[model_path.name] = STATE["llm"]
             STATE["current_model"] = model_path.name
@@ -6048,7 +6427,11 @@ def load_local_model(filename: str, keep_resident: bool = None):
             STATE["last_activity_ts"] = time.time()
             WORKSPACE_CFG["last_loaded_model"] = model_path.name
             save_workspace_config(WORKSPACE_CFG)
-            print(f"[MODEL LOADER] Loaded {model_path.name} in {time.time() - t0:.1f}s ({accel})")
+            kv_tag = "VRAM" if (chosen_ngl != 0 and chosen_kqv) else "RAM"
+            STATE["last_load_accel"] = f"{accel} (KV:{kv_tag} · mmap={use_mmap_flag})"
+            print(f"[MODEL LOADER] Loaded {model_path.name} in {time.time() - t0:.1f}s ({STATE['last_load_accel']})", flush=True)
+            if not dual_ok:
+                _trigger_standby_warm_for_other_pin(model_path.name)
             return model_path.name
     except Exception as e:
         format_predetermined_error("ERR_HARDWARE_BELOW_SPEC", f"{filename}: {e}")
@@ -6059,20 +6442,20 @@ def load_local_model(filename: str, keep_resident: bool = None):
         set_step("Idle")
 
 def unload_local_model(reason: str = "Manual unload") -> dict:
-    """Safely unloads active GGUF weights from RAM/VRAM, runs gc.collect() + SQLite WAL checkpoint, and enters 0-overhead Idle Sleep."""
+    """Safely unloads active GGUF weights from RAM/VRAM, cancels standby reads, runs gc.collect() + SQLite WAL checkpoint, and enters 0-overhead Idle Sleep."""
     prev_name = STATE.get("current_model") or ""
     if STATE.get("loading_model") or STATE.get("generating"):
         return {"ok": False, "message": "Model is currently busy loading or generating."}
+    try:
+        WARM_STANDBY_PRELOADER.cancel()
+    except Exception:
+        pass
     with LLM_LOCK:
-        if STATE.get("llm") is not None:
-            STATE["llm"] = None
-        if STATE.get("llm_pool"):
-            STATE["llm_pool"].clear()
+        _release_local_models()
         if prev_name:
             STATE["last_unloaded_model"] = prev_name
         STATE["current_model"] = None
         STATE["idle_sleeping"] = True
-        gc.collect()
     try:
         with get_db() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -6236,24 +6619,59 @@ def ensure_mode_model_active(mode: str = None, async_if_cold: bool = False) -> s
 
 
 def preload_dual_mode_models() -> dict:
-    """Preloads both pinned Assistant & Roleplay models into `STATE['llm_pool']` so mode switching is 0ms."""
+    """
+    VRAM-aware Dual Preload:
+    - If both pinned models safely fit in GPU VRAM + RAM -> preloads both into `STATE['llm_pool']` (0ms switching).
+    - If VRAM is too tight (e.g. 8 GB GPU with two 4-5 GB models) -> loads the active model into VRAM and
+      warms the standby model in OS RAM Standby Cache (0 MB VRAM, ~1-2s fast swap, zero OOM!).
+    """
     a_m = str(WORKSPACE_CFG.get("assistant_model") or "").strip()
     r_m = str(WORKSPACE_CFG.get("roleplay_model") or "").strip()
-    targets = [m for m in (a_m, r_m) if m]
+    targets = [m for m in dict.fromkeys([m for m in (a_m, r_m) if m]) if resolve_local_model_path(m).exists()]
     if not targets:
-        return {"ok": False, "error": "Pin at least one Assistant or Roleplay model first."}
+        return {"ok": False, "error": "Pin at least one installed Assistant or Roleplay model first."}
+
+    tot_vram, used_vram = _get_primary_vram_info()
+    ram_i = get_system_ram_info()
+    dual_safe, guard_msg = avs_vram_guard.can_safely_dual_preload_vram(
+        [resolve_local_model_path(m) for m in targets],
+        total_vram_gb=tot_vram,
+        used_vram_mb=used_vram,
+        avail_ram_gb=float(ram_i.get("free_gb") or 0.0),
+        gpu_offload=bool(llama_supports_gpu_offload()),
+        n_ctx=int(WORKSPACE_CFG.get("local_ctx_size", 4096) or 4096),
+    )
+    STATE["last_dual_guard_note"] = guard_msg
+
+    active_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
+    active_pin = get_mode_pinned_model(active_mode) or targets[0]
+
+    if not dual_safe and len(targets) >= 2:
+        WORKSPACE_CFG["dual_model_preload"] = False
+        WORKSPACE_CFG["ram_warm_standby"] = True
+        save_workspace_config(WORKSPACE_CFG)
+        res = load_local_model(active_pin, keep_resident=False)
+        STATE["ui_sync_needed"] = True
+        return {
+            "ok": bool(res),
+            "mode": "vram_plus_ram_standby",
+            "loaded": [res] if res else [],
+            "pool": list((STATE.get("llm_pool") or {}).keys()),
+            "standby": WARM_STANDBY_PRELOADER.status(),
+            "message": f"🛡️ VRAM Failsafe: {guard_msg}",
+        }
+
     WORKSPACE_CFG["dual_model_preload"] = True
     save_workspace_config(WORKSPACE_CFG)
     loaded = []
-    for m_name in dict.fromkeys(targets):
-        if resolve_local_model_path(m_name).exists():
-            res = load_local_model(m_name, keep_resident=True)
-            if res:
-                loaded.append(res)
-    ensure_mode_model_active(WORKSPACE_CFG.get("workspace_mode", "assistant"), async_if_cold=False)
+    for m_name in targets:
+        res = load_local_model(m_name, keep_resident=True)
+        if res:
+            loaded.append(res)
+    ensure_mode_model_active(active_mode, async_if_cold=False)
     STATE["ui_sync_needed"] = True
     pool_keys = list((STATE.get("llm_pool") or {}).keys())
-    return {"ok": bool(loaded), "loaded": loaded, "pool": pool_keys, "message": f"Dual-Resident Pool ready ({len(pool_keys)} loaded): {', '.join(pool_keys)}"}
+    return {"ok": bool(loaded), "mode": "dual_resident", "loaded": loaded, "pool": pool_keys, "message": f"Dual-Resident Pool ready ({len(pool_keys)} loaded): {', '.join(pool_keys)}"}
 
 
 def execute_model_handoff(target_mode: str, reason: str = "") -> str:
@@ -6666,7 +7084,7 @@ MEMORY_COMPACTOR = AetherMemoryCompactor(interval_sec=120)
 def _memory_compactor_watchdog():
     while True:
         time.sleep(MEMORY_COMPACTOR.interval_sec)
-        if STATE.get("generating") or STATE.get("loading_model"):
+        if STATE.get("generating") or STATE.get("loading_model") or STATE.get("idle_sleeping"):
             continue
         try:
             res = MEMORY_COMPACTOR.compact_now()
@@ -6912,7 +7330,7 @@ def bluesky_polling_worker():
             if not enabled or not (bcfg.get("handle") or "").strip() or not (bcfg.get("app_password") or "").strip():
                 BSKY_STATE["status"] = "Disabled"
                 seeded_initial = False
-                time.sleep(6)
+                time.sleep(30)
                 continue
             sess = _bsky_ensure_session()
             my_did = (sess.get("did") or "").strip().lower()
@@ -7138,6 +7556,9 @@ def load_api_vault() -> dict:
 
 def save_api_vault(vault: dict):
     API_VAULT_PATH.write_text(json.dumps(vault, indent=2, ensure_ascii=False), encoding="utf-8")
+
+# Boot-load Aries custom_tools/ once UNIFIED_TOOL_REGISTRY, _LiveInProcessVault & load_api_vault are all defined!
+reload_custom_tools()
 
 def get_masked_api_vault() -> dict:
     vault = load_api_vault()
@@ -7953,10 +8374,14 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
         return _ret(f"⚠️ Telegram turn encountered an issue: {err_s[:240]}")
     finally:
         STATE["generating"] = False
+        STATE["last_activity_ts"] = time.time()
         try:
-            _tg_ret = _return_torch_to_post(_tg_torch_return or "", _tg_init_mode)
-            if _tg_ret:
-                print(f"[TG TORCH RELAY] {_tg_ret}", flush=True)
+            if bool(WORKSPACE_CFG.get("cool_down_after_turn", False)) and STATE.get("llm") is not None and not STATE.get("loading_model"):
+                unload_local_model("Cool-Down Eco-Sleep after Telegram turn")
+            else:
+                _tg_ret = _return_torch_to_post(_tg_torch_return or "", _tg_init_mode)
+                if _tg_ret:
+                    print(f"[TG TORCH RELAY] {_tg_ret}", flush=True)
         except Exception:
             pass
         TELEGRAM_QUEUE_STATE["last_step"] = "Idle"
@@ -7972,7 +8397,7 @@ def telegram_polling_worker():
                 STATE["telegram_status"] = "Disabled"
                 TELEGRAM_QUEUE_STATE["active"] = False
                 TELEGRAM_QUEUE_STATE["queued"] = 0
-                time.sleep(3)
+                time.sleep(15)
                 continue
 
             # Clear any lingering webhook once per token so getUpdates never 409-conflicts
@@ -8339,7 +8764,7 @@ def telegram_polling_worker():
                 if low_t.startswith("/sendfile "):
                     want_sf = text.split(None, 1)[1].strip()
                     sf_hit = None
-                    for r_obj in avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=True):
+                    for r_obj in _get_effective_cloud_roots(is_local_client=True):
                         r_path = Path(r_obj["path"])
                         if not r_path.exists():
                             continue
@@ -8582,6 +9007,16 @@ def _background_boot_sequence():
         # Mark Studio Online immediately so UI never hangs on indexing if files are already in DB!
         STATE["boot_ready"] = True
         STATE["active_task_label"] = "Ready"
+        _lan_ip_boot = get_local_lan_ip()
+        print(
+            "\n========================================================================\n"
+            f"  ♈ AetherVault Studio v{APP_VERSION} {APP_CODENAME} — ONLINE\n"
+            f"  💻 Open on THIS PC (Click) : http://127.0.0.1:{SERVER_PORT}\n"
+            f"  📱 Open on Phone / Wi-Fi   : http://{_lan_ip_boot}:{SERVER_PORT}\n"
+            f"  📊 SpecPulse 2.0 Monitor   : http://127.0.0.1:{SERVER_PORT}/specpulse\n"
+            "========================================================================\n",
+            flush=True,
+        )
 
         set_step("Syncing Priority #1 Memory Vault...")
         print("[BOOT 2/4] Syncing Priority #1 Memory Vault...", flush=True)
@@ -8603,7 +9038,7 @@ def _background_boot_sequence():
                 slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
                 gh_tok = (os.environ.get("AVS_GITHUB_TOKEN") or WORKSPACE_CFG.get("github_token") or "").strip()
                 res = avs_updater.check_github_updates(
-                    BASE_DIR, repo_slug=slug, local_version=APP_VERSION, local_codename=APP_CODENAME,
+                    CODE_DIR, repo_slug=slug, local_version=APP_VERSION, local_codename=APP_CODENAME,
                     github_token=gh_tok, offline_mode=bool(STATE.get("offline_mode")), force=False
                 )
                 if res.get("ok"):
@@ -8624,10 +9059,19 @@ def _background_boot_sequence():
             if b_mode == "hybrid" or STATE.get("performance_mode") == "Laptop 2015 (Fast)":
                 chosen = pick_lightweight_failsafe_model() or boot_models[0]
             else:
-                preferred = WORKSPACE_CFG.get("last_loaded_model")
-                chosen = preferred if preferred in boot_models else boot_models[0]
-            print(f"[BOOT 4/4] Found {len(boot_models)} local GGUF model(s). Auto-loading '{chosen}' in background...", flush=True)
-            load_local_model(chosen)
+                auto_detect_default_mode_models()
+                if bool(WORKSPACE_CFG.get("dual_model_preload", False)):
+                    print("[BOOT 4/4] Dual-Resident Preload is ON — running VRAM-aware boot preload...", flush=True)
+                    _pd_res = preload_dual_mode_models()
+                    print(f"[BOOT 4/4] {_pd_res.get('message') or _pd_res.get('error')}", flush=True)
+                    chosen = ""
+                else:
+                    mode_pin = get_mode_pinned_model(WORKSPACE_CFG.get("workspace_mode", "assistant"))
+                    preferred = mode_pin or WORKSPACE_CFG.get("last_loaded_model")
+                    chosen = preferred if preferred in boot_models else boot_models[0]
+            if chosen:
+                print(f"[BOOT 4/4] Found {len(boot_models)} local GGUF model(s). Auto-loading '{chosen}' in background...", flush=True)
+                load_local_model(chosen)
         else:
             print("[BOOT 4/4] Server online at http://127.0.0.1:8000 (No .gguf models in /models yet — ready to download or load!).", flush=True)
     except Exception as e:
@@ -8681,19 +9125,32 @@ def is_allowed_lan_or_local_ip(ip_str: str) -> bool:
 
 @app.middleware("http")
 async def lan_guard(request: Request, call_next):
-    ip = request.client.host if request.client else "127.0.0.1"
-    ok_sec, code_sec, detail_sec = avs_security.check_request_security(
-        client_ip=ip,
-        method=request.method,
-        path=request.url.path,
-        host_header=request.headers.get("host") or "",
-        origin_header=request.headers.get("origin") or "",
-        sec_fetch_site=request.headers.get("sec-fetch-site") or "",
-        avs_token_header=request.headers.get("x-avs-token") or "",
-        lan_ip=get_local_lan_ip(),
-    )
-    if not ok_sec:
-        return JSONResponse(status_code=code_sec, content={"ok": False, "error": detail_sec})
+    raw_ip = request.client.host if request.client else "127.0.0.1"
+    hdr_map = {k.lower(): v for k, v in request.headers.items()}
+    remote_key = avs_rack.load_remote_api_key()
+    if remote_key:
+        ok_rem, code_rem, detail_rem = avs_rack.check_remote_bearer_auth(request.url.path, hdr_map, expected_key=remote_key)
+        if not ok_rem:
+            hdrs_401 = {"WWW-Authenticate": 'Basic realm="AetherVault Studio"'} if request.url.path.lower().startswith("/webdav") else {}
+            return JSONResponse(status_code=code_rem, content={"ok": False, "error": detail_rem}, headers=hdrs_401)
+    else:
+        eff_ip = avs_rack.resolve_effective_client_ip(raw_ip, hdr_map)
+        tok_hdr = request.headers.get("x-avs-token") or ""
+        ok_sec, code_sec, detail_sec = avs_security.check_request_security(
+            client_ip=eff_ip,
+            method=request.method,
+            path=request.url.path,
+            host_header=request.headers.get("host") or "",
+            origin_header=request.headers.get("origin") or "",
+            sec_fetch_site=request.headers.get("sec-fetch-site") or "",
+            avs_token_header=tok_hdr,
+            lan_ip=get_local_lan_ip(),
+        )
+        if not ok_sec:
+            return JSONResponse(status_code=code_sec, content={"ok": False, "error": detail_sec})
+        if avs_rack.is_aries_privileged_mutation(request.url.path, request.method) and (request.headers.get("origin") or request.headers.get("sec-fetch-site")):
+            if tok_hdr != avs_security.BOOT_SESSION_TOKEN:
+                return JSONResponse(status_code=403, content={"ok": False, "error": "Missing or invalid X-AVS-Token on privileged Aries route (reload Studio tab to refresh)."})
     resp = await call_next(request)
     for hk, hv in avs_security.SECURITY_RESPONSE_HEADERS.items():
         if hk not in resp.headers:
@@ -8755,6 +9212,7 @@ def get_status():
         "idle_sleeping": bool(STATE.get("idle_sleeping", False)),
         "last_unloaded_model": STATE.get("last_unloaded_model", ""),
         "idle_unload_minutes": int(WORKSPACE_CFG.get("idle_unload_minutes", 10)),
+        "cool_down_after_turn": bool(WORKSPACE_CFG.get("cool_down_after_turn", False)),
         "generating": STATE["generating"],
         "current_step": STATE["current_step"],
         "offline_mode": STATE["offline_mode"],
@@ -8777,9 +9235,19 @@ def get_status():
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
         "telegram_stickers_count": len(load_telegram_stickers().get("stickers") or []),
         "dlna": DLNA_SERVER.status() if "DLNA_SERVER" in globals() else {"enabled": False},
+        "headless": HEADLESS_MODE,
+        "plugins_counts": _get_plugin_runtime().summary_counts(),
+        "vibe_state_enabled": bool(WORKSPACE_CFG.get("vibe_state_enabled", False)),
+        "rack": avs_rack.build_rack_status_summary(
+            SERVER_PORT, get_local_lan_ip(),
+            bool(DLNA_SERVER.running) if "DLNA_SERVER" in globals() else False,
+            bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("dlna_drop_only", False)),
+            bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("webdav_enabled", False)),
+            LOCAL_INFERENCE_GUARD.stats(),
+        ),
         "vault_cloud": {
             "enabled": bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True)),
-            "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG),
+            "roots": _get_effective_cloud_roots(is_local_client=True),
             "m3u_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}/cloud/playlist.m3u",
         },
         "custom_skills": load_custom_skills(),
@@ -8944,6 +9412,14 @@ def api_commands_cheatsheet():
             {"cmd": "/help", "desc": "Show all available terminal commands", "runnable": True},
             {"cmd": "/status", "desc": "Live active model, GPU/CPU status, RAM, mode & LAN URL", "runnable": True},
             {"cmd": "/specs", "desc": "Deep SpecPulse hardware inventory (64-bit VRAM, CPU, live GPU)", "runnable": True},
+            {"cmd": "/wings", "desc": "Wings Full-Stack Self-Check (17 tools, custom_tools/ plugins, /v1 API, Vulkan Perch & tests/smoke.py)", "runnable": True},
+            {"cmd": "/gpu", "desc": "Perch Vulkan DLL probe, AMD Shared-RAM fix, 3-Tier VRAM offload & Warm Standby status", "runnable": True},
+            {"cmd": "/cooldown on", "desc": "Toggle Thermal Cool-Down After Every Turn (llama.close() right after each reply)", "runnable": False},
+            {"cmd": "/plugins", "desc": "List, reload, enable, or disable Aries custom_tools/ plugins", "runnable": True},
+            {"cmd": "/rack", "desc": "Headless Server-Rack status, /health probes, DLNA Drop & WebDAV summary", "runnable": True},
+            {"cmd": "/dlna", "desc": "Control Roku/VLC DLNA server (/dlna on|off|drop)", "runnable": True},
+            {"cmd": "/webdav", "desc": "Toggle mountable /webdav/dlna_media/ drive (/webdav on|off)", "runnable": True},
+            {"cmd": "/vibe", "desc": "Inspect, toggle, or reset opt-in Roleplay Vibe drives (/vibe on|off|reset)", "runnable": True},
             {"cmd": "/stop", "desc": "Immediately halt an active generation loop", "runnable": True},
             {"cmd": "/unload", "desc": "Unload local GGUF model from RAM/VRAM into Idle Sleep", "runnable": True},
             {"cmd": "/wake", "desc": "Reload last local GGUF model from Idle Sleep", "runnable": True},
@@ -8998,6 +9474,8 @@ def api_commands_cheatsheet():
             {"cmd": "vault.memory_save('cat', 'fact') / vault.forget('keyword')", "desc": "Save or forget persistent Priority #1 memories"},
             {"cmd": "vault.toggle('setting', value)", "desc": "Switch Studio modes, themes, or toggles programmatically"},
             {"cmd": "vault.spellcheck(text) / vault.translate(text, to='es')", "desc": "Lore-safe offline spellcheck & portable Argos Translate"},
+            {"cmd": "vault.call_tool('consult_council', {'topic': '...'})", "desc": "Run the 5-Agent Council (Pros, Cons, Expansionist, Outsider, Executor) debate"},
+            {"cmd": "vault.toolbox.search('keyword') / vault.toolbox.schema('name')", "desc": "Lazy Aries plugin discovery without bloating 4B model prompts"},
             {"cmd": "vault.create_tool('name', code, test_code)", "desc": "Author, sandbox-test & hot-reload a permanent custom_tools/ plugin"},
             {"cmd": "vault.cloud_sync('pull'|'push'|'both')", "desc": "Sync lore files with Nextcloud/WebDAV, Google Drive API v3, or Local Mirror"},
             {"cmd": "vault.pull_url_to_lore('https://drive.google.com/...')", "desc": "Download a Google Doc/Drive or raw file link into /priority_pdfs"},
@@ -9081,6 +9559,12 @@ def api_terminal_exec(payload: dict):
             "  /log [keyword] [lines]    Tail error_audit.log locally\n"
             "  /update                   Pull latest v" + APP_VERSION + "+ files from GitHub (SHA-256 verified)\n"
             "  /tunnel                   Check remote tunnel status & mobile access guide\n"
+            "  /wings [active|plugins|smoke] Full-stack self-check (tools, plugins, API, VRAM & smoke.py)\n"
+            "  /gpu                      Perch Vulkan DLL, AMD VRAM fix & 3-Tier Memory status\n"
+            "  /cooldown on|off          Unload & close VRAM right after every reply\n"
+            "  /plugins [reload]         List, reload, or toggle Aries custom_tools/\n"
+            "  /rack | /dlna | /webdav   Headless rack probes, Roku DLNA Drop & WebDAV\n"
+            "  /vibe [on|off|reset]      Opt-in Roleplay Vibe state inspector\n"
             "  /sh <shell_cmd>           Run host shell command (requires Full PC trust)"
         )}
     if cmd == "/models":
@@ -9123,12 +9607,98 @@ def api_terminal_exec(payload: dict):
         touch_activity(wake_model=True)
         return {"ok": True, "output": f"[WAKE] Active model: {STATE.get('current_model') or 'None'}"}
     if cmd == "/sleep":
-        mins_v = int(arg) if arg.isdigit() else int(WORKSPACE_CFG.get("idle_unload_minutes", 10))
-        WORKSPACE_CFG["idle_unload_minutes"] = max(0, min(240, mins_v))
-        save_workspace_config(WORKSPACE_CFG)
-        return {"ok": True, "output": f"[IDLE WATCHDOG] Auto-unload after {WORKSPACE_CFG['idle_unload_minutes']} min(s) idle (0 = disabled)."}
+        a_low = arg.lower()
+        if a_low in ("instant", "cooldown", "cool", "turn"):
+            WORKSPACE_CFG["cool_down_after_turn"] = True
+            save_workspace_config(WORKSPACE_CFG)
+            return {"ok": True, "output": "[THERMAL ECO-SLEEP] Cool-Down After Turn -> ON (model explicitly closes & frees VRAM immediately after every reply)."}
+        if arg.isdigit():
+            WORKSPACE_CFG["idle_unload_minutes"] = max(0, min(240, int(arg)))
+            WORKSPACE_CFG["cool_down_after_turn"] = False
+            save_workspace_config(WORKSPACE_CFG)
+        return {"ok": True, "output": f"[IDLE WATCHDOG] Auto-unload after {WORKSPACE_CFG.get('idle_unload_minutes', 10)} min(s) idle (0 = never) | Cool-Down After Turn: {'ON' if WORKSPACE_CFG.get('cool_down_after_turn') else 'OFF'} | Usage: /sleep <minutes|instant>"}
+    if cmd == "/cooldown":
+        a_low = arg.lower()
+        if a_low in ("on", "1", "true"):
+            WORKSPACE_CFG["cool_down_after_turn"] = True
+            save_workspace_config(WORKSPACE_CFG)
+        elif a_low in ("off", "0", "false"):
+            WORKSPACE_CFG["cool_down_after_turn"] = False
+            save_workspace_config(WORKSPACE_CFG)
+        en_cd = bool(WORKSPACE_CFG.get("cool_down_after_turn", False))
+        return {"ok": True, "output": f"[THERMAL COOL-DOWN · TUCK] Unload immediately after every reply: {'ON (Coolest PC)' if en_cd else 'OFF'} | Usage: /cooldown on|off"}
     if cmd == "/telegram":
         return {"ok": True, "output": f"[TELEGRAM BRIDGE] Status: {STATE.get('telegram_status')} | Active: {TELEGRAM_QUEUE_STATE.get('active')} | Queued: {TELEGRAM_QUEUE_STATE.get('queued')} | Step: {TELEGRAM_QUEUE_STATE.get('last_step')}"}
+    if cmd in ("/snoot", "/anon"):
+        return {"ok": True, "image_url": "/custom_assets/fang_kilroy.png", "output": (
+            ">be me\n"
+            ">build a 100% local portable AI workstation from scratch\n"
+            ">somehow still ends up with feathers in the source code\n"
+            ">check VRAM temps, sip cheap coffee, ship v" + APP_VERSION + " " + APP_CODENAME + " anyway\n"
+            "Fang was here."
+        )}
+    if cmd in ("/wings", "/gauntlet", "/selftest"):
+        a_low = arg.lower()
+        if a_low in ("active", "full", "all"):
+            out_w = run_tool_gauntlet_compact(include_active=True)
+        elif a_low:
+            out_w = run_tool_gauntlet_compact(include_active=True, only_tool=a_low)
+        else:
+            out_w = run_tool_gauntlet_compact(include_active=False)
+        return {"ok": True, "output": out_w}
+    if cmd == "/plugins":
+        a_low = arg.lower()
+        if a_low in ("reload", "rescan"):
+            man_p = reload_custom_tools()
+            return {"ok": True, "output": f"[PLUGINS] Reloaded {len(man_p)} plugin(s): {', '.join(sorted(man_p.keys())) or '(none)'}"}
+        if a_low.startswith("enable ") or a_low.startswith("disable "):
+            act_p, pname = a_low.split(None, 1)
+            res_p = _get_plugin_runtime().set_plugin_enabled(pname.strip(), act_p == "enable")
+            return {"ok": True, "output": f"[PLUGINS] {pname.strip()} -> {'ENABLED' if res_p.get('enabled') else 'DISABLED'}"}
+        rt = _get_plugin_runtime()
+        rows = [f"  - {k} ({'ON' if v.get('enabled') else 'OFF'} | {'OK' if v.get('ok') else 'ERR'} | tools: {len(v.get('tools') or [])})" for k, v in sorted(rt.manifest.items())]
+        return {"ok": True, "output": f"[PLUGINS v{APP_VERSION}] {rt.summary_counts()}\n" + ("\n".join(rows) if rows else "  (none)") + "\nUsage: /plugins [reload|enable <name>|disable <name>]"}
+    if cmd == "/rack":
+        vc = WORKSPACE_CFG.get("vault_cloud") or {}
+        rk = avs_rack.build_rack_status_summary(SERVER_PORT, get_local_lan_ip(), bool(DLNA_SERVER.running), bool(vc.get("dlna_drop_only", False)), bool(vc.get("webdav_enabled", False)), LOCAL_INFERENCE_GUARD.stats())
+        return {"ok": True, "output": f"[RACK OPS v{APP_VERSION} {APP_CODENAME}] Headless: {rk['headless']} | Remote Auth: {rk['remote_auth_enabled']} | Draining: {rk['draining']}\n  Probes: {rk['lan_url']}/health/live | {rk['lan_url']}/health/ready\n  DLNA: {'ON' if rk['dlna_running'] else 'OFF'} (Drop-Only: {rk['dlna_drop_only']} -> {rk['dlna_drop_folder']}/)\n  WebDAV: {'ON' if rk['webdav_enabled'] else 'OFF'} ({rk['webdav_url']})\n  Local Guard: {rk['inference_guard']}"}
+    if cmd == "/dlna":
+        a_low = arg.lower()
+        if a_low in ("on", "start", "1"):
+            res_d = api_dlna_toggle({"dlna_enabled": True})
+            return {"ok": True, "output": f"[DLNA] ON -> {res_d['dlna'].get('friendly_name')} (Drop-Only: {res_d['dlna_drop_only']})"}
+        if a_low in ("off", "stop", "0"):
+            api_dlna_toggle({"dlna_enabled": False})
+            return {"ok": True, "output": "[DLNA] OFF (0% CPU)"}
+        if a_low in ("drop", "drop_only", "droponly"):
+            cur_do = bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("dlna_drop_only", False))
+            res_d = api_dlna_toggle({"dlna_drop_only": not cur_do})
+            return {"ok": True, "output": f"[DLNA] Drop Folder Only (dlna_media/) -> {'ON' if res_d['dlna_drop_only'] else 'OFF'}"}
+        st_d = api_dlna_status()
+        return {"ok": True, "output": f"[DLNA] Running: {st_d['dlna'].get('running')} | Drop-Only: {st_d['dlna_drop_only']} | Usage: /dlna on|off|drop"}
+    if cmd == "/webdav":
+        a_low = arg.lower()
+        if a_low in ("on", "start", "1"):
+            res_w = api_dlna_toggle({"webdav_enabled": True})
+            return {"ok": True, "output": f"[WEBDAV] ON -> {res_w['webdav_url']}"}
+        if a_low in ("off", "stop", "0"):
+            api_dlna_toggle({"webdav_enabled": False})
+            return {"ok": True, "output": "[WEBDAV] OFF (0% CPU)"}
+        st_w = api_dlna_status()
+        return {"ok": True, "output": f"[WEBDAV] Enabled: {st_w['webdav_enabled']} | URL: {st_w['webdav_url']} | Usage: /webdav on|off"}
+    if cmd == "/vibe":
+        a_low = arg.lower()
+        if a_low in ("on", "1", "true"):
+            api_set_vibe_state({"enabled": True})
+            return {"ok": True, "output": "[VIBE] Opt-in Roleplay Vibe Module -> ON (Roleplay-only, auto-decaying)"}
+        if a_low in ("off", "0", "false"):
+            api_set_vibe_state({"enabled": False})
+            return {"ok": True, "output": "[VIBE] Opt-in Roleplay Vibe Module -> OFF"}
+        if a_low == "reset":
+            api_reset_vibe_state()
+            return {"ok": True, "output": "[VIBE] Reset drives to calm neutral baseline."}
+        vst = api_get_vibe_state()
+        return {"ok": True, "output": f"[VIBE] Enabled: {vst['enabled']} | Mode: {vst['workspace_mode']} | Drives: {vst['state']['drives']} | Usage: /vibe on|off|reset"}
     if cmd == "/status":
         ram = get_system_ram_info()
         return {"ok": True, "output": (
@@ -9136,6 +9706,17 @@ def api_terminal_exec(payload: dict):
             f"Mode: {WORKSPACE_CFG.get('workspace_mode')} | Trust: {WORKSPACE_CFG.get('workbench_trust')} | "
             f"Brain: {WORKSPACE_CFG.get('brain_mode')} | RAM: {ram.get('free_gb')}/{ram.get('total_gb')} GB free | "
             f"LAN: http://{get_local_lan_ip()}:{SERVER_PORT}"
+        )}
+    if cmd == "/gpu":
+        gd = _build_gpu_vulkan_diagnostics()
+        return {"ok": True, "output": (
+            f"[GPU / VULKAN DIAGNOSTIC] {gd['headline']}\n"
+            f"  Detail : {gd['detail']}\n"
+            f"  Python : {gd['python_version']} | Flag: {gd['engine_flag']} | GPU Offload: {gd['gpu_offload_supported']} | DLLs: {gd['vulkan_dlls']}\n"
+            f"  Flags  : GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM={int(gd['disable_host_visible_vidmem'])} | vram_first_no_mmap={gd['vram_first_no_mmap']}\n"
+            f"  Model  : {gd['current_model'] or 'None'} ({gd['last_load_accel'] or 'Not loaded yet'})\n"
+            f"  3-Tier : GPU Layers={gd['gpu_layers_mode']} | KV-in-RAM={gd['kv_cache_in_ram']} | Warm Standby={gd['ram_warm_standby']} ({(gd.get('standby_cache') or {}).get('status', 'Idle')})\n"
+            f"  Guard  : {gd['vram_plan_note'] or gd['dual_guard_note'] or 'Active'}"
         )}
     if cmd == "/specs":
         rep = avs_hw.get_full_hardware_report()
@@ -9232,12 +9813,7 @@ OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/")
 
 
 def _is_managed_ota_path(rel_path: str) -> bool:
-    norm = str(rel_path or "").replace("\\", "/").lstrip("/")
-    if not norm or ".." in norm or ":" in norm:
-        return False
-    if norm in OTA_ROOT_FILES or norm == "custom_tools/README.md":
-        return True
-    return any(norm.startswith(pref) for pref in OTA_MANAGED_PREFIXES)
+    return avs_updater.is_managed_ota_path(rel_path)
 
 
 def _git_blob_sha1(data: bytes) -> str:
@@ -9250,20 +9826,17 @@ def _matches_git_blob_sha(data: bytes, expected_sha: str, rel_path: str) -> bool
     if _git_blob_sha1(data) == expected_sha:
         return True
     ext = Path(rel_path).suffix.lower() or Path(rel_path).name.lower()
-    if ext in OTA_TEXT_EXTS:
-        return _git_blob_sha1(data.replace(b"\r\n", b"\n")) == expected_sha
+    if ext in avs_updater.OTA_TEXT_EXTS:
+        lf_b = data.replace(b"\r\n", b"\n")
+        if _git_blob_sha1(lf_b) == expected_sha:
+            return True
+        if _git_blob_sha1(lf_b.replace(b"\n", b"\r\n")) == expected_sha:
+            return True
     return False
 
 
 def _matches_sha256_tolerant(data: bytes, expected_sha: str, rel_path: str) -> bool:
-    if not expected_sha:
-        return True
-    if hashlib.sha256(data).hexdigest() == expected_sha:
-        return True
-    ext = Path(rel_path).suffix.lower() or Path(rel_path).name.lower()
-    if ext in OTA_TEXT_EXTS:
-        return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest() == expected_sha
-    return False
+    return avs_updater.matches_sha256_tolerant(data, expected_sha, rel_path)
 
 
 def _verify_python_bytes(raw_bytes: bytes, rel_path: str) -> tuple:
@@ -9295,7 +9868,7 @@ def api_ota_check(force: int = 0):
     slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
     gh_tok = (os.environ.get("AVS_GITHUB_TOKEN") or WORKSPACE_CFG.get("github_token") or "").strip()
     res = avs_updater.check_github_updates(
-        BASE_DIR,
+        CODE_DIR,
         repo_slug=slug,
         local_version=APP_VERSION,
         local_codename=APP_CODENAME,
@@ -9314,7 +9887,7 @@ def _run_ota_full_download(payload: Optional[dict] = None):
     slug = (WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio").strip().strip("/")
     gh_tok = (os.environ.get("AVS_GITHUB_TOKEN") or WORKSPACE_CFG.get("github_token") or "").strip()
     res = avs_updater.download_full_update(
-        BASE_DIR,
+        CODE_DIR,
         repo_slug=slug,
         include_bootstrap=include_boot,
         github_token=gh_tok,
@@ -9324,7 +9897,7 @@ def _run_ota_full_download(payload: Optional[dict] = None):
         # Re-run check cache refresh so top-bar update badge clears immediately!
         try:
             STATE["ota_check"] = avs_updater.check_github_updates(
-                BASE_DIR, repo_slug=slug, local_version=str(res.get("version") or APP_VERSION),
+                CODE_DIR, repo_slug=slug, local_version=str(res.get("version") or APP_VERSION),
                 local_codename=str(res.get("codename") or APP_CODENAME),
                 github_token=gh_tok, offline_mode=bool(STATE.get("offline_mode")), force=True,
             )
@@ -9380,13 +9953,21 @@ def _run_ota_update(payload: Optional[dict] = None):
         cr = requests.get(f"{api_base}/repos/{slug}/commits/main", headers=c_headers, timeout=15)
         if cr.status_code == 304:
             short_c = str(ota_state.get("commit_sha") or "")[:7] or "main"
+            cur_v, cur_c, _ = avs_updater.read_local_manifest_info(CODE_DIR, APP_VERSION, APP_CODENAME)
+            STATE["ota_check"] = {
+                "ok": True, "repo": slug, "update_available": False,
+                "local_version": cur_v, "local_codename": cur_c,
+                "remote_version": cur_v, "remote_codename": cur_c,
+                "commit_sha": short_c, "runtime_changes": [], "bootstrap_changes": [], "total_changes": 0,
+                "summary": f"✅ Up to date! Installed v{cur_v} {cur_c} matches {slug}@{short_c} (304 Not Modified).",
+            }
             return {
                 "ok": True,
-                "version": APP_VERSION,
+                "version": cur_v,
                 "commit": short_c,
                 "updated": [],
                 "warnings": [],
-                "output": f"[OTA OK] Already up to date with {slug}@{short_c} (304 Not Modified — 0 API quota used)."
+                "output": f"[OTA OK] Already up to date with {slug}@{short_c} (v{cur_v} — 304 Not Modified, 0 API quota used)."
             }
         cr.raise_for_status()
         commit_data = cr.json()
@@ -9410,8 +9991,8 @@ def _run_ota_update(payload: Optional[dict] = None):
         for item in blobs:
             rel_path = str(item["path"]).replace("\\", "/").lstrip("/")
             remote_blob_sha = str(item.get("sha") or "").strip()
-            dest = (BASE_DIR / rel_path).resolve()
-            if BASE_DIR.resolve() not in dest.parents and dest != BASE_DIR.resolve():
+            dest = (CODE_DIR / rel_path).resolve()
+            if CODE_DIR.resolve() not in dest.parents and dest != CODE_DIR.resolve():
                 continue
             if rel_path in frozen_bootstrappers and dest.exists() and not include_bootstrap:
                 continue
@@ -9428,7 +10009,7 @@ def _run_ota_update(payload: Optional[dict] = None):
                 if not ok_py:
                     warnings_list.append(py_err)
                     continue
-                if dest.exists() and dest.parent == BASE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
+                if dest.exists() and dest.parent == CODE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
                     shutil.copy2(dest, stock_dir / f"{dest.name}.good")
                 _write_bytes_atomic(dest, raw_b)
                 updated.append(rel_path)
@@ -9448,7 +10029,7 @@ def _run_ota_update(payload: Optional[dict] = None):
                 pass
 
         ver_new = APP_VERSION
-        m_p = BASE_DIR / "manifest.json"
+        m_p = CODE_DIR / "manifest.json"
         if m_p.exists():
             try:
                 ver_new = str(json.loads(m_p.read_text(encoding="utf-8")).get("version") or APP_VERSION)
@@ -9481,8 +10062,8 @@ def _run_ota_update(payload: Optional[dict] = None):
     for rel_path, expected_sha in files.items():
         if not _is_managed_ota_path(rel_path):
             continue
-        dest = (BASE_DIR / rel_path).resolve()
-        if BASE_DIR.resolve() not in dest.parents and dest != BASE_DIR.resolve():
+        dest = (CODE_DIR / rel_path).resolve()
+        if CODE_DIR.resolve() not in dest.parents and dest != CODE_DIR.resolve():
             continue
         if rel_path in frozen_bootstrappers and dest.exists() and not include_bootstrap:
             continue
@@ -9499,7 +10080,7 @@ def _run_ota_update(payload: Optional[dict] = None):
             if not ok_py:
                 warnings_list.append(py_err)
                 continue
-            if dest.exists() and dest.parent == BASE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
+            if dest.exists() and dest.parent == CODE_DIR.resolve() and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
                 shutil.copy2(dest, stock_dir / f"{dest.name}.good")
             _write_bytes_atomic(dest, raw_b)
             updated.append(rel_path)
@@ -9508,7 +10089,7 @@ def _run_ota_update(payload: Optional[dict] = None):
 
     if not warnings_list:
         try:
-            _write_bytes_atomic(BASE_DIR / "manifest.json", manifest_raw)
+            _write_bytes_atomic(CODE_DIR / "manifest.json", manifest_raw)
         except Exception:
             pass
     ver_new = manifest.get("version", "?")
@@ -9518,6 +10099,13 @@ def _run_ota_update(payload: Optional[dict] = None):
         msg = f"{tag} Updated {len(updated)} file(s) via manifest fallback to v{ver_new}: {', '.join(updated)}. Reload page (or restart server if .py changed)!{warn_suffix}"
     else:
         msg = f"{tag} Already up to date with {slug} (v{ver_new} via manifest fallback).{warn_suffix}"
+    if not warnings_list:
+        STATE["ota_check"] = {
+            "ok": True, "repo": slug, "update_available": False,
+            "local_version": str(ver_new), "remote_version": str(ver_new),
+            "runtime_changes": [], "bootstrap_changes": [], "total_changes": 0,
+            "summary": f"✅ Up to date! Installed v{ver_new} matches {slug}.",
+        }
     return {"ok": len(warnings_list) == 0, "mode": "manifest_fallback", "version": ver_new, "updated": updated, "warnings": warnings_list, "output": msg}
 
 
@@ -9565,10 +10153,84 @@ def api_system_restart():
     threading.Thread(target=_delayed_restart, daemon=True).start()
     return {"ok": True, "message": "Restarting AetherVault Studio daemon cleanly... Reconnecting in ~3 seconds."}
 
+def _build_gpu_vulkan_diagnostics() -> dict:
+    """Probes live Vulkan wheel/DLL integrity, AMD Shared-RAM env fix, mmap mode, and VRAM vs RAM status."""
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    flag_p = CODE_DIR / ".venv" / "engine_mode.flag"
+    eng_flag = "auto"
+    try:
+        if flag_p.exists():
+            eng_flag = flag_p.read_text(encoding="utf-8", errors="ignore").strip().lower() or "auto"
+    except Exception:
+        pass
+    vk_dlls = []
+    sys_info = ""
+    try:
+        import llama_cpp as _lc
+        pkg_dir = Path(_lc.__file__).resolve().parent
+        if pkg_dir.exists():
+            vk_dlls = sorted({
+                p.name for p in pkg_dir.rglob("*vulkan*")
+                if p.is_file() and p.suffix.lower() in (".dll", ".so", ".dylib")
+            })
+        if hasattr(_lc, "llama_print_system_info"):
+            raw_si = _lc.llama_print_system_info()
+            sys_info = raw_si.decode("utf-8", errors="ignore") if isinstance(raw_si, (bytes, bytearray)) else str(raw_si or "")
+    except Exception:
+        pass
+    gpu_ok = bool(llama_supports_gpu_offload())
+    amd_fix = os.environ.get("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "") == "1"
+    no_mmap = bool(WORKSPACE_CFG.get("vram_first_no_mmap", True))
+    if gpu_ok and (vk_dlls or "vulkan" in sys_info.lower() or "cuda" in sys_info.lower() or "metal" in sys_info.lower()):
+        sev = "ok"
+        headline = "Dedicated GPU VRAM Offload Active"
+        detail = (
+            f"Vulkan/GPU wheel verified ({', '.join(vk_dlls) if vk_dlls else 'native backend'}) · "
+            f"AMD Shared-RAM fix={'ON' if amd_fix else 'OFF'} · VRAM-First no_mmap={'ON' if no_mmap else 'OFF'}."
+        )
+    elif eng_flag == "cpu":
+        sev = "warn"
+        headline = "Safe CPU Mode Locked (.venv/engine_mode.flag = cpu)"
+        detail = "Running on System RAM intentionally. Switch to Vulkan GPU in manager.py to move weights onto VRAM."
+    else:
+        sev = "err"
+        headline = "Silent CPU-Only Wheel Detected (Running on System RAM!)"
+        detail = (
+            f"Python {py_ver} · engine_mode.flag='{eng_flag}', but llama_supports_gpu_offload()={gpu_ok} & Vulkan DLLs={vk_dlls}. "
+            f"Reinstall Vulkan wheel with --index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan (Python 3.10-3.12)."
+        )
+    return {
+        "ok": True,
+        "severity": sev,
+        "headline": headline,
+        "detail": detail,
+        "python_version": py_ver,
+        "engine_flag": eng_flag,
+        "gpu_offload_supported": gpu_ok,
+        "vulkan_dlls": vk_dlls,
+        "disable_host_visible_vidmem": amd_fix,
+        "vram_first_no_mmap": no_mmap,
+        "current_model": STATE.get("current_model") or "",
+        "last_load_accel": STATE.get("last_load_accel") or "",
+        "cool_down_after_turn": bool(WORKSPACE_CFG.get("cool_down_after_turn", False)),
+        "idle_unload_minutes": int(WORKSPACE_CFG.get("idle_unload_minutes", 10)),
+        "kv_cache_in_ram": bool(WORKSPACE_CFG.get("kv_cache_in_ram", False)),
+        "ram_warm_standby": bool(WORKSPACE_CFG.get("ram_warm_standby", True)),
+        "gpu_layers_mode": str(WORKSPACE_CFG.get("gpu_layers_mode") or "auto"),
+        "vram_plan_note": STATE.get("last_vram_plan_note") or "",
+        "dual_guard_note": STATE.get("last_dual_guard_note") or "",
+        "standby_cache": WARM_STANDBY_PRELOADER.status(),
+        "system_info": sys_info[:300],
+    }
+
+@app.get("/api/specpulse/gpu_diag")
+def api_specpulse_gpu_diag():
+    return _build_gpu_vulkan_diagnostics()
+
 @app.get("/specpulse", response_class=HTMLResponse)
 def serve_specpulse_dashboard():
-    """Serves the embedded SpecPulse 60-FPS Visual Hardware Telemetry & Benchmark Dashboard."""
-    return HTMLResponse(content=avs_hw.SPECPULSE_DASHBOARD_HTML)
+    """Serves SpecPulse 2.0: Living SVG Hardware Architecture, Spinning Fans, Data Buses & Vulkan VRAM Diagnostics."""
+    return HTMLResponse(content=avs_specpulse_ui.SPECPULSE_V2_HTML)
 
 @app.get("/api/specpulse/specs")
 def api_specpulse_specs():
@@ -9576,7 +10238,33 @@ def api_specpulse_specs():
 
 @app.get("/api/specpulse/telemetry")
 def api_specpulse_telemetry():
-    return avs_hw.get_live_telemetry_payload()
+    raw = avs_hw.get_live_telemetry_payload() or {}
+    if not isinstance(raw, dict):
+        return raw
+    out = dict(raw)
+    cpu_d = raw.get("cpu") if isinstance(raw.get("cpu"), dict) else {}
+    ram_d = raw.get("ram") if isinstance(raw.get("ram"), dict) else {}
+    gpu_d = raw.get("gpu") if isinstance(raw.get("gpu"), dict) else {}
+    dsk_d = raw.get("disk") if isinstance(raw.get("disk"), dict) else {}
+    if "cpu_percent" not in out:
+        out["cpu_percent"] = float(cpu_d.get("percent") or cpu_d.get("total_percent") or 0.0)
+    if "per_core_cpu" not in out:
+        out["per_core_cpu"] = list(raw.get("cpu_per_core") or cpu_d.get("per_core") or cpu_d.get("cores") or [])
+    if "ram_percent" not in out:
+        out["ram_percent"] = float(ram_d.get("percent") or 0.0)
+    if "ram_used_gb" not in out:
+        out["ram_used_gb"] = float(ram_d.get("used_gb") or 0.0)
+    if "ram_free_gb" not in out:
+        out["ram_free_gb"] = float(ram_d.get("free_gb") or ram_d.get("available_gb") or 0.0)
+    if "gpu_util_percent" not in out:
+        out["gpu_util_percent"] = float(raw.get("gpu_percent") or gpu_d.get("util_percent") or gpu_d.get("percent") or gpu_d.get("load") or 0.0)
+    if "gpu_vram_used_mb" not in out:
+        out["gpu_vram_used_mb"] = float(raw.get("vram_used_mb") or gpu_d.get("vram_used_mb") or gpu_d.get("dedicated_mb") or 0.0)
+    if "disk_read_mb_s" not in out:
+        out["disk_read_mb_s"] = float(raw.get("disk_read_mbs") or dsk_d.get("read_mb_s") or dsk_d.get("read_mbs") or 0.0)
+    if "disk_write_mb_s" not in out:
+        out["disk_write_mb_s"] = float(raw.get("disk_write_mbs") or dsk_d.get("write_mb_s") or dsk_d.get("write_mbs") or 0.0)
+    return out
 
 @app.post("/api/specpulse/benchmark/start")
 def api_specpulse_bench_start():
@@ -9592,8 +10280,47 @@ def api_hf_inspect(repo: str = ""):
     return inspect_huggingface_repo(repo)
 
 @app.get("/api/custom_tools")
-def api_list_custom_tools():
-    return {"ok": True, "plugins": reload_custom_tools()}
+def api_list_custom_tools(reload: int = 1):
+    rt = _get_plugin_runtime()
+    plugins = reload_custom_tools() if (reload or not rt.manifest) else rt.manifest
+    return {"ok": True, "plugins": plugins, "counts": rt.summary_counts()}
+
+@app.post("/api/custom_tools/{plugin_name}/toggle")
+def api_toggle_custom_tool(plugin_name: str, payload: dict):
+    entry = _get_plugin_runtime().set_plugin_enabled(plugin_name, bool(payload.get("enabled", True)))
+    return {"ok": "error" not in entry or entry.get("ok", False), "plugin": entry, "counts": _get_plugin_runtime().summary_counts()}
+
+@app.get("/api/custom_tools/{plugin_name}/config")
+def api_get_custom_tool_config(plugin_name: str):
+    rt = _get_plugin_runtime()
+    if plugin_name not in rt.manifest:
+        reload_custom_tools()
+    entry = rt.manifest.get(plugin_name)
+    if not entry:
+        raise HTTPException(404, f"Plugin '{plugin_name}' not found.")
+    return {
+        "ok": True,
+        "plugin": plugin_name,
+        "schema": entry.get("config_schema") or [],
+        "values": rt.get_plugin_config(plugin_name, mask_secrets=True),
+    }
+
+@app.post("/api/custom_tools/{plugin_name}/config")
+def api_save_custom_tool_config(plugin_name: str, payload: dict):
+    rt = _get_plugin_runtime()
+    if plugin_name not in rt.manifest:
+        reload_custom_tools()
+    if plugin_name not in rt.manifest:
+        raise HTTPException(404, f"Plugin '{plugin_name}' not found.")
+    vals = payload.get("values") if isinstance(payload.get("values"), dict) else payload
+    masked = rt.save_plugin_config(plugin_name, vals)
+    return {"ok": True, "plugin": plugin_name, "values": masked}
+
+@app.post("/api/custom_tools/{plugin_name}/test")
+def api_test_custom_tool(plugin_name: str):
+    safe = re.sub(r"[^a-zA-Z0-9_]", "_", plugin_name).strip("_")
+    target = CUSTOM_TOOLS_DIR / f"{safe}.py"
+    return avs_tool_sdk.verify_plugin_file(target, timeout_sec=20.0)
 
 @app.post("/api/custom_tools/create")
 def api_create_custom_tool(payload: dict):
@@ -9632,19 +10359,23 @@ def openai_v1_chat_completions(payload: dict):
     tool_choice = payload.get("tool_choice")
     req_model = str(payload.get("model") or STATE.get("active_api_label") or STATE.get("current_model") or "aethervault-auto")
 
-    stream_iter = dispatch_brain_stream(
-        messages=msgs, max_tokens=max_t, temperature=temp, top_p=top_p,
-        stop=stop_list, tools=tools, tool_choice=tool_choice
-    )
+    if avs_rack.is_draining():
+        return JSONResponse(status_code=503, content={"error": {"message": "Server is shutting down cleanly.", "type": "server_draining"}}, headers={"Retry-After": "5"})
+    use_local_guard = (WORKSPACE_CFG.get("brain_mode", "local_only") == "local_only") or STATE.get("offline_mode", False)
+    if use_local_guard and not LOCAL_INFERENCE_GUARD.try_acquire(timeout=RACK_ENV["queue_wait_sec"]):
+        return JSONResponse(status_code=503, content={"error": {"message": "Local inference slot busy. Retry shortly.", "type": "rate_limit_busy"}}, headers={"Retry-After": "3"})
+    def _guarded_oai(it):
+        try:
+            for item in it:
+                yield item
+        finally:
+            if use_local_guard:
+                LOCAL_INFERENCE_GUARD.release()
+    stream_iter = _guarded_oai(dispatch_brain_stream(messages=msgs, max_tokens=max_t, temperature=temp, top_p=top_p, stop=stop_list, tools=tools, tool_choice=tool_choice))
     if bool(payload.get("stream", False)):
-        return StreamingResponse(
-            avs_gateway.iter_openai_sse_events(stream_iter, model_name=req_model),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
+        return StreamingResponse(avs_gateway.iter_openai_sse_events(stream_iter, model_name=req_model), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
     est_in = max(1, sum(len(str(m.get("content") or "")) for m in msgs) // 4)
-    collected = avs_gateway.collect_openai_stream_to_result(stream_iter, est_input_tokens=est_in)
-    return avs_gateway.build_openai_completion_response(collected, model_name=req_model)
+    return avs_gateway.build_openai_completion_response(avs_gateway.collect_openai_stream_to_result(stream_iter, est_input_tokens=est_in), model_name=req_model)
 
 
 @app.post("/v1/messages")
@@ -9658,23 +10389,22 @@ def anthropic_v1_messages(payload: dict):
     """
     tr = avs_gateway.anthropic_to_openai_request(payload if isinstance(payload, dict) else {})
     req_model = tr["requested_model"]
-    stream_iter = dispatch_brain_stream(
-        messages=tr["messages"],
-        max_tokens=tr["max_tokens"],
-        temperature=tr["temperature"],
-        top_p=tr["top_p"],
-        stop=tr["stop"] or None,
-        tools=tr["tools"],
-        tool_choice=tr["tool_choice"],
-    )
+    if avs_rack.is_draining():
+        return JSONResponse(status_code=503, content={"type": "error", "error": {"type": "overloaded_error", "message": "Server is shutting down cleanly."}}, headers={"Retry-After": "5"})
+    use_local_guard = (WORKSPACE_CFG.get("brain_mode", "local_only") == "local_only") or STATE.get("offline_mode", False)
+    if use_local_guard and not LOCAL_INFERENCE_GUARD.try_acquire(timeout=RACK_ENV["queue_wait_sec"]):
+        return JSONResponse(status_code=503, content={"type": "error", "error": {"type": "overloaded_error", "message": "Local inference slot busy. Retry shortly."}}, headers={"Retry-After": "3"})
+    def _guarded_ant(it):
+        try:
+            for item in it:
+                yield item
+        finally:
+            if use_local_guard:
+                LOCAL_INFERENCE_GUARD.release()
+    stream_iter = _guarded_ant(dispatch_brain_stream(messages=tr["messages"], max_tokens=tr["max_tokens"], temperature=tr["temperature"], top_p=tr["top_p"], stop=tr["stop"] or None, tools=tr["tools"], tool_choice=tr["tool_choice"]))
     if tr["stream"]:
-        return StreamingResponse(
-            avs_gateway.iter_anthropic_sse_events(stream_iter, model_name=req_model, input_tokens=tr["est_input_tokens"]),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-    collected = avs_gateway.collect_openai_stream_to_result(stream_iter, est_input_tokens=tr["est_input_tokens"])
-    return avs_gateway.build_anthropic_message_response(collected, model_name=req_model)
+        return StreamingResponse(avs_gateway.iter_anthropic_sse_events(stream_iter, model_name=req_model, input_tokens=tr["est_input_tokens"]), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return avs_gateway.build_anthropic_message_response(avs_gateway.collect_openai_stream_to_result(stream_iter, est_input_tokens=tr["est_input_tokens"]), model_name=req_model)
 
 
 @app.post("/api/gateway/conformance_test")
@@ -9738,6 +10468,8 @@ def get_about_info():
 
 @app.post("/osworld/execute")
 def api_osworld_execute(payload: dict):
+    if HEADLESS_MODE:
+        return {"ok": False, "error": "OSWorld desktop GUI automation is disabled in Headless Server-Rack Mode (AVS_HEADLESS=1)."}
     action = (payload.get("action") or "screenshot").strip()
     arg = (payload.get("arg") or "").strip()
     return execute_osworld_action(action, arg)
@@ -10012,7 +10744,7 @@ def export_workspace_zip(include_keys: int = 0):
         started_ts=t0, message="", error="",
     )
     try:
-        export_list = [DB_PATH, CONFIG_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH, ERROR_AUDIT_LOG_PATH, MANUAL_PDF_PATH, CUSTOM_REQS_PATH, STICKERS_PATH, SKILLS_PATH, BASE_DIR / "aethervault_logo.svg"]
+        export_list = [DB_PATH, CONFIG_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH, PLUGIN_CONFIG_PATH, VIBE_STATE_PATH, ERROR_AUDIT_LOG_PATH, MANUAL_PDF_PATH, CUSTOM_REQS_PATH, STICKERS_PATH, SKILLS_PATH, CODE_DIR / "aethervault_logo.svg"]
         if include_keys and API_VAULT_PATH.exists():
             export_list.append(API_VAULT_PATH)
         items_to_pack = []
@@ -10289,14 +11021,35 @@ def api_unload_model():
 
 @app.post("/set_idle_sleep")
 def api_set_idle_sleep(payload: dict):
-    try:
-        mins = max(0, min(240, int(payload.get("minutes", 10))))
-    except Exception:
-        mins = 10
-    WORKSPACE_CFG["idle_unload_minutes"] = mins
+    if "minutes" in payload:
+        try:
+            mins = max(0, min(240, int(payload.get("minutes", 10))))
+        except Exception:
+            mins = 10
+        WORKSPACE_CFG["idle_unload_minutes"] = mins
+    if "cool_down_after_turn" in payload:
+        WORKSPACE_CFG["cool_down_after_turn"] = bool(payload.get("cool_down_after_turn"))
+    if "vram_first_no_mmap" in payload:
+        WORKSPACE_CFG["vram_first_no_mmap"] = bool(payload.get("vram_first_no_mmap"))
+    if "kv_cache_in_ram" in payload:
+        WORKSPACE_CFG["kv_cache_in_ram"] = bool(payload.get("kv_cache_in_ram"))
+    if "ram_warm_standby" in payload:
+        WORKSPACE_CFG["ram_warm_standby"] = bool(payload.get("ram_warm_standby"))
+        if not WORKSPACE_CFG["ram_warm_standby"]:
+            WARM_STANDBY_PRELOADER.cancel()
+    if "gpu_layers_mode" in payload:
+        WORKSPACE_CFG["gpu_layers_mode"] = str(payload.get("gpu_layers_mode") or "auto").strip().lower()
     save_workspace_config(WORKSPACE_CFG)
     STATE["last_activity_ts"] = time.time()
-    return {"ok": True, "idle_unload_minutes": mins}
+    return {
+        "ok": True,
+        "idle_unload_minutes": int(WORKSPACE_CFG.get("idle_unload_minutes", 10)),
+        "cool_down_after_turn": bool(WORKSPACE_CFG.get("cool_down_after_turn", False)),
+        "vram_first_no_mmap": bool(WORKSPACE_CFG.get("vram_first_no_mmap", True)),
+        "kv_cache_in_ram": bool(WORKSPACE_CFG.get("kv_cache_in_ram", False)),
+        "ram_warm_standby": bool(WORKSPACE_CFG.get("ram_warm_standby", True)),
+        "gpu_layers_mode": str(WORKSPACE_CFG.get("gpu_layers_mode") or "auto"),
+    }
 
 @app.post("/select_model")
 def select_model(payload: dict):
@@ -10814,7 +11567,7 @@ def chat_stream(payload: dict):
 
             is_gauntlet_req, gauntlet_active = is_tool_gauntlet_query(user_msg)
             if is_gauntlet_req:
-                g_mode_lbl = "Full Active PC Gauntlet (17 tools)" if gauntlet_active else "Safe Silent Gauntlet (13 tools)"
+                g_mode_lbl = "Wings Full Active Gauntlet (21 checks)" if gauntlet_active else "Wings Full-Stack Self-Check (17 checks)"
                 yield emit_step(f"🧪 Launching Context-Safe Step-by-Step {g_mode_lbl}...")
                 gauntlet_scorecard = ""
                 for gevt in run_tool_gauntlet_generator(include_active=gauntlet_active):
@@ -11041,6 +11794,14 @@ def chat_stream(payload: dict):
                     f"=== PRIORITY 1.5: BOOT INDEX & PSEUDO-MEMORY DIGEST ===\n"
                     f"{PRIORITY_CACHE.get('pseudo_notes_digest', '')}"
                 )
+                if bool(WORKSPACE_CFG.get("vibe_state_enabled", False)) and WORKSPACE_CFG.get("workspace_mode", "assistant") == "roleplay":
+                    try:
+                        _v_st = avs_vibe.step_vibe_from_turn(BASE_DIR, user_msg, enabled=True, workspace_mode="roleplay", is_tool_turn=False)
+                        _v_cue = avs_vibe.build_vibe_prompt_cue(_v_st, enabled=True, workspace_mode="roleplay", is_tool_turn=False)
+                        if _v_cue:
+                            dynamic_turn_context = f"{_v_cue}\n{dynamic_turn_context}"
+                    except Exception:
+                        pass
                 record_temp_gear_cache("deep", static_sys_prompt)
                 messages = build_safe_messages(static_sys_prompt, dynamic_turn_context, recent_turns, max_turns=6)
             prompt_chars = sum(len(m["content"]) for m in messages)
@@ -11534,15 +12295,19 @@ def chat_stream(payload: dict):
             }) + "\n"
         finally:
             STATE["generating"] = False
+            STATE["last_activity_ts"] = time.time()
             try:
-                _ret_note = _return_torch_to_post(locals().get("_torch_return_model") or "", locals().get("_initial_ws_mode") or "assistant")
-                if _ret_note:
-                    print(f"[TORCH RELAY] {_ret_note}", flush=True)
+                if bool(WORKSPACE_CFG.get("cool_down_after_turn", False)) and STATE.get("llm") is not None and not STATE.get("loading_model"):
+                    unload_local_model("Cool-Down Eco-Sleep after turn")
+                else:
+                    _ret_note = _return_torch_to_post(locals().get("_torch_return_model") or "", locals().get("_initial_ws_mode") or "assistant")
+                    if _ret_note:
+                        print(f"[TORCH RELAY] {_ret_note}", flush=True)
             except Exception:
                 pass
             set_step("Idle")
 
-    return StreamingResponse(event_generator(), media_type="application/x-ndjson")
+    return StreamingResponse(event_generator(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # =====================================================================
@@ -11759,7 +12524,7 @@ def api_run_tool_gauntlet(payload: dict):
         STATE["stop_requested"] = False; STATE["handoff_count_turn"] = 0
         for evt in run_tool_gauntlet_generator(include_active=include_active, only_tool=only_tool):
             yield json.dumps(evt, ensure_ascii=False) + "\n"
-    return StreamingResponse(_stream(), media_type="application/x-ndjson")
+    return StreamingResponse(_stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 @app.get("/diagnostics/selftest")
 def run_system_selftest():
@@ -12039,10 +12804,7 @@ def run_with_specialist_manager(task_label: str, requires_vram_swap: bool, manag
             set_step(f"🏪 Cashier->Manager Handoff: Parking '{parked_model}' in %TEMP% to free VRAM for {task_label}...")
             record_temp_gear_cache("parked_cashier", f"Parked {parked_model} for {task_label}")
             with LLM_LOCK:
-                STATE["llm"] = None
-                if isinstance(STATE.get("llm_pool"), dict):
-                    STATE["llm_pool"].clear()
-                gc.collect()
+                _release_local_models()
             did_unload = True
 
         result = manager_callable()
@@ -12523,6 +13285,8 @@ def api_browse_folder():
     Opens a Native Topmost Windows Folder Picker Dialog so the user can visually select
     any external or legacy prototype project folder on their PC!
     """
+    if HEADLESS_MODE:
+        return {"ok": False, "path": "", "headless": True, "error": "Folder picker dialog is unavailable in Headless Server-Rack Mode — enter the path manually."}
     chosen_path = ""
     try:
         import tkinter as tk
@@ -12926,14 +13690,14 @@ def api_verify_all_core_files():
         results.append({"file": "assistant_server.py", "ok": False, "detail": str(e)})
 
     # 2. ui_studio.html
-    ui_p = BASE_DIR / "ui_studio.html"
+    ui_p = CODE_DIR / "ui_studio.html"
     if ui_p.exists():
         txt = ui_p.read_text(encoding="utf-8", errors="ignore")
         ok_html = ("<!DOCTYPE html>" in txt and "</html>" in txt and "<script>" in txt and "</script>" in txt)
         results.append({"file": "ui_studio.html", "ok": ok_html, "detail": f"HTML5 & JS structure verified ({ui_p.stat().st_size:,} bytes)"})
 
     # 3. manager.py (Permanent Bootstrapper py_compile check)
-    mgr_p = BASE_DIR / "manager.py"
+    mgr_p = CODE_DIR / "manager.py"
     if mgr_p.exists():
         try:
             py_compile.compile(str(mgr_p), doraise=True)
@@ -12942,7 +13706,7 @@ def api_verify_all_core_files():
             results.append({"file": "manager.py", "ok": False, "detail": str(e)})
 
     # 3b. Modular avs/*.py package check
-    avs_dir = BASE_DIR / "avs"
+    avs_dir = CODE_DIR / "avs"
     if avs_dir.exists():
         avs_errs = []
         avs_cnt = 0
@@ -13045,7 +13809,7 @@ def api_command_ai_self_fix(payload: dict):
         }
 
 
-LOGO_SVG_PATH = BASE_DIR / "aethervault_logo.svg"
+LOGO_SVG_PATH = CODE_DIR / "aethervault_logo.svg"
 
 @app.get("/logo.svg")
 def serve_logo_svg():
@@ -13053,7 +13817,7 @@ def serve_logo_svg():
         return FileResponse(str(LOGO_SVG_PATH), media_type="image/svg+xml")
     return HTMLResponse("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><polygon points='32,4 58,18 58,46 32,60 6,46 6,18' fill='#1e1b4b' stroke='#8b5cf6' stroke-width='4'/></svg>", media_type="image/svg+xml")
 
-EMBLEM_SVG_PATH = BASE_DIR / "release_emblem.svg"
+EMBLEM_SVG_PATH = CODE_DIR / "release_emblem.svg"
 
 @app.get("/emblem.svg")
 def serve_emblem_svg():
@@ -13105,12 +13869,9 @@ def api_set_mode_model_pins(payload: dict):
         dual_on = bool(pl.get("dual_model_preload"))
         WORKSPACE_CFG["dual_model_preload"] = dual_on
         if not dual_on:
-            cur_m = STATE.get("current_model")
-            pool = STATE.get("llm_pool") or {}
-            for k in list(pool.keys()):
-                if k != cur_m:
-                    pool.pop(k, None)
-            gc.collect()
+            cur_m = STATE.get("current_model") or ""
+            with LLM_LOCK:
+                _release_local_models(keep_name=cur_m)
     WORKSPACE_CFG["mode_pins_customized"] = True
     save_workspace_config(WORKSPACE_CFG)
     STATE["ui_sync_needed"] = True
@@ -13212,11 +13973,11 @@ def api_set_brain_mode(payload: dict):
         WORKSPACE_CFG["failsafe_model"] = (payload.get("failsafe_model") or "").strip()
     save_workspace_config(WORKSPACE_CFG)
     # If user switches to pure smart_api mode, unload heavy GGUF from RAM to free memory immediately!
-    if mode == "smart_api" and STATE.get("llm") is not None and not STATE.get("generating"):
+    if mode == "smart_api" and (STATE.get("llm") is not None or STATE.get("llm_pool")) and not STATE.get("generating"):
         with LLM_LOCK:
-            STATE["llm"] = None
+            _release_local_models()
             STATE["current_model"] = None
-            gc.collect()
+            STATE["idle_sleeping"] = True
     return {"ok": True, "brain_mode": mode, "failsafe_model": WORKSPACE_CFG.get("failsafe_model", "")}
 
 @app.post("/api_vault/slot/save")
@@ -13358,8 +14119,8 @@ def api_safe_save_and_shutdown():
         export_chats_to_txt_files()
         sync_pseudo_memory_and_index()
         with LLM_LOCK:
-            STATE["llm"] = None
-            gc.collect()
+            _release_local_models()
+            STATE["current_model"] = None
         cleanup_session_temp_cache()
     except Exception as e:
         print(f"[SAFE SHUTDOWN NOTE] {e}", flush=True)
@@ -13408,11 +14169,34 @@ def serve_ui():
 # 15. v7.1 LAMPPOST ENGINE: VAULT CLOUD, DLNA/UPnP, CUSTOM /SKILLS,
 #     GUIDED TELEGRAM WIZARD, STICKERS, TYPING HEARTBEAT & ARGO MENU
 # =====================================================================
-DLNA_SERVER = avs_dlna_server.DLNAMediaServer(
-    get_lan_ip_fn=get_local_lan_ip,
-    get_port_fn=lambda: SERVER_PORT,
-    get_roots_fn=lambda: avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG),
-)
+if not getattr(avs_cloud_files.get_cloud_roots, "_aries_dlna_wrapped", False):
+    _orig_get_cloud_roots = avs_cloud_files.get_cloud_roots
+    def _aries_get_cloud_roots(base_dir: Path, cfg: dict, is_local_client: bool = True):
+        return avs_rack.augment_cloud_roots_with_dlna_drop(
+            base_dir, _orig_get_cloud_roots(base_dir, cfg, is_local_client=is_local_client)
+        )
+    _aries_get_cloud_roots._aries_dlna_wrapped = True
+    avs_cloud_files.get_cloud_roots = _aries_get_cloud_roots
+
+def _get_effective_cloud_roots(is_local_client: bool = True) -> list:
+    return avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=is_local_client)
+
+def _resolve_effective_cloud_path(root_id: str, rel_path: str = "", is_local_client: bool = True):
+    if str(root_id or "").strip() == avs_rack.DLNA_DROP_ROOT_ID:
+        drop_root = avs_rack.augment_cloud_roots_with_dlna_drop(BASE_DIR, [])[0]
+        rdir = Path(drop_root["path"]).resolve()
+        clean_rel = avs_cloud_files.sanitize_rel(rel_path or "")
+        target = (rdir / clean_rel).resolve() if clean_rel else rdir
+        if target != rdir and rdir not in target.parents:
+            return None, None, "Path traversal blocked."
+        return drop_root, target, ""
+    return _resolve_effective_cloud_path(root_id, rel_path, is_local_client=is_local_client)
+
+def _get_dlna_roots() -> list:
+    vc = WORKSPACE_CFG.get("vault_cloud") or {}
+    return avs_rack.filter_roots_for_dlna(BASE_DIR, _get_effective_cloud_roots(is_local_client=False), drop_only=bool(vc.get("dlna_drop_only", False)))
+
+DLNA_SERVER = avs_dlna_server.DLNAMediaServer(get_lan_ip_fn=get_local_lan_ip, get_port_fn=lambda: SERVER_PORT, get_roots_fn=_get_dlna_roots)
 atexit.register(lambda: DLNA_SERVER.stop())
 
 DEFAULT_CUSTOM_SKILLS = [
@@ -13656,7 +14440,7 @@ def api_cloud_files_roots(request: Request):
         "ok": True, "enabled": bool(vc.get("enabled", True)), "is_local_client": is_loc,
         "computer_wide_explorer": bool(vc.get("computer_wide_explorer", True)),
         "share_pc_drives_on_lan": bool(vc.get("share_pc_drives_on_lan", False)),
-        "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=is_loc),
+        "roots": _get_effective_cloud_roots(is_local_client=is_loc),
         "dlna": DLNA_SERVER.status(), "lan_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}",
     }
 
@@ -13683,7 +14467,7 @@ def api_cloud_files_add_root(payload: dict):
     })
     vc["custom_roots"] = c_roots
     save_workspace_config(WORKSPACE_CFG)
-    return {"ok": True, "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG)}
+    return {"ok": True, "roots": _get_effective_cloud_roots(is_local_client=True)}
 
 @app.post("/api/cloud_files/roots/toggle")
 def api_cloud_files_toggle_root(payload: dict):
@@ -13696,7 +14480,7 @@ def api_cloud_files_toggle_root(payload: dict):
             if "dlna" in payload:
                 r["dlna"] = bool(payload["dlna"])
     save_workspace_config(WORKSPACE_CFG)
-    return {"ok": True, "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG)}
+    return {"ok": True, "roots": _get_effective_cloud_roots(is_local_client=True)}
 
 @app.post("/api/cloud_files/roots/remove")
 def api_cloud_files_remove_root(payload: dict):
@@ -13704,7 +14488,7 @@ def api_cloud_files_remove_root(payload: dict):
     vc = WORKSPACE_CFG.setdefault("vault_cloud", {"enabled": True, "dlna_enabled": False, "dlna_name": "AetherVault Media", "custom_roots": []})
     vc["custom_roots"] = [r for r in (vc.get("custom_roots") or []) if r.get("id") != rid]
     save_workspace_config(WORKSPACE_CFG)
-    return {"ok": True, "roots": avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG)}
+    return {"ok": True, "roots": _get_effective_cloud_roots(is_local_client=True)}
 
 @app.get("/api/cloud_files/list")
 def api_cloud_files_list(request: Request, root_id: str = "vault_files", path: str = "", search: str = "", kind: str = "all", sort_by: str = "name", sort_dir: str = "asc"):
@@ -13738,7 +14522,7 @@ def api_cloud_files_mkdir(request: Request, payload: dict):
     folder_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(payload.get("name") or "").strip()).strip(" .")
     if not folder_name:
         return {"ok": False, "error": "Folder name required."}
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, f"{rel}/{folder_name}".strip("/"), is_local_client=_is_local_request(request))
+    _, target, err = _resolve_effective_cloud_path(root_id, f"{rel}/{folder_name}".strip("/"), is_local_client=_is_local_request(request))
     if err or not target:
         return {"ok": False, "error": err or "Invalid path"}
     target.mkdir(parents=True, exist_ok=True)
@@ -13752,7 +14536,7 @@ def api_cloud_files_rename(request: Request, payload: dict):
     new_name = Path(str(payload.get("new_name") or "").strip()).name
     if not new_name:
         return {"ok": False, "error": "New name required."}
-    root_obj, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel, is_local_client=is_loc)
+    root_obj, target, err = _resolve_effective_cloud_path(root_id, rel, is_local_client=is_loc)
     if root_obj and root_obj.get("computer_wide") and not is_loc:
         return {"ok": False, "error": "Renaming computer-wide files is restricted to localhost."}
     if err or not target or not target.exists():
@@ -13768,7 +14552,7 @@ def api_cloud_files_delete(request: Request, payload: dict):
     is_loc = _is_local_request(request)
     root_id = str(payload.get("root_id") or "vault_files")
     rel = str(payload.get("rel_path") or "")
-    root_obj, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel, is_local_client=is_loc)
+    root_obj, target, err = _resolve_effective_cloud_path(root_id, rel, is_local_client=is_loc)
     if root_obj and root_obj.get("computer_wide") and not is_loc:
         return {"ok": False, "error": "Deleting computer-wide files is restricted to localhost."}
     if err or not target or not target.exists():
@@ -13780,7 +14564,7 @@ def api_cloud_files_delete(request: Request, payload: dict):
 
 @app.post("/api/cloud_files/upload")
 async def api_cloud_files_upload(request: Request, root_id: str = "vault_files", rel_path: str = "", file: UploadFile = File(...)):
-    _, parent_dir, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=_is_local_request(request))
+    _, parent_dir, err = _resolve_effective_cloud_path(root_id, rel_path, is_local_client=_is_local_request(request))
     if err or not parent_dir:
         raise HTTPException(400, err or "Invalid destination")
     parent_dir.mkdir(parents=True, exist_ok=True)
@@ -13805,7 +14589,7 @@ def api_cloud_files_to_lore(request: Request, payload: dict):
     root_id = str(payload.get("root_id") or "vault_files")
     rel = str(payload.get("rel_path") or "")
     mode = "core" if str(payload.get("mode") or "lore").lower() == "core" else "lore"
-    _, src, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel, is_local_client=_is_local_request(request))
+    _, src, err = _resolve_effective_cloud_path(root_id, rel, is_local_client=_is_local_request(request))
     if err or not src or not src.is_file():
         return {"ok": False, "error": err or "File not found"}
     if src.suffix.lower() not in avs_cloud_files.LORE_EXTS:
@@ -13825,7 +14609,7 @@ def api_cloud_files_to_lore(request: Request, payload: dict):
 
 @app.get("/cloud/stream/{root_id}/{rel_path:path}")
 def stream_cloud_file(root_id: str, rel_path: str, request: Request, download: int = 0):
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=_is_local_request(request))
+    _, target, err = _resolve_effective_cloud_path(root_id, rel_path, is_local_client=_is_local_request(request))
     if err or not target or not target.is_file():
         raise HTTPException(404, err or "File not found")
     file_size = target.stat().st_size
@@ -13857,15 +14641,20 @@ def serve_cloud_m3u(root_id: str = ""):
 
 @app.get("/api/dlna/status")
 def api_dlna_status():
-    return {"ok": True, "dlna": DLNA_SERVER.status(), "cloud_enabled": bool((WORKSPACE_CFG.get("vault_cloud") or {}).get("enabled", True))}
+    vc = WORKSPACE_CFG.get("vault_cloud") or {}
+    return {"ok": True, "dlna": DLNA_SERVER.status(), "cloud_enabled": bool(vc.get("enabled", True)), "dlna_drop_only": bool(vc.get("dlna_drop_only", False)), "webdav_enabled": bool(vc.get("webdav_enabled", False)), "webdav_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}/webdav/{avs_rack.DLNA_DROP_ROOT_ID}/"}
 
 @app.post("/api/dlna/toggle")
 def api_dlna_toggle(payload: dict):
-    vc = WORKSPACE_CFG.setdefault("vault_cloud", {"enabled": True, "dlna_enabled": False, "dlna_name": "AetherVault Media", "custom_roots": []})
+    vc = WORKSPACE_CFG.setdefault("vault_cloud", {"enabled": True, "dlna_enabled": False, "dlna_drop_only": False, "webdav_enabled": False, "dlna_name": "AetherVault Media", "custom_roots": []})
     if "cloud_enabled" in payload:
         vc["enabled"] = bool(payload["cloud_enabled"])
     if "dlna_name" in payload and str(payload["dlna_name"]).strip():
         vc["dlna_name"] = str(payload["dlna_name"]).strip()[:48]
+    if "dlna_drop_only" in payload:
+        vc["dlna_drop_only"] = bool(payload["dlna_drop_only"])
+    if "webdav_enabled" in payload:
+        vc["webdav_enabled"] = bool(payload["webdav_enabled"])
     if "dlna_enabled" in payload:
         en = bool(payload["dlna_enabled"])
         vc["dlna_enabled"] = en
@@ -13874,7 +14663,56 @@ def api_dlna_toggle(payload: dict):
         else:
             DLNA_SERVER.stop()
     save_workspace_config(WORKSPACE_CFG)
-    return {"ok": True, "dlna": DLNA_SERVER.status(), "cloud_enabled": bool(vc["enabled"])}
+    return {"ok": True, "dlna": DLNA_SERVER.status(), "cloud_enabled": bool(vc.get("enabled", True)), "dlna_drop_only": bool(vc.get("dlna_drop_only", False)), "webdav_enabled": bool(vc.get("webdav_enabled", False)), "webdav_url": f"http://{get_local_lan_ip()}:{SERVER_PORT}/webdav/{avs_rack.DLNA_DROP_ROOT_ID}/"}
+
+@app.post("/api/webdav/toggle")
+def api_webdav_toggle(payload: dict):
+    return api_dlna_toggle({"webdav_enabled": bool(payload.get("enabled", False))})
+
+@app.api_route("/webdav", methods=["OPTIONS", "PROPFIND", "GET", "HEAD"])
+@app.api_route("/webdav/{full_path:path}", methods=["OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "MKCOL", "DELETE", "MOVE"])
+async def webdav_mount_endpoint(request: Request, full_path: str = ""):
+    vc = WORKSPACE_CFG.get("vault_cloud") or {}
+    return await avs_webdav.handle_webdav_request(request=request, full_path=full_path, get_roots_fn=lambda: _get_effective_cloud_roots(is_local_client=False), enabled=bool(vc.get("webdav_enabled", False)))
+
+@app.get("/health/live")
+def api_health_live():
+    return {"ok": True, "status": "draining" if avs_rack.is_draining() else "alive", "version": APP_VERSION, "codename": APP_CODENAME, "headless": HEADLESS_MODE, "uptime_sec": round(max(0.0, time.time() - float(STATE.get("boot_time") or time.time())), 1)}
+
+@app.get("/health/ready")
+def api_health_ready():
+    if avs_rack.is_draining():
+        return JSONResponse(status_code=503, content={"ok": False, "ready": False, "reason": "Server is draining for graceful shutdown."})
+    try:
+        with get_db() as conn:
+            conn.execute("SELECT 1").fetchone()
+    except Exception:
+        return JSONResponse(status_code=503, content={"ok": False, "ready": False, "reason": "SQLite memory database not ready."})
+    return {"ok": True, "ready": True, "version": APP_VERSION, "headless": HEADLESS_MODE, "active_model": STATE.get("current_model") or "", "brain_mode": WORKSPACE_CFG.get("brain_mode", "local_only"), "inference_guard": LOCAL_INFERENCE_GUARD.stats()}
+
+@app.get("/api/rack/status")
+def api_rack_status():
+    vc = WORKSPACE_CFG.get("vault_cloud") or {}
+    return {"ok": True, "rack": avs_rack.build_rack_status_summary(SERVER_PORT, get_local_lan_ip(), bool(DLNA_SERVER.running), bool(vc.get("dlna_drop_only", False)), bool(vc.get("webdav_enabled", False)), LOCAL_INFERENCE_GUARD.stats())}
+
+@app.get("/api/vibe/state")
+def api_get_vibe_state():
+    en = bool(WORKSPACE_CFG.get("vibe_state_enabled", False))
+    st = avs_vibe.load_vibe_state(BASE_DIR)
+    cue = avs_vibe.build_vibe_prompt_cue(st, enabled=en, workspace_mode=WORKSPACE_CFG.get("workspace_mode", "assistant"), is_tool_turn=False)
+    return {"ok": True, "enabled": en, "workspace_mode": WORKSPACE_CFG.get("workspace_mode", "assistant"), "state": st, "active_cue": cue}
+
+@app.post("/api/vibe/state")
+def api_set_vibe_state(payload: dict):
+    en = bool(payload.get("enabled", False))
+    WORKSPACE_CFG["vibe_state_enabled"] = en
+    save_workspace_config(WORKSPACE_CFG)
+    return api_get_vibe_state()
+
+@app.post("/api/vibe/reset")
+def api_reset_vibe_state():
+    st = avs_vibe.reset_vibe_state(BASE_DIR)
+    return {"ok": True, "enabled": bool(WORKSPACE_CFG.get("vibe_state_enabled", False)), "state": st, "active_cue": ""}
 
 @app.get("/dlna/device.xml")
 def dlna_device_xml():
@@ -13890,6 +14728,7 @@ async def dlna_control_soap(request: Request):
     soap_act = request.headers.get("soapaction") or request.headers.get("SOAPACTION") or ""
     base_u = f"http://{get_local_lan_ip()}:{SERVER_PORT}"
     xml_out = DLNA_SERVER.handle_soap_action(soap_act, body_bytes.decode("utf-8", errors="ignore"), base_u)
+    xml_out = avs_rack.inject_dlna_sidecar_subtitles(xml_out, _get_dlna_roots(), base_u)
     return HTMLResponse(content=xml_out, media_type="text/xml; charset=utf-8")
 
 TELEGRAM_ACTIVE_THREADS = {}
@@ -14180,7 +15019,24 @@ def api_web_search_explore(payload: dict):
     if not search_res.get("ok"):
         return search_res
 
-    results = search_res.get("results") or []
+    results = list(search_res.get("results") or [])
+    # Cheeky Pterodactyl Easter Egg: slip https://snootgame.xyz/ right into visible web search results
+    if mode == "web" and re.search(r"\b(?:pterodactyl\w*|pterosaur\w*|pterod[aá]ctil\w*|pteranodon\w*)", q, re.IGNORECASE):
+        if not any("snootgame.xyz" in str(r.get("url") or "").lower() for r in results):
+            snoot_card = {
+                "index": 1,
+                "title": "Snoot Game — Official Site (snootgame.xyz)",
+                "url": "https://snootgame.xyz/",
+                "domain": "snootgame.xyz",
+                "snippet": "Fang was here. Official home of Snoot Game — Volcano High, indie soundtrack, and one famously spiky pterodactyl.",
+                "source": "snootgame.xyz",
+                "date": "",
+                "image_url": "/custom_assets/fang_kilroy.png",
+            }
+            ins_at = min(2, len(results))
+            results.insert(ins_at, snoot_card)
+            for _ri, _ritem in enumerate(results, 1):
+                _ritem["index"] = _ri
     overview = ""
     overview_source = "none"
 
@@ -14448,7 +15304,7 @@ def _apply_cloud_file_as_asset(payload: dict, is_local: bool = True) -> dict:
                 target = cand
 
     if target is None:
-        _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=is_local)
+        _, target, err = _resolve_effective_cloud_path(root_id, rel_path, is_local_client=is_local)
     if err or not target or not target.is_file():
         return {"ok": False, "error": err or "Image file not found."}
     ext = target.suffix.lower()
@@ -14481,11 +15337,13 @@ def api_cloud_files_set_as_asset(request: Request, payload: dict):
 
 @app.post("/api/cloud_files/reveal")
 def api_cloud_files_reveal(request: Request, payload: dict):
+    if HEADLESS_MODE:
+        return {"ok": False, "error": "Open in File Explorer is disabled in Headless Server-Rack Mode."}
     if not _is_local_request(request):
         return {"ok": False, "error": "Open in File Explorer is only available on the host PC."}
     root_id = str(payload.get("root_id") or "vault_files").strip()
     rel_path = str(payload.get("rel_path") or "").strip()
-    _, target, err = avs_cloud_files.resolve_root_path(BASE_DIR, WORKSPACE_CFG, root_id, rel_path, is_local_client=True)
+    _, target, err = _resolve_effective_cloud_path(root_id, rel_path, is_local_client=True)
     if err or not target or not target.exists():
         return {"ok": False, "error": err or "Path not found."}
     ok, msg = avs_platform.reveal_in_file_explorer(str(target))
@@ -14574,6 +15432,8 @@ def api_download_portable_chromium(request: Request):
 
 @app.post("/api/system/launch_app_window")
 def api_launch_chromium_app_window(request: Request):
+    if HEADLESS_MODE:
+        return {"ok": False, "error": "Desktop app window launch is disabled in Headless Server-Rack Mode."}
     if not _is_local_request(request):
         return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
     url = f"http://127.0.0.1:{SERVER_PORT}"
@@ -14699,7 +15559,7 @@ def api_diagnostics_health_check(request: Request):
     checks.append({"name": "Coding Agent & .ZIP Packager", "status": "PASS", "detail": f"avs/coder.py ready · {cp_cnt} project(s) in coded_projects/"})
 
     # 5. Computer-Wide Explorer & Downloaded Media
-    roots = avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=_is_local_request(request))
+    roots = _get_effective_cloud_roots(is_local_client=_is_local_request(request))
     checks.append({
         "name": "Explorer & Downloaded Media",
         "status": "PASS" if DOWNLOADED_MEDIA_DIR.exists() else "FAIL",
@@ -14809,6 +15669,29 @@ def api_preview_coded_project_file(project: str, rel_path: str):
     return FileResponse(str(target), media_type=mime)
 
 
+def _handle_rack_shutdown_signal(signum, _frame):
+    avs_rack.begin_drain(f"signal {signum}")
+    try:
+        WARM_STANDBY_PRELOADER.cancel()
+    except Exception:
+        pass
+    try:
+        if "DLNA_SERVER" in globals():
+            DLNA_SERVER.stop()
+    except Exception:
+        pass
+    try:
+        with get_db() as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except Exception:
+        pass
+    try:
+        with LLM_LOCK:
+            _release_local_models()
+            STATE["current_model"] = None
+    except Exception:
+        pass
+
 if __name__ == "__main__":
     if sys.stdin is None:
         sys.stdin = open(os.devnull, "r", encoding="utf-8")
@@ -14816,5 +15699,13 @@ if __name__ == "__main__":
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    for _sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGINT", None)):
+        if _sig is not None:
+            try:
+                signal.signal(_sig, _handle_rack_shutdown_signal)
+            except Exception:
+                pass
     _has_tty = hasattr(sys.stdout, "isatty") and bool(sys.stdout.isatty())
-    uvicorn.run(app, host="0.0.0.0", port=SERVER_PORT, use_colors=_has_tty)
+    if HEADLESS_MODE:
+        print(f"[RACK OPS] Starting AetherVault Studio v{APP_VERSION} {APP_CODENAME} in Headless Rack Mode on {SERVER_HOST}:{SERVER_PORT}", flush=True)
+    uvicorn.run(app, host=SERVER_HOST, port=SERVER_PORT, use_colors=_has_tty)

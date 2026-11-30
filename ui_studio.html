@@ -1,11 +1,12 @@
 <!DOCTYPE html>
+<!-- Fang was here. If you're reading this, go drink water and check your VRAM temps. -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>AetherVault Studio v7.15.3.1 Lamppost — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v8.0.0 Aries — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -895,9 +896,14 @@
     #user-input { min-width: 65%; flex: 1 1 65%; }
     #send-btn { flex: 0 0 auto; }
     .form-grid { grid-template-columns: 1fr; }
-    .modal-window { max-height: 94dvh; }
-    .modal-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 8px 10px; }
-    .tab-btn { flex-shrink: 0; }
+    .modal-backdrop { padding: 8px; }
+    .modal-window { max-width: calc(100vw - 16px) !important; max-height: 92dvh; }
+    .modal-body { padding: 12px; -webkit-overflow-scrolling: touch; }
+    .modal-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 8px 10px; -webkit-overflow-scrolling: touch; }
+    .tab-btn { flex-shrink: 0; min-height: 36px; }
+    .topbar-chip, .mobile-nav-btn { min-height: 34px; }
+    #telemetry-popover { left: 10px !important; right: 10px !important; width: auto !important; max-width: calc(100vw - 20px) !important; }
+    #specpulse-modal { padding: 4px !important; }
   }
 
 
@@ -1177,7 +1183,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v7.15.3
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v8.0.0
         </div>
       </div>
     </div>
@@ -1227,9 +1233,10 @@
   <div id="top-status">
     <div class="topbar-group">
       <button class="mobile-nav-btn" onclick="toggleMobileSidebar('history-sidebar')">☰</button>
-      <button class="topbar-chip" id="heartbeat-pill" onclick="toggleTelemetryPopover(event)" title="Click for live RAM, GPU, Context &amp; Wi-Fi LAN Telemetry">
+      <button class="topbar-chip" id="heartbeat-pill" onclick="toggleTelemetryPopover(event)" title="Click for live RAM, GPU, Localhost &amp; Phone LAN URLs">
         <span class="hb-dot" id="hb-dot"></span><span id="hb-text">Alive</span>
       </button>
+      <button class="topbar-chip" id="topbar-connect-pill" onclick="toggleTelemetryPopover(event)" title="View clickable PC Localhost &amp; Phone Wi-Fi LAN IP addresses">📱 LAN / PC</button>
       <button class="topbar-chip model-chip" onclick="openStudioModal('tab-smartapi')" title="Switch Brain, Local GGUF or Smart APIs">
         <span id="active-model-label">Model: Standby</span>
       </button>
@@ -1273,7 +1280,22 @@
       <div class="telem-row"><span>Hardware</span><span id="gpu-status-label" style="color:#a7f3d0;">Checking GPU...</span></div>
       <div class="telem-row"><span>Memory</span><span id="ram-status-label">RAM: --%</span></div>
       <div class="telem-row"><span>Context Window</span><span class="ctx-meter-wrap" style="padding:1px 6px;"><span><b id="ctx-char-label">0</b></span><div class="ctx-mini-bar"><div class="ctx-mini-fill" id="ctx-mini-fill"></div></div></span></div>
-      <div class="telem-row"><span>Wi-Fi LAN</span><span id="lan-url-pill" onclick="copyLanUrl()" style="cursor:pointer;color:#38bdf8;font-family:monospace;" title="Click to copy LAN URL">http://127.0.0.1:8000</span></div>
+      <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:5px;">
+        <div class="telem-row">
+          <span>💻 This PC (Click)</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;">
+            <a id="localhost-url-link" href="http://127.0.0.1:8000" target="_blank" rel="noopener" style="color:#6ee7b7;font-family:monospace;text-decoration:underline;" title="Click to re-open Studio on this PC">http://127.0.0.1:8000</a>
+            <button class="secondary small-btn" onclick="copyLocalhostUrl()" style="padding:1px 6px;font-size:0.68rem;">Copy</button>
+          </span>
+        </div>
+        <div class="telem-row">
+          <span>📱 Phone / Wi-Fi</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;">
+            <span id="lan-url-pill" onclick="copyLanUrl()" style="cursor:pointer;color:#38bdf8;font-family:monospace;text-decoration:underline;" title="Click to copy Phone / Tablet Wi-Fi LAN IP">http://127.0.0.1:8000</span>
+            <button class="secondary small-btn" onclick="toggleTelemetryPopover(); showPhoneConnectModal();" style="padding:1px 6px;font-size:0.68rem;">QR</button>
+          </span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1370,6 +1392,9 @@
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <label style="font-size:0.78rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;background:var(--panel);padding:5px 9px;border-radius:8px;border:1px solid var(--border);"><input type="checkbox" id="cloud-server-toggle" checked onchange="toggleCloudServices()"> ☁️ Cloud ON</label>
         <label style="font-size:0.78rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;background:var(--panel);padding:5px 9px;border-radius:8px;border:1px solid var(--border);"><input type="checkbox" id="cloud-dlna-toggle" onchange="toggleCloudServices()"> 📺 DLNA (Roku/VLC)</label>
+        <label style="font-size:0.78rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;background:var(--panel);padding:5px 9px;border-radius:8px;border:1px solid var(--border);" title="Expose ONLY the dedicated dlna_media/ Cast &amp; DLNA Drop folder to Roku TV and VLC"><input type="checkbox" id="cloud-dlna-drop-only-toggle" onchange="toggleDlnaDropOnly(this.checked)"> 🎯 Drop Folder Only</label>
+        <label style="font-size:0.78rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;background:var(--panel);padding:5px 9px;border-radius:8px;border:1px solid var(--border);" title="Toggle mountable WebDAV Level 1 drive at /webdav/dlna_media/ (0% CPU when OFF)"><input type="checkbox" id="cloud-webdav-toggle" onchange="toggleWebdavService(this.checked)"> 📁 WebDAV Mount</label>
+        <button class="help-q-btn" onclick="showQuickTip('DLNA Drop Folder &amp; WebDAV Mount', 'Drop videos (.mp4/.mkv/.mov) + same-name .srt/.vtt subtitles into dlna_media/ (Cast &amp; DLNA Drop) and tick Drop Folder Only so Roku Media Player and VLC see a clean cast folder. Turn WebDAV Mount ON to map /webdav/dlna_media/ in Finder, Linux, or VLC. Windows Explorer note: native Windows WebClient caps HTTP WebDAV files at ~50 MB and may block HTTP Basic Auth unless using HTTPS or a dedicated client — use Vault Cloud browser Upload for multi-GB movies on Windows!')" title="DLNA Drop &amp; WebDAV Notes">?</button>
         <button class="secondary small-btn" onclick="showPhoneConnectModal()">📱 Phone / Roku / VLC</button>
         <button class="small-btn" onclick="switchMainView('chat')">💬 Back to Chat</button>
       </div>
@@ -1501,7 +1526,7 @@
           <button class="leo-icon-btn" id="leo-slash-btn" onclick="toggleLeoPopover('leo-skills-popover', event)" title="Quick Actions &amp; Custom /Skills (Brave Leo style)">/</button>
           <button class="leo-icon-btn" id="leo-attach-btn" onclick="toggleLeoPopover('leo-attach-popover', event)" title="Attach Media, Vault Cloud, Screenshot, Art &amp; Voice">📎</button>
           <button class="leo-icon-btn" onclick="document.getElementById('attach-input').click()" title="Quick Upload Files or Full-Res Images">+</button>
-          <button class="leo-icon-btn" id="leo-search-btn" onclick="quickSearchFromComposer()" title="Online Search Mode (AI Overview + Contained Mini-Browser)">🔍</button>
+          <button class="leo-icon-btn" id="leo-search-btn" onclick="quickSearchFromComposer()" title="Online Search Mode · Snoot (AI Overview + Contained Mini-Browser)">🔍</button>
         </div>
         <div class="leo-right-actions">
           <button class="leo-pill-btn" id="leo-model-pill" onclick="openStudioModal('tab-smartapi')" title="Switch Brain / Smart API / Local Model">Automatic ▾</button>
@@ -1516,7 +1541,7 @@
   <div id="steam-client-footer">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
-      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v7.15.3 Lamppost</span>
+      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v8.0.0 Aries</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
@@ -1586,7 +1611,7 @@
     <div class="card-header">
       <h3>⚡ Two-Gear Governor & Mode</h3>
       <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-        <label id="stream-toggle-pill" style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; cursor:pointer; font-size:0.73rem; font-weight:700; background:rgba(124,58,237,0.2); border:1.5px solid var(--accent-soft); color:#e9d5ff;" title="Unchecked (Default) = Clean Status Updates ('Thinking...' / 'Generating response...') then crisp final drop. Checked = Live token-by-token streaming."><input type="checkbox" id="stream-tokens-toggle" onchange="toggleStreamTokens()"> <span id="stream-toggle-label">📋 Status Mode (Default)</span></label>
+        <label id="stream-toggle-pill" style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; cursor:pointer; font-size:0.73rem; font-weight:700; background:rgba(124,58,237,0.2); border:1.5px solid var(--accent-soft); color:#e9d5ff;" title="Unchecked (Default) = Clean Status Updates then crisp final drop. Checked = Live 60-FPS token-by-token streaming (Spit)."><input type="checkbox" id="stream-tokens-toggle" onchange="toggleStreamTokens()"> <span id="stream-toggle-label">📋 Status Mode (Default)</span></label>
         <label style="font-size:0.72rem; cursor:pointer; color:#a7f3d0;" title="Uncapped Deep-Run Mode: expands context headroom, allows up to 8 chained Workbench steps, and auto-continues seamlessly if a reply hits the per-pass token limit"><input type="checkbox" id="uncapped-toggle" checked onchange="toggleUnrestrictedTokens()"> ♾️ Uncapped</label>
         <label style="font-size:0.72rem; cursor:pointer; color:#bae6fd;" title="Auto-search the web whenever a small local model hits its training cutoff or a Workbench script needs online docs"><input type="checkbox" id="autoweb-toggle" checked onchange="toggleAutoWeb()"> 🌐 Web</label>
         <label style="font-size:0.72rem; cursor:pointer;"><input type="checkbox" id="offline-toggle" onchange="toggleOffline()"> Offline</label>
@@ -1776,7 +1801,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v7.15.3.1 Lamppost — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v8.0.0 Aries — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -1792,6 +1817,7 @@
       <button class="tab-btn" onclick="switchModalTab('tab-smartapi', this)">☁️ Smart API & BYOK Keys</button>
       <button class="tab-btn" onclick="switchModalTab('tab-advanced', this)">⚡ Speed &amp; Guardrails Wall</button>
       <button class="tab-btn" data-i18n="tab_integrations" onclick="switchModalTab('tab-integrations', this)">🔌 Bridges, Language & Voice</button>
+      <button class="tab-btn" onclick="switchModalTab('tab-plugins', this)">🧩 Plugins &amp; Custom Tools</button>
       <button class="tab-btn" onclick="switchModalTab('tab-terminal', this)">💻 Terminal &amp; OTA Update</button>
       <button class="tab-btn" onclick="switchModalTab('tab-commands', this)">⌨️ Commands</button>
       <button class="tab-btn" onclick="switchModalTab('tab-diagnostics', this)">🛠️ Bugfixing, Sandbox & Self-Heal</button>
@@ -2256,14 +2282,14 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
           <div class="guardrail-wall">
             <div class="guardrail-tile">
               <div>
-                <div class="guardrail-title">Delirium Loop Guard <span class="speed-badge">⚡ ~0ms</span></div>
+                <div class="guardrail-title">Delirium Loop Guard <span style="color:#94a3b8;font-weight:500;font-size:0.72rem;">(Muzzle)</span> <span class="speed-badge">⚡ ~0ms</span></div>
                 <div class="guardrail-desc">Watches the tail of local model output every 64 tokens and cuts infinite phrase loops cleanly.</div>
               </div>
               <input type="checkbox" id="gr-delirium_guard" checked onchange="saveGuardrailWall()">
             </div>
             <div class="guardrail-tile">
               <div>
-                <div class="guardrail-title">Lore Attribution Referee <span class="speed-badge">⚡ Fast</span></div>
+                <div class="guardrail-title">Lore Attribution Referee <span style="color:#94a3b8;font-weight:500;font-size:0.72rem;">(Muzzle)</span> <span class="speed-badge">⚡ Fast</span></div>
                 <div class="guardrail-desc">Strips fake tool narration (*opens Spotify* when no tool ran) and flags invented exclusive lore titles.</div>
               </div>
               <input type="checkbox" id="gr-lore_referee" checked onchange="saveGuardrailWall()">
@@ -2277,7 +2303,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
             </div>
             <div class="guardrail-tile">
               <div>
-                <div class="guardrail-title">Mode-Aware Output Polisher <span class="speed-badge">⚡ Fast</span></div>
+                <div class="guardrail-title">Mode-Aware Output Polisher <span style="color:#94a3b8;font-weight:500;font-size:0.72rem;">(Preen)</span> <span class="speed-badge">⚡ Fast</span></div>
                 <div class="guardrail-desc">Cleans leaked &lt;think&gt; tags, turn headers, and canned AI filler while preserving Roleplay character voice.</div>
               </div>
               <input type="checkbox" id="gr-output_polisher" checked onchange="saveGuardrailWall()">
@@ -2298,7 +2324,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
             </div>
             <div class="guardrail-tile">
               <div>
-                <div class="guardrail-title">Context Crusher (Headroom CCR) <span class="speed-badge">🚀 -60% Tok</span></div>
+                <div class="guardrail-title">Context Crusher <span style="color:#94a3b8;font-weight:500;font-size:0.72rem;">(CCR · Gizzard)</span> <span class="speed-badge">🚀 -60% Tok</span></div>
                 <div class="guardrail-desc">KV-cache-safe live compression of noisy logs, JSON &amp; web outputs — saves untouched raw originals for on-demand <code>vault.retrieve()</code>.</div>
               </div>
               <input type="checkbox" id="gr-context_crusher" checked onchange="saveGuardrailWall()">
@@ -2371,6 +2397,88 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
             </div>
           </div>
         </div>
+
+        <div class="card" id="aries-thermal-card" style="margin-top:12px; border-color:#38bdf8;">
+          <div class="card-header">
+            <h3>❄️ Thermal Guard &amp; 3-Tier VRAM Eco-Sleep (<i>Perch</i>)</h3>
+            <button class="secondary small-btn" onclick="fetch('/unload_model',{method:'POST'}).then(()=>showToast('❄️ Model unloaded & VRAM freed!','info'))">❄️ Unload Now</button>
+          </div>
+          <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
+            Explicitly calls <code>llama.close()</code> to drop Vulkan/CUDA VRAM &amp; GPU idle power when sleeping. Turn on <b>Cool-Down After Turn</b> to unload immediately after every reply (wakes automatically on your next message).
+          </p>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+            <label style="font-size:0.78rem; display:inline-flex; align-items:center; gap:6px;">
+              <span>⏱️ Auto-Sleep Timer:</span>
+              <select id="cfg-idle-sleep-mins" onchange="saveThermalEcoSettings()" style="padding:4px 8px; font-size:0.76rem;">
+                <option value="2">2 min (Ultra Cool)</option>
+                <option value="5">5 min (Cool)</option>
+                <option value="10" selected>10 min (Balanced)</option>
+                <option value="30">30 min</option>
+                <option value="0">Never (Stay Hot)</option>
+              </select>
+            </label>
+            <label style="font-size:0.78rem; cursor:pointer; display:inline-flex; align-items:center; gap:6px; background:var(--panel); padding:5px 10px; border-radius:8px; border:1px solid var(--border);">
+              <input type="checkbox" id="cfg-cool-down-turn" onchange="saveThermalEcoSettings()"> ❄️ Cool-Down After Every Turn (<i>Tuck</i> · Instant Unload)
+            </label>
+            <label style="font-size:0.78rem; cursor:pointer; display:inline-flex; align-items:center; gap:6px; background:var(--panel); padding:5px 10px; border-radius:8px; border:1px solid var(--border);" title="Disables Windows use_mmap RAM mirroring when GPU offload is active so weights go straight to VRAM">
+              <input type="checkbox" id="cfg-vram-first-nommap" checked onchange="saveThermalEcoSettings()"> 🚀 VRAM-First (<code>use_mmap=False</code>)
+            </label>
+            <label style="font-size:0.78rem; cursor:pointer; display:inline-flex; align-items:center; gap:6px; background:var(--panel); padding:5px 10px; border-radius:8px; border:1px solid var(--border);" title="Routes growing KV context cache to System RAM (offload_kqv=False) to save ~1-2 GB of VRAM on tight 8 GB cards">
+              <input type="checkbox" id="cfg-kv-in-ram" onchange="saveThermalEcoSettings()"> 🧠 KV Cache in RAM (Save VRAM)
+            </label>
+            <label style="font-size:0.78rem; cursor:pointer; display:inline-flex; align-items:center; gap:6px; background:var(--panel); padding:5px 10px; border-radius:8px; border:1px solid var(--border);" title="Gently pre-reads standby GGUF from SSD into OS Standby RAM Cache (0 MB VRAM, auto-pauses above 70% RAM)">
+              <input type="checkbox" id="cfg-ram-warm-standby" checked onchange="saveThermalEcoSettings()"> ⚡ Warm Standby (SSD→OS Cache)
+            </label>
+            <label style="font-size:0.78rem; display:inline-flex; align-items:center; gap:6px;">
+              <span>🎛️ GPU Offload:</span>
+              <select id="cfg-gpu-layers-mode" onchange="saveThermalEcoSettings()" style="padding:4px 8px; font-size:0.76rem;">
+                <option value="auto" selected>Auto Stepped Failsafe (Recommended)</option>
+                <option value="-1">Force Full VRAM (-1)</option>
+                <option value="28">Partial 28 Layers</option>
+                <option value="20">Partial 20 Layers</option>
+                <option value="12">Partial 12 Layers</option>
+                <option value="0">CPU Only (0)</option>
+              </select>
+            </label>
+            <button class="secondary small-btn" onclick="openSpecPulseModal()" title="Open SpecPulse 2.0 Living Hardware Architecture & Vulkan Diagnostic">📊 Open SpecPulse 2.0</button>
+          </div>
+        </div>
+
+        <div class="card" id="aries-vibe-card" style="margin-top:12px; border-color:#ec4899;">
+          <div class="card-header">
+            <h3>♈ Opt-In Roleplay Character-State / Vibe Module (<i>Ruffle</i>)</h3>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <label style="font-size:0.76rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+                <input type="checkbox" id="cfg-vibe-enabled" onchange="toggleVibeStateModule(this.checked)"> Enable (Roleplay-Only)
+              </label>
+              <button class="secondary small-btn" onclick="resetVibeStateNow()">↺ Reset Vibe</button>
+            </div>
+          </div>
+          <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
+            <b>OFF by default.</b> Tracks 4 bounded Roleplay pacing drives (0–100%) with automatic baseline decay every turn so moody spirals cannot self-reinforce. Completely bypassed in Assistant/Tool mode.
+          </p>
+          <div id="vibe-drives-readout" style="margin-bottom:6px;"></div>
+          <div id="vibe-active-cue" style="font-size:0.72rem;color:#f9a8d4;">OFF by default.</div>
+        </div>
+      </div>
+
+      <!-- TAB 3.8: ARIES PLUGINS & CUSTOM TOOLS -->
+      <div class="tab-pane" id="tab-plugins">
+        <div class="card" style="margin-bottom:12px; border-color:#a855f7;">
+          <div class="card-header">
+            <h3>🧩 Aries Plugin SDK &amp; Custom Tools (<code>custom_tools/</code> · <i>Talons</i>)</h3>
+            <span class="gear-pill" id="plugins-count-pill" style="border-color:#a855f7; color:#e9d5ff;">Scanning...</span>
+          </div>
+          <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
+            Drop any <code>.py</code> plugin using <code>@avs_tool</code> and declarative <code>CONFIG_SCHEMA</code> into <code>custom_tools/</code> (see <code>DEVELOPER_GUIDE.md</code>). Non-secret settings save to <code>custom_tools_config.json</code> (included in .ZIP backups); secrets save masked in <code>api_keys_vault.json</code>.
+          </p>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="small-btn" onclick="loadCustomPluginsTab(true)">🔄 Rescan custom_tools/</button>
+            <button class="secondary small-btn" onclick="testAllCustomPlugins()">🧪 Test All Plugins</button>
+            <button class="secondary small-btn" onclick="runWebTerminalCmd('/plugins')">💻 /plugins Status</button>
+          </div>
+        </div>
+        <div id="plugins-cards-list"></div>
       </div>
 
       <!-- TAB 4: INTEGRATIONS (LANGUAGE, SPELLCHECK, ARGOS, MCP, BLUESKY, TELEGRAM, SPOTIFY) -->
@@ -2496,7 +2604,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v7.15.3 Lamppost</span>
+            <span class="gear-pill" style="border-color:#f59e0b; color:#fde68a;">v8.0.0 Aries</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -2693,7 +2801,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v7.15.3 Lamppost</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v8.0.0 Aries</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -2717,6 +2825,21 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
           <div id="ota-status-box" style="display:none; margin-top:8px; padding:7px 9px; background:var(--bg); border-radius:6px; border:1px solid var(--border); font-size:0.75rem; color:#a7f3d0;"></div>
         </div>
 
+        <div class="card" id="rack-ops-card" style="margin-bottom:12px; border-color:#38bdf8;">
+          <div class="card-header">
+            <h3>🖥️ Headless Server-Rack &amp; Media Ops (<i>Roost</i>)</h3>
+            <span class="gear-pill" id="rack-mode-pill" style="border-color:#38bdf8; color:#bae6fd;">🖥️ Desktop Mode</span>
+          </div>
+          <div id="rack-ops-summary" style="font-size:0.76rem; color:#cbd5e1; line-height:1.55; margin:4px 0 8px 0;">Loading rack health, DLNA Drop Folder &amp; WebDAV status...</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="secondary small-btn" onclick="refreshRackOpsCard()">🔄 Refresh Rack Status</button>
+            <button class="secondary small-btn" onclick="runWebTerminalCmd('/wings')" title="Run Wings Full-Stack Self-Check (tools, plugins, API, VRAM &amp; smoke.py)">🪽 /wings</button>
+            <button class="secondary small-btn" onclick="runWebTerminalCmd('/rack')">/rack</button>
+            <button class="secondary small-btn" onclick="runWebTerminalCmd('/dlna')">/dlna</button>
+            <button class="secondary small-btn" onclick="runWebTerminalCmd('/webdav')">/webdav</button>
+          </div>
+        </div>
+
         <div class="card" style="margin-bottom:12px;">
           <div class="card-header">
             <h3>💻 Live Studio Console &amp; Terminal</h3>
@@ -2729,7 +2852,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v7.15.3.1 Lamppost Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v8.0.0 Aries Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -2750,7 +2873,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v7.15.3.1 Lamppost — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v8.0.0 Aries — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -2844,7 +2967,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v7.15.3.1 Lamppost — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v8.0.0 Aries — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -2880,15 +3003,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v7.15.3 Lamppost Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v8.0.0 Aries Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" style="width:74px; height:74px; filter:drop-shadow(0 0 12px rgba(124,58,237,0.55));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Release Emblem Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v7.15.3</h2>
-              <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">🏮 CODENAME: LAMPPOST</span>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v8.0.0</h2>
+              <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">♈ CODENAME: ARIES</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:80px; height:80px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v7.15.3 Lamppost Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" onclick="tapAriesEmblemEgg()" style="width:80px; height:80px; cursor:pointer; transition:transform 0.18s ease; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v8.0.0 Aries Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -2900,8 +3023,8 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             </svg>
             <span>Made with ❤️ in Argentina by <b>Enzeru (EnZeeeRu)</b>, in collaboration with Google Gemini.</span>
           </div>
-          <div style="position:relative; z-index:1; font-size:0.74rem; color:#cbd5e1; margin-top:7px;">
-            100% Portable Local AI • Evergreen-Speed KV Core • Cloud Lore Vault Sync • Telegram File Drop • SpecPulse Telemetry
+          <div id="about-tagline-subtitle" style="position:relative; z-index:1; font-size:0.74rem; color:#cbd5e1; margin-top:7px;">
+            Aries Plugin SDK • 5-Agent Council • Headless Rack &amp; WebDAV • SpecPulse 2.0 • 3-Tier VRAM Guard
           </div>
         </div>
 
@@ -2910,27 +3033,32 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <h3 style="margin-bottom:8px;">✨ Version Emblem Lineage &amp; Core Pillars</h3>
           <svg viewBox="0 0 740 94" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio Release Lineage">
             <rect x="1" y="1" width="738" height="92" rx="10" fill="#090c16" stroke="#2b2e3d" stroke-width="1.2"/>
-            <line x1="70" y1="42" x2="670" y2="42" stroke="#334155" stroke-width="2.5" stroke-dasharray="5 4"/>
+            <line x1="65" y1="40" x2="675" y2="40" stroke="#334155" stroke-width="2.4" stroke-dasharray="5 4"/>
             <!-- Node 1: Evergreen -->
-            <circle cx="95" cy="42" r="12" fill="#064e3b" stroke="#10b981" stroke-width="2"/>
-            <text x="95" y="46" text-anchor="middle" fill="#a7f3d0" font-size="9" font-weight="700" font-family="Segoe UI,sans-serif">5.0</text>
-            <text x="95" y="70" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="700" font-family="Segoe UI,sans-serif">Evergreen</text>
-            <text x="95" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">3-File OTA &amp; SpecPulse</text>
+            <circle cx="78" cy="40" r="12" fill="#064e3b" stroke="#10b981" stroke-width="2"/>
+            <text x="78" y="44" text-anchor="middle" fill="#a7f3d0" font-size="8.8" font-weight="700" font-family="Segoe UI,sans-serif">5.0</text>
+            <text x="78" y="68" text-anchor="middle" fill="#a7f3d0" font-size="9.2" font-weight="700" font-family="Segoe UI,sans-serif">Evergreen</text>
+            <text x="78" y="81" text-anchor="middle" fill="#9ca3af" font-size="7.6" font-family="Segoe UI,sans-serif">3-File OTA &amp; SpecPulse</text>
             <!-- Node 2: Bluesky -->
-            <circle cx="285" cy="42" r="12" fill="#0c4a6e" stroke="#38bdf8" stroke-width="2"/>
-            <text x="285" y="46" text-anchor="middle" fill="#bae6fd" font-size="9" font-weight="700" font-family="Segoe UI,sans-serif">6.8</text>
-            <text x="285" y="70" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="700" font-family="Segoe UI,sans-serif">Bluesky</text>
-            <text x="285" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">AT Proto, i18n &amp; Guardrails</text>
+            <circle cx="222" cy="40" r="12" fill="#0c4a6e" stroke="#38bdf8" stroke-width="2"/>
+            <text x="222" y="44" text-anchor="middle" fill="#bae6fd" font-size="8.8" font-weight="700" font-family="Segoe UI,sans-serif">6.8</text>
+            <text x="222" y="68" text-anchor="middle" fill="#7dd3fc" font-size="9.2" font-weight="700" font-family="Segoe UI,sans-serif">Bluesky</text>
+            <text x="222" y="81" text-anchor="middle" fill="#9ca3af" font-size="7.6" font-family="Segoe UI,sans-serif">AT Proto &amp; Guardrails</text>
             <!-- Node 3: KV Core -->
-            <circle cx="475" cy="42" r="12" fill="#3b0764" stroke="#a855f7" stroke-width="2"/>
-            <text x="475" y="46" text-anchor="middle" fill="#e9d5ff" font-size="9" font-weight="700" font-family="Segoe UI,sans-serif">7.0</text>
-            <text x="475" y="70" text-anchor="middle" fill="#d8b4fe" font-size="9.5" font-weight="700" font-family="Segoe UI,sans-serif">KV Core</text>
-            <text x="475" y="83" text-anchor="middle" fill="#9ca3af" font-size="8" font-family="Segoe UI,sans-serif">Fast Prefix &amp; /thought</text>
-            <!-- Node 4: Lamppost (Current) -->
-            <circle cx="645" cy="42" r="16" fill="#78350f" stroke="#fbbf24" stroke-width="2.6"/>
-            <text x="645" y="46" text-anchor="middle" fill="#fef3c7" font-size="9.5" font-weight="800" font-family="Segoe UI,sans-serif">7.15.3</text>
-            <text x="645" y="72" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">Lamppost ★</text>
-            <text x="645" y="84" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="Segoe UI,sans-serif">Cloud Sync &amp; Emblem Art</text>
+            <circle cx="366" cy="40" r="12" fill="#3b0764" stroke="#a855f7" stroke-width="2"/>
+            <text x="366" y="44" text-anchor="middle" fill="#e9d5ff" font-size="8.8" font-weight="700" font-family="Segoe UI,sans-serif">7.0</text>
+            <text x="366" y="68" text-anchor="middle" fill="#d8b4fe" font-size="9.2" font-weight="700" font-family="Segoe UI,sans-serif">KV Core</text>
+            <text x="366" y="81" text-anchor="middle" fill="#9ca3af" font-size="7.6" font-family="Segoe UI,sans-serif">Fast Prefix &amp; /thought</text>
+            <!-- Node 4: Lamppost -->
+            <circle cx="510" cy="40" r="12" fill="#78350f" stroke="#f59e0b" stroke-width="2"/>
+            <text x="510" y="44" text-anchor="middle" fill="#fef3c7" font-size="8.4" font-weight="700" font-family="Segoe UI,sans-serif">7.15</text>
+            <text x="510" y="68" text-anchor="middle" fill="#fde68a" font-size="9.2" font-weight="700" font-family="Segoe UI,sans-serif">Lamppost</text>
+            <text x="510" y="81" text-anchor="middle" fill="#9ca3af" font-size="7.6" font-family="Segoe UI,sans-serif">DLNA, Cloud &amp; Dual Pins</text>
+            <!-- Node 5: Aries (Current) -->
+            <circle cx="656" cy="40" r="16" fill="#4c1d95" stroke="#ec4899" stroke-width="2.6"/>
+            <text x="656" y="44" text-anchor="middle" fill="#fef3c7" font-size="9.2" font-weight="800" font-family="Segoe UI,sans-serif">8.0.0</text>
+            <text x="656" y="70" text-anchor="middle" fill="#f9a8d4" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">♈ Aries ★</text>
+            <text x="656" y="82" text-anchor="middle" fill="#bae6fd" font-size="7.8" font-family="Segoe UI,sans-serif">SDK, Rack &amp; SpecPulse 2.0</text>
           </svg>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px; margin-top:10px;">
@@ -2945,7 +3073,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
               <svg viewBox="0 0 36 36" width="32" height="32" style="flex-shrink:0;"><rect width="36" height="36" rx="8" fill="#451a03"/><circle cx="18" cy="18" r="10" fill="none" stroke="#fbbf24" stroke-width="2.4"/><text x="18" y="21.5" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="800" font-family="Segoe UI,sans-serif">CC</text></svg>
               <div>
                 <div style="font-size:0.78rem; font-weight:700; color:#fde68a;">CC BY-NC 4.0 Art &amp; Docs</div>
-                <div style="font-size:0.71rem; color:#9ca3af; margin-top:2px;">Logo, Lamppost Emblem &amp; Manuals require attribution to Enzeru (non-commercial).</div>
+                <div style="font-size:0.71rem; color:#9ca3af; margin-top:2px;">Logo, Aries Emblem &amp; Manuals require attribution to Enzeru (non-commercial).</div>
               </div>
             </div>
             <div style="background:var(--bg); border:1px solid #38bdf8; border-radius:8px; padding:9px; display:flex; gap:9px; align-items:flex-start;">
@@ -4280,7 +4408,7 @@ async function runSystemSelfTest() {
   try {
     const res = await fetch('/diagnostics/selftest');
     const data = await res.json();
-    const lines = ['=== 🩺 AETHERVAULT v7.15.3 SELF-TEST REPORT ==='];
+    const lines = ['=== 🩺 AETHERVAULT v8.0.0 SELF-TEST REPORT ==='];
     (data.checks || []).forEach(c => {
       lines.push(`${c.ok ? '✅' : '⚠️'} ${c.system}: ${c.detail}`);
     });
@@ -4698,8 +4826,18 @@ function toggleMobileSidebar(id) {
 
 function copyLanUrl() {
   const url = window.currentLanUrl || window.location.origin;
-  if (navigator.clipboard) navigator.clipboard.writeText(url);
-  alert(`📱 Phone / Bedside Wi-Fi URL copied: ${url}\nOpen this address in Safari/Chrome/Brave on your phone while connected to the same Wi-Fi!`);
+  if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+  if (typeof showToast === 'function') {
+    showToast('📱 Phone / Wi-Fi URL copied: ' + url + ' — open in Safari/Chrome on the same Wi-Fi!', 'success');
+  }
+}
+function copyLocalhostUrl() {
+  const port = window.location.port || '8000';
+  const url = 'http://127.0.0.1:' + port;
+  if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+  if (typeof showToast === 'function') {
+    showToast('💻 PC Localhost URL copied: ' + url, 'info');
+  }
 }
 
 async function verifyAllCoreFiles() {
@@ -4877,7 +5015,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v7.15.3.1 Lamppost`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v8.0.0 Aries`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -4888,7 +5026,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v7.15.3.1 Lamppost — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v8.0.0 Aries — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -5031,6 +5169,12 @@ async function refreshStatus() {
         updPill.style.display = 'none';
       }
     }
+    if (data.rack) {
+      const dropCb = document.getElementById('cloud-dlna-drop-only-toggle');
+      if (dropCb && document.activeElement !== dropCb) dropCb.checked = Boolean(data.rack.dlna_drop_only);
+      const davCb = document.getElementById('cloud-webdav-toggle');
+      if (davCb && document.activeElement !== davCb) davCb.checked = Boolean(data.rack.webdav_enabled);
+    }
     const stChk = document.getElementById('stream-tokens-toggle');
     if (stChk && document.activeElement !== stChk) stChk.checked = streamOnCfg;
     const stLbl = document.getElementById('stream-toggle-label');
@@ -5072,7 +5216,13 @@ async function refreshStatus() {
     if (data.lan_url) {
       window.currentLanUrl = data.lan_url;
       const lanPill = document.getElementById('lan-url-pill');
-      if (lanPill) lanPill.innerText = '📱 LAN: ' + data.lan_url;
+      if (lanPill) lanPill.innerText = data.lan_url;
+      const locLink = document.getElementById('localhost-url-link');
+      if (locLink) {
+        const pNum = (String(data.lan_url || '').split(':').pop() || window.location.port || '8000').replace(/[^0-9]/g, '') || '8000';
+        locLink.href = 'http://127.0.0.1:' + pNum;
+        locLink.innerText = 'http://127.0.0.1:' + pNum;
+      }
       const tLan = document.getElementById('term-lan-url');
       if (tLan) tLan.innerText = data.lan_url;
     }
@@ -5479,12 +5629,14 @@ async function openStudioModal(tabId) {
   if (document.getElementById('cfg-speech-locale')) document.getElementById('cfg-speech-locale').value = cfg.speech_locale || 'en-US';
   if (document.getElementById('cfg-translate-bridge')) document.getElementById('cfg-translate-bridge').value = cfg.translate_bridge_mode || 'native';
   if (document.getElementById('cfg-spellcheck-enabled')) document.getElementById('cfg-spellcheck-enabled').checked = cfg.spellcheck_enabled !== false;
-  if (tabId === 'tab-about') loadAboutRegistry();
-  if (tabId === 'tab-manual') loadManualTab();
-  if (tabId === 'tab-commands') loadCommandsCheatSheet();
-  if (tabId === 'tab-advanced' && typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(window.workspaceConfig);
-  if (tabId === 'tab-integrations') { refreshLanguagePanel(); if (typeof loadTelegramStickersUI === 'function') loadTelegramStickersUI(); }
-  if (tabId === 'tab-identity') setTimeout(initUserCardLeafletMap, 120);
+  if (!tabId) {
+    const activePane = document.querySelector('#studio-modal .tab-pane.active');
+    if (activePane && activePane.id) {
+      if (activePane.id === 'tab-plugins' && typeof loadCustomPluginsTab === 'function') loadCustomPluginsTab(false);
+      if (activePane.id === 'tab-terminal' && typeof refreshRackOpsCard === 'function') refreshRackOpsCard();
+      if (activePane.id === 'tab-advanced') { if (typeof refreshVibeInspector === 'function') refreshVibeInspector(); if (typeof syncThermalEcoUI === 'function') syncThermalEcoUI(); }
+    }
+  }
 }
 
 function closeStudioModal() {
@@ -5500,7 +5652,9 @@ function switchModalTab(tabId, btnEl) {
   if (tabId === 'tab-about') loadAboutRegistry();
   if (tabId === 'tab-manual') loadManualTab();
   if (tabId === 'tab-commands') loadCommandsCheatSheet();
-  if (tabId === 'tab-advanced' && typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(window.workspaceConfig);
+  if (tabId === 'tab-advanced') { if (typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(window.workspaceConfig); if (typeof refreshVibeInspector === 'function') refreshVibeInspector(); if (typeof syncThermalEcoUI === 'function') syncThermalEcoUI(); }
+  if (tabId === 'tab-plugins' && typeof loadCustomPluginsTab === 'function') loadCustomPluginsTab(false);
+  if (tabId === 'tab-terminal' && typeof refreshRackOpsCard === 'function') refreshRackOpsCard();
   if (tabId === 'tab-integrations') { refreshLanguagePanel(); if (typeof loadTelegramStickersUI === 'function') loadTelegramStickersUI(); }
   if (tabId === 'tab-identity') setTimeout(initUserCardLeafletMap, 120);
 }
@@ -5895,7 +6049,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v7.15.3.1 Lamppost!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v8.0.0 Aries!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -6822,6 +6976,10 @@ function attachFileObject(file) {
 // Global Keyboard Shortcuts (Esc closes modal/drawer, Ctrl+K opens New Chat) + Paste & Drag-Drop Files
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    const pCfgModal = document.getElementById('avs-plugin-config-modal');
+    if (pCfgModal && pCfgModal.style.display === 'flex') { closePluginConfigPopup(); return; }
+    const spModal = document.getElementById('specpulse-modal');
+    if (spModal && spModal.style.display && spModal.style.display !== 'none') { closeSpecPulseModal(); return; }
     const modal = document.getElementById('studio-modal');
     if (modal && modal.style.display === 'flex') { closeStudioModal(); return; }
     const drawer = document.getElementById('artifact-drawer');
@@ -6955,6 +7113,16 @@ async function runWebTerminalCmd(presetCmd) {
     });
     const data = await res.json();
     out.innerText = out.innerText.replace(/\n⏳ Running\.\.\.$/, '') + `\n${data.output || '(done)'}\n`;
+    if (data && data.image_url) {
+      const oldEgg = out.querySelector('.avs-term-egg-img');
+      if (oldEgg) oldEgg.remove();
+      const eggImg = document.createElement('img');
+      eggImg.src = data.image_url;
+      eggImg.alt = 'Fang Kilroy';
+      eggImg.className = 'avs-term-egg-img';
+      eggImg.style.cssText = 'display:block;max-width:112px;max-height:112px;margin:6px 0 2px 0;border-radius:8px;background:rgba(255,255,255,0.06);padding:4px;';
+      out.appendChild(eggImg);
+    }
     out.scrollTop = out.scrollHeight;
     if (cmd.startsWith('/toggle') || cmd.startsWith('/inject') || cmd.startsWith('/update')) refreshStatus();
   } catch (e) {
@@ -7063,6 +7231,15 @@ async function triggerWebOtaUpdate() {
     if (termOut) {
       termOut.innerText += `\n> /update\n${outTxt}\n`;
       termOut.scrollTop = termOut.scrollHeight;
+    }
+    if (data && data.ok) {
+      const pEl = document.getElementById('update-avail-pill');
+      if (pEl) pEl.style.display = 'none';
+      const chkBox = document.getElementById('ota-check-box');
+      if (chkBox && (!data.updated || data.updated.length === 0)) {
+        chkBox.style.borderColor = '#10b981';
+        chkBox.innerHTML = '<div style="font-weight:700;color:#a7f3d0;">✅ Already up to date! (0 files needed updating)</div>';
+      }
     }
     refreshStatus();
   } catch (e) {
@@ -7502,7 +7679,7 @@ async function saveGuardrailWall() {
 let _hbTickCount = 0;
 let _hbInFlight = false;
 async function pollFastHeartbeat() {
-  if (_hbInFlight) return;
+  if (_hbInFlight || document.hidden) return;
   _hbInFlight = true;
   const t0 = Date.now();
   try {
@@ -7528,9 +7705,13 @@ async function pollFastHeartbeat() {
       else stepPill.style.display = 'none';
     }
     const updPill = document.getElementById('update-avail-pill');
-    if (updPill && h.ota_update_available) {
-      updPill.style.display = 'inline-block';
-      updPill.innerText = h.ota_remote_version ? `✨ Update v${h.ota_remote_version}` : '✨ Update';
+    if (updPill) {
+      if (h.ota_update_available) {
+        updPill.style.display = 'inline-block';
+        updPill.innerText = h.ota_remote_version ? `✨ Update v${h.ota_remote_version}` : '✨ Update';
+      } else {
+        updPill.style.display = 'none';
+      }
     }
     // Only run full /status refresh every ~12s while IDLE, or immediately while loading/downloading!
     if ((!h.generating && (_hbTickCount % 6 === 0)) || h.loading_model || (h.download && h.download.active) || !bootReadyAnnounced) {
@@ -7545,6 +7726,9 @@ async function pollFastHeartbeat() {
 startBootResourceToast();
 refreshStatus();
 setInterval(pollFastHeartbeat, 2000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { pollFastHeartbeat(); }
+});
 </script>
 
 <!-- SpecPulse On-Demand 60-FPS Hardware Telemetry Overlay (0% CPU when closed) -->
@@ -7660,5 +7844,160 @@ function closeSpecPulseModal() {
 <script src="/avs_ui/cloud.js"></script>
 <script src="/avs_ui/telegram.js"></script>
 <script src="/avs_ui/search.js"></script>
+<div class="modal-backdrop" id="avs-plugin-config-modal" style="z-index:565;" onclick="if(event.target===this) closePluginConfigPopup()">
+  <div class="modal-window" style="max-width:540px;">
+    <div class="modal-top">
+      <strong id="plugin-cfg-title" style="font-size:0.94rem;">⚙️ Configure Plugin</strong>
+      <button class="secondary small-btn" onclick="closePluginConfigPopup()">✖ Cancel</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <div id="plugin-cfg-status" style="font-size:0.75rem;color:#9ca3af;"></div>
+      <div id="plugin-cfg-fields"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+        <button class="secondary small-btn" onclick="closePluginConfigPopup()">Cancel</button>
+        <button class="small-btn" onclick="savePluginConfigPopup()">💾 Save Settings</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/avs_ui/plugins.js"></script>
+<script>
+(function initAriesRackOpsUI() {
+  window.toggleDlnaDropOnly = async function(enabled) {
+    try {
+      const res = await fetch('/api/dlna/toggle', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({dlna_drop_only: !!enabled})});
+      const data = await res.json();
+      if (data && data.ok) {
+        if (typeof showToast === 'function') showToast(enabled ? '🎯 DLNA set to Cast & DLNA Drop (dlna_media/) only.' : '📺 DLNA sharing all media roots.', 'info');
+        window.refreshRackOpsCard();
+      }
+    } catch (e) {}
+  };
+  window.toggleWebdavService = async function(enabled) {
+    try {
+      const res = await fetch('/api/webdav/toggle', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enabled: !!enabled})});
+      const data = await res.json();
+      if (data && data.ok) {
+        if (typeof showToast === 'function') showToast(enabled ? ('📁 WebDAV ON -> ' + (data.webdav_url || '/webdav/dlna_media/')) : '📁 WebDAV OFF (0% CPU)', 'info');
+        window.refreshRackOpsCard();
+      }
+    } catch (e) {}
+  };
+  window.applyHeadlessUiGuards = function(isHeadless) {
+    window._avsHeadlessMode = !!isHeadless;
+    if (!isHeadless) return;
+    ['button[onclick*="browseLegacyFolder"]', 'button[onclick*="launchAppWindow"]', 'button[onclick*="launchChromiumApp"]', 'button[onclick*="revealCloudFile"]', 'button[onclick*="osworld"]', '#launch-app-window-btn'].forEach(sel => {
+      document.querySelectorAll(sel).forEach(el => { el.style.display = 'none'; });
+    });
+  };
+  window.refreshRackOpsCard = async function() {
+    try {
+      const r = await fetch('/api/rack/status');
+      if (!r.ok) return;
+      const d = await r.json();
+      const rk = (d && d.rack) || {};
+      const dropCb = document.getElementById('cloud-dlna-drop-only-toggle');
+      const davCb = document.getElementById('cloud-webdav-toggle');
+      if (dropCb) dropCb.checked = !!rk.dlna_drop_only;
+      if (davCb) davCb.checked = !!rk.webdav_enabled;
+      const pill = document.getElementById('rack-mode-pill');
+      if (pill) {
+        pill.textContent = rk.headless ? '🖥️ Headless Rack Mode' : '🖥️ Desktop Mode';
+        pill.style.borderColor = rk.headless ? '#10b981' : '#38bdf8';
+        pill.style.color = rk.headless ? '#a7f3d0' : '#bae6fd';
+      }
+      const box = document.getElementById('rack-ops-summary');
+      if (box) {
+        const authTxt = rk.remote_auth_enabled ? '🔐 Keyfile / Bearer Auth ON' : '🏠 Localhost / LAN Mode';
+        const davTxt = rk.webdav_enabled ? ('ON · <code>' + (rk.webdav_url || '') + '</code>') : 'OFF (0% CPU)';
+        const dlnaTxt = rk.dlna_running ? ('ON (' + (rk.dlna_drop_only ? 'Drop Folder Only: dlna_media/' : 'All Media Roots') + ')') : 'OFF (0% CPU)';
+        const guard = rk.inference_guard || {};
+        box.innerHTML =
+          '<div><b>💻 PC Localhost:</b> <a href="http://127.0.0.1:' + (rk.port || 8000) + '" target="_blank" rel="noopener" style="color:#6ee7b7;">http://127.0.0.1:' + (rk.port || 8000) + '</a> &nbsp;·&nbsp; <b>📱 Phone / LAN:</b> <a href="' + (rk.lan_url || '') + '" target="_blank" rel="noopener" style="color:#38bdf8;">' + (rk.lan_url || '') + '</a></div>' +
+          '<div><b>Runtime:</b> ' + (rk.headless ? 'Headless (GUI/OSWorld disabled cleanly)' : 'Desktop') + ' &nbsp;·&nbsp; <b>Auth:</b> ' + authTxt + '</div>' +
+          '<div><b>Health Probes:</b> <code>/health/live</code> &amp; <code>/health/ready</code> &nbsp;·&nbsp; <b>Local Guard:</b> ' + (guard.in_flight || 0) + '/' + (guard.max_slots || 1) + ' active (' + (guard.rejected_503 || 0) + ' 503s)</div>' +
+          '<div><b>DLNA (Roku/VLC):</b> ' + dlnaTxt + ' &nbsp;·&nbsp; <b>WebDAV:</b> ' + davTxt + '</div>';
+      }
+      window.applyHeadlessUiGuards(!!rk.headless);
+    } catch (e) {}
+  };
+  window.saveThermalEcoSettings = async function() {
+    try {
+      const minsEl = document.getElementById('cfg-idle-sleep-mins');
+      const cdEl = document.getElementById('cfg-cool-down-turn');
+      const vfEl = document.getElementById('cfg-vram-first-nommap');
+      const kvEl = document.getElementById('cfg-kv-in-ram');
+      const wsEl = document.getElementById('cfg-ram-warm-standby');
+      const glEl = document.getElementById('cfg-gpu-layers-mode');
+      const payload = {
+        minutes: minsEl ? Number(minsEl.value) : 10,
+        cool_down_after_turn: cdEl ? !!cdEl.checked : false,
+        vram_first_no_mmap: vfEl ? !!vfEl.checked : true,
+        kv_cache_in_ram: kvEl ? !!kvEl.checked : false,
+        ram_warm_standby: wsEl ? !!wsEl.checked : true,
+        gpu_layers_mode: glEl ? String(glEl.value || 'auto') : 'auto'
+      };
+      const r = await fetch('/set_idle_sleep', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json();
+      if (d && d.ok && typeof showToast === 'function') {
+        const sleepLbl = d.cool_down_after_turn ? 'Cool-Down/Turn' : (d.idle_unload_minutes ? (d.idle_unload_minutes + 'm') : 'Never');
+        showToast('❄️ Saved Thermal & 3-Tier VRAM Guard (GPU: ' + (d.gpu_layers_mode || 'auto') + ' · VRAM-First: ' + (d.vram_first_no_mmap ? 'ON' : 'OFF') + ' · KV→RAM: ' + (d.kv_cache_in_ram ? 'ON' : 'OFF') + ' · Standby: ' + (d.ram_warm_standby ? 'ON' : 'OFF') + ' · Sleep: ' + sleepLbl + ')', 'info');
+      }
+    } catch (e) {}
+  };
+  window.syncThermalEcoUI = async function() {
+    try {
+      const r = await fetch('/status');
+      if (!r.ok) return;
+      const d = await r.json();
+      const minsEl = document.getElementById('cfg-idle-sleep-mins');
+      const cdEl = document.getElementById('cfg-cool-down-turn');
+      const vfEl = document.getElementById('cfg-vram-first-nommap');
+      if (minsEl && d.idle_unload_minutes !== undefined) minsEl.value = String(d.idle_unload_minutes);
+      if (cdEl) cdEl.checked = !!d.cool_down_after_turn;
+      if (vfEl && d.vram_first_no_mmap !== undefined) vfEl.checked = !!d.vram_first_no_mmap;
+      const kvEl = document.getElementById('cfg-kv-in-ram');
+      const wsEl = document.getElementById('cfg-ram-warm-standby');
+      const glEl = document.getElementById('cfg-gpu-layers-mode');
+      if (kvEl && d.kv_cache_in_ram !== undefined) kvEl.checked = !!d.kv_cache_in_ram;
+      if (wsEl && d.ram_warm_standby !== undefined) wsEl.checked = !!d.ram_warm_standby;
+      if (glEl && d.gpu_layers_mode) glEl.value = String(d.gpu_layers_mode);
+    } catch (e) {}
+  };
+  let _ariesEmblemTaps = 0;
+  let _ariesEmblemResetTimer = null;
+  window.tapAriesEmblemEgg = function() {
+    _ariesEmblemTaps += 1;
+    if (_ariesEmblemResetTimer) clearTimeout(_ariesEmblemResetTimer);
+    _ariesEmblemResetTimer = setTimeout(() => { _ariesEmblemTaps = 0; }, 4500);
+    const img = document.getElementById('about-release-emblem');
+    if (img) {
+      img.style.transform = _ariesEmblemTaps >= 7 ? 'scale(1.14) rotate(8deg)' : 'scale(1.06)';
+      setTimeout(() => { if (img) img.style.transform = ''; }, 240);
+    }
+    if (_ariesEmblemTaps === 7) {
+      _ariesEmblemTaps = 0;
+      const sub = document.getElementById('about-tagline-subtitle');
+      if (sub) {
+        sub.style.color = '#fde68a';
+        sub.innerHTML = '🪶 <b>Fang was here — Long live 4chan</b> · Forged in the trenches, polished for the vault.';
+      }
+      if (typeof showToast === 'function') {
+        showToast('🪶 Fang was here. Long live 4chan — Forged in the trenches, polished for the vault.', 'info');
+      }
+    }
+  };
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      if (typeof window.refreshRackOpsCard === 'function') window.refreshRackOpsCard();
+      if (typeof window.syncThermalEcoUI === 'function') window.syncThermalEcoUI();
+    }, 900);
+  });
+})();
+</script>
 </body>
 </html>

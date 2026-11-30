@@ -1,5 +1,5 @@
 """
-avs/updater.py — GitHub Version Checker, Smart Delta Sync & Full Update Download Engine (v7.15.3 Lamppost).
+avs/updater.py — GitHub Version Checker, Smart Delta Sync & Full Update Download Engine (v8.0.0 Aries).
 100% Python standard library (`urllib.request`, `zipfile`, `hashlib`, `ast`, `json`).
 Features:
   - Uses GitHub REST API `X-GitHub-Api-Version: 2026-03-10` + ETag `If-None-Match` caching.
@@ -26,36 +26,54 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 GITHUB_API_VERSION = "2026-03-10"
 BOOTSTRAP_FILES = {"Launch.bat", "Launch.sh", "manager.py"}
-OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes"}
+OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes", ".service", ".example", ".conf", ".yaml", ".yml", "dockerfile"}
 OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf", "README.md", "manifest.json",
+    "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "manifest.json",
     ".gitattributes", "Launch.bat", "Launch.sh", "manager.py",
 }
-OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/")
+OTA_SHIPPED_CUSTOM_TOOLS = {
+    "custom_tools/README.md",
+    "custom_tools/_template_tool.py",
+    "custom_tools/council.py",
+    "custom_tools/ftp_drop.py",
+}
+OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/")
 
 
 def is_managed_ota_path(rel_path: str) -> bool:
     norm = str(rel_path or "").replace("\\", "/").lstrip("/")
     if not norm or ".." in norm or ":" in norm:
         return False
-    if norm in OTA_ROOT_FILES or norm == "custom_tools/README.md":
+    if norm in OTA_ROOT_FILES or norm in OTA_SHIPPED_CUSTOM_TOOLS:
         return True
     return any(norm.startswith(pref) for pref in OTA_MANAGED_PREFIXES)
 
 
 def parse_version_tuple(ver_str: str) -> Tuple[int, ...]:
-    nums = [int(x) for x in re.findall(r"\d+", str(ver_str or ""))]
+    raw = str(ver_str or "").strip().lstrip("vV")
+    core = raw.split("-", 1)[0]
+    nums = [int(x) for x in re.findall(r"\d+", core)]
     return tuple(nums) if nums else (0,)
 
 
+def _parse_semver_key(ver_str: str) -> Tuple[Tuple[int, int, int], int, int]:
+    raw = str(ver_str or "").strip().lstrip("vV")
+    parts = raw.split("-", 1)
+    core_nums = [int(x) for x in re.findall(r"\d+", parts[0])]
+    while len(core_nums) < 3:
+        core_nums.append(0)
+    core_t = (core_nums[0], core_nums[1], core_nums[2])
+    if len(parts) == 1 or not parts[1].strip():
+        return (core_t, 4, 0)
+    pre = parts[1].strip().lower()
+    stage = 3 if pre.startswith("rc") else (2 if pre.startswith("beta") else (1 if pre.startswith("alpha") else 0))
+    pre_nums = [int(x) for x in re.findall(r"\d+", pre)]
+    return (core_t, stage, pre_nums[0] if pre_nums else 0)
+
+
 def is_remote_version_newer(local_ver: str, remote_ver: str) -> bool:
-    lv = parse_version_tuple(local_ver)
-    rv = parse_version_tuple(remote_ver)
-    max_len = max(len(lv), len(rv))
-    lv_pad = lv + (0,) * (max_len - len(lv))
-    rv_pad = rv + (0,) * (max_len - len(rv))
-    return rv_pad > lv_pad
+    return _parse_semver_key(remote_ver) > _parse_semver_key(local_ver)
 
 
 def matches_sha256_tolerant(data: bytes, expected_sha: str, rel_path: str) -> bool:
@@ -65,7 +83,10 @@ def matches_sha256_tolerant(data: bytes, expected_sha: str, rel_path: str) -> bo
         return True
     ext = Path(rel_path).suffix.lower() or Path(rel_path).name.lower()
     if ext in OTA_TEXT_EXTS:
-        if hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest() == expected_sha:
+        lf_bytes = data.replace(b"\r\n", b"\n")
+        if hashlib.sha256(lf_bytes).hexdigest() == expected_sha:
+            return True
+        if hashlib.sha256(lf_bytes.replace(b"\n", b"\r\n")).hexdigest() == expected_sha:
             return True
     return False
 
@@ -131,7 +152,7 @@ def _http_get_bytes(url: str, headers: Dict[str, str], timeout: float = 15.0) ->
         return int(he.code), (he.read() if he.fp else b""), hdrs
 
 
-def read_local_manifest_info(base_dir: Path, fallback_ver: str = "7.15.3", fallback_codename: str = "Lamppost") -> Tuple[str, str, Dict[str, str]]:
+def read_local_manifest_info(base_dir: Path, fallback_ver: str = "8.0.0", fallback_codename: str = "Aries") -> Tuple[str, str, Dict[str, str]]:
     m_p = base_dir / "manifest.json"
     if m_p.exists():
         try:
@@ -149,8 +170,8 @@ def read_local_manifest_info(base_dir: Path, fallback_ver: str = "7.15.3", fallb
 def check_github_updates(
     base_dir: Path,
     repo_slug: str = "EnZeeeRu/AetherVault-Studio",
-    local_version: str = "7.15.3",
-    local_codename: str = "Lamppost",
+    local_version: str = "8.0.0",
+    local_codename: str = "Aries",
     github_token: str = "",
     offline_mode: bool = False,
     force: bool = False,
@@ -281,8 +302,15 @@ def check_github_updates(
             else:
                 runtime_changes.append(rel_path)
 
-    newer_ver = is_remote_version_newer(loc_ver, remote_ver) or (bool(rel_tag) and is_remote_version_newer(loc_ver, rel_tag))
-    update_available = bool(newer_ver or runtime_changes or bootstrap_changes)
+    # Only compare release_tag as SemVer if it looks like an actual version tag (e.g. v8.0.0), never a year/date tag!
+    _rel_ver_m = re.match(r"^[vV]?(\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?)(?:\b|-)", str(rel_tag or "").strip())
+    rel_tag_semver = _rel_ver_m.group(1) if _rel_ver_m else ""
+    newer_manifest_ver = is_remote_version_newer(loc_ver, remote_ver)
+    newer_release_ver = bool(rel_tag_semver) and is_remote_version_newer(loc_ver, rel_tag_semver)
+    has_real_file_diffs = bool(runtime_changes or bootstrap_changes)
+    # Anti-Ghost-Update Rule: never scream "Update available" if 0 managed files differ AND manifest.json version matches!
+    newer_ver = bool(newer_manifest_ver or (newer_release_ver and has_real_file_diffs))
+    update_available = bool(has_real_file_diffs or newer_manifest_ver)
     short_sha = commit_sha[:7] if commit_sha else "main"
 
     if update_available:
@@ -428,7 +456,7 @@ def apply_staged_zipball_bytes(
             if base_res not in dest.parents and dest != base_res:
                 continue
             # Check if file bytes already identical
-            if dest.exists() and dest.read_bytes() == raw_b:
+            if dest.exists() and dest.read_bytes() == normalize_script_eols(dest, raw_b):
                 unchanged_count += 1
                 continue
             # Backup golden copies of critical core scripts before overwriting

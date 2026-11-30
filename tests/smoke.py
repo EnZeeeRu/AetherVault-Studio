@@ -182,6 +182,12 @@ def main() -> int:
         toolbox,
         turn_pipeline,
         workbench,
+        tool_sdk,
+        rack_ops,
+        webdav,
+        vibe_state,
+        specpulse_ui,
+        vram_guard,
     )
 
     assert contracts.clamp_text("abcdef", 64) == "abcdef"
@@ -230,8 +236,8 @@ def main() -> int:
     assert en_loc.get("ui", {}).get("btn_send") and es_loc.get("ui", {}).get("btn_send")
 
     # Visual manual assets (10 EN + 10 ES + valid XML SVGs) & logo SVG
-    assert len(manual_assets.get_manual_sections("en")) == 11
-    assert len(manual_assets.get_manual_sections("es")) == 11
+    assert len(manual_assets.get_manual_sections("en")) == 12
+    assert len(manual_assets.get_manual_sections("es")) == 12
     for sec in manual_assets.get_manual_sections("en"):
         if sec.get("svg"):
             ET.fromstring(sec["svg"])
@@ -264,11 +270,28 @@ def main() -> int:
     assert _bolt_h["temperature"] == 1.0 and _bolt_h["top_p"] == 0.95
     assert "google" in web_explorer.SUPPORTED_ENGINES and "yahoo" in web_explorer.SUPPORTED_ENGINES and "bing" in web_explorer.SUPPORTED_ENGINES
     assert updater.is_remote_version_newer("7.1", "7.2") and not updater.is_remote_version_newer("7.1", "7.1")
-    assert updater.is_managed_ota_path("avs/updater.py") and not updater.is_managed_ota_path("memory_core.db") and not updater.is_managed_ota_path("custom_tools/my_plugin.py")
+    assert updater.is_managed_ota_path("avs/updater.py") and updater.is_managed_ota_path("DEVELOPER_GUIDE.md") and updater.is_managed_ota_path("deploy/Dockerfile") and updater.is_managed_ota_path("custom_tools/council.py") and not updater.is_managed_ota_path("memory_core.db") and not updater.is_managed_ota_path("custom_tools/my_plugin.py")
     assert "Quick Web Summary" in web_explorer.build_extractive_overview("test", [{"index": 1, "title": "Demo", "snippet": "Snippet"}])
-    for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js", "search.js"):
+    for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js", "search.js", "plugins.js"):
         assert (ROOT / "avs" / "ui" / ui_asset).exists(), f"Missing modular UI asset: avs/ui/{ui_asset}"
-    print("[PASS 3/7] All 17 modular avs/ components, avs/ui/* assets, locales, SVG manual diagrams & PDF verified.")
+    # v8.0.0 Aries module functional checks (tool_sdk, rack_ops, webdav, vibe_state, specpulse_ui, vram_guard)
+    assert updater.is_remote_version_newer("7.15.3", "8.0.0") and not updater.is_remote_version_newer("8.0.0", "8.0.0-beta.1")
+    assert updater.matches_sha256_tolerant(b"@echo off\nexit /b\n", hashlib.sha256(b"@echo off\r\nexit /b\r\n").hexdigest(), "Launch.bat")
+    assert updater.matches_sha256_tolerant(b"@echo off\r\nexit /b\r\n", hashlib.sha256(b"@echo off\nexit /b\n").hexdigest(), "Launch.bat")
+    assert len(tool_sdk.normalize_config_schema([{"key": "rounds", "type": "slider", "min": 1, "max": 3, "default": 1}])) == 1
+    _c_chk = tool_sdk.verify_plugin_file(ROOT / "custom_tools" / "council.py", timeout_sec=15.0)
+    assert _c_chk.get("ok") and _c_chk.get("codename") == "Parliament"
+    assert rack_ops.is_headless(["--headless"]) is True
+    assert rack_ops.check_remote_bearer_auth("/status", {"authorization": "Bearer k1"}, expected_key="k1")[0] is True
+    assert rack_ops.check_remote_bearer_auth("/status", {}, expected_key="k1")[1] == 401
+    assert hasattr(webdav, "handle_webdav_request")
+    _vs_off = vibe_state.build_vibe_prompt_cue(vibe_state.default_state(), enabled=False, workspace_mode="roleplay")
+    assert _vs_off == ""
+    _sp_svg_m = re.search(r"(<svg[\s\S]*?</svg>)", specpulse_ui.SPECPULSE_V2_HTML)
+    assert _sp_svg_m and ET.fromstring(_sp_svg_m.group(1)) is not None
+    _vg_plan = vram_guard.build_stepped_offload_plan(model_size_gb=7.0, total_vram_gb=8.0, used_vram_mb=900, n_ctx=4096)
+    assert _vg_plan["tight_vram"] is True and 0 < _vg_plan["attempts"][0][0] < 32 and _vg_plan["attempts"][-1][0] == 0
+    print("[PASS 3/7] All 23 modular avs/ components (incl. Aries SDK, Rack, WebDAV, Vibe, SpecPulse 2.0 & VRAM Guard), UI assets, SVGs & PDF verified.")
 
     # 4. Verify isolated subprocess Workbench execution + Safe Auto gate
     wb_ok = workbench.run_workbench_subprocess("print(6 * 7)", ROOT / ".temp_cache", port=8000, token="smoke", timeout_sec=10, trust_level="safe_auto")
@@ -329,7 +352,7 @@ def main() -> int:
         "cfg-local-ctx-size", "cfg-search-engine", "web-search-diag-banner",
         "adv-client-runtime", "steam-client-footer", "mb-media-tray-btn", "mini-browser-media-tray",
         "cfg-launch-mode", "cfg-bg-daemon", "cfg-bootstrap-auto-upd", "cfg-auto-dl-chromium",
-        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn", "avs-asset-crop-modal", "crop-pop-canvas", "crop-pop-zoom", "crop-pop-x", "crop-pop-y", "crop-pop-opacity", "pin-assistant-model", "pin-roleplay-model", "cfg-dual-preload", "dual-pool-pill", "export-progress-box", "export-prog-bar", "zip-import-progress-box", "folder-import-progress-box"
+        "diag-health-card", "diag-health-results", "appearance-special-themes", "cfg-win-opacity", "cfg-win-backdrop", "cfg-client-engine", "smartapi-gateway-card", "gateway-conformance-out", "gr-context_crusher", "gr-frontend_design_craft", "cloud-sort-select", "cloud-up-btn", "tg-mirror-status-pill", "lb-prev-btn", "lb-next-btn", "avs-asset-crop-modal", "crop-pop-canvas", "crop-pop-zoom", "crop-pop-x", "crop-pop-y", "crop-pop-opacity", "pin-assistant-model", "pin-roleplay-model", "cfg-dual-preload", "dual-pool-pill", "export-progress-box", "export-prog-bar", "zip-import-progress-box", "folder-import-progress-box", "tab-plugins", "avs-plugin-config-modal", "aries-thermal-card", "cfg-vram-first-nommap", "cfg-kv-in-ram", "cfg-ram-warm-standby", "cfg-gpu-layers-mode", "topbar-connect-pill", "localhost-url-link", "aries-vibe-card", "rack-ops-card", "cloud-dlna-drop-only-toggle", "cloud-webdav-toggle"
     ):
         assert f'id="{dom_id}"' in ui_txt, f"Missing UI DOM element: {dom_id}"
     # Permanent Strict JavaScript Tokenizer & Syntax Gate (catches unclosed try/catch, braces, strings & templates!)

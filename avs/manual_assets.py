@@ -20,7 +20,7 @@ SVG_ARCHITECTURE = """<svg viewBox="0 0 720 205" width="100%" xmlns="http://www.
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="716" height="201" rx="12" fill="url(#bgGrad1)" stroke="#2e334d" stroke-width="1.5"/>
-  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v7.15.1 LAMPPOST :: 3-LAYER PORTABLE ARCHITECTURE</text>
+  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v8.0.0 ARIES :: 3-LAYER PORTABLE ARCHITECTURE</text>
 
   <!-- Layer 1: Frozen Bootstrapper -->
   <rect x="18" y="42" width="196" height="142" rx="10" fill="#14182a" stroke="#7c3aed" stroke-width="1.5"/>
@@ -249,6 +249,45 @@ SVG_SELFHEAL = """<svg viewBox="0 0 720 140" width="100%" xmlns="http://www.w3.o
 </svg>"""
 
 
+SVG_ARIES_PLATFORM = """<svg viewBox="0 0 720 200" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio v8.0.0 Aries Architecture and 3-Tier VRAM Pipeline">
+  <rect x="2" y="2" width="716" height="196" rx="14" fill="#080c17" stroke="#3b2f63" stroke-width="1.4"/>
+  <text x="20" y="24" fill="#f9a8d4" font-family="Segoe UI,sans-serif" font-size="11.5" font-weight="800" letter-spacing="0.8">♈ AETHERVAULT STUDIO v8.0.0 ARIES — PLUGIN SDK, RACK OPS &amp; 3-TIER MEMORY GUARD</text>
+
+  <!-- Pillar 1: Plugin SDK + Council -->
+  <rect x="18" y="38" width="214" height="146" rx="10" fill="#131126" stroke="#a855f7" stroke-width="1.5"/>
+  <text x="125" y="57" text-anchor="middle" fill="#e9d5ff" font-family="Segoe UI,sans-serif" font-size="10.5" font-weight="800">🧩 Aries Plugin SDK</text>
+  <text x="30" y="76" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• @avs_tool + auto JSON schema</text>
+  <text x="30" y="92" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• Tier 1 CONFIG_SCHEMA popups</text>
+  <text x="30" y="108" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• vault.complete / emit_step / Stop</text>
+  <rect x="28" y="120" width="194" height="52" rx="7" fill="#1e1638" stroke="#ec4899" stroke-width="1.1"/>
+  <text x="125" y="136" text-anchor="middle" fill="#f9a8d4" font-family="Segoe UI,sans-serif" font-size="9" font-weight="800">🏛️ 5-Agent Council POC</text>
+  <text x="125" y="150" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8">Pros · Cons · Expansionist</text>
+  <text x="125" y="163" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8">Outsider · Executor (1-3 Rds)</text>
+
+  <!-- Pillar 2: 3-Tier Memory Pipeline + SpecPulse 2.0 -->
+  <rect x="252" y="38" width="222" height="146" rx="10" fill="#0d1726" stroke="#10b981" stroke-width="1.5"/>
+  <text x="363" y="57" text-anchor="middle" fill="#6ee7b7" font-family="Segoe UI,sans-serif" font-size="10.5" font-weight="800">🚀 3-Tier VRAM Guard</text>
+  <rect x="264" y="66" width="198" height="28" rx="6" fill="#064e3b" stroke="#34d399" stroke-width="1.1"/>
+  <text x="363" y="83" text-anchor="middle" fill="#ecfdf5" font-family="Segoe UI,sans-serif" font-size="8.6" font-weight="700">GPU VRAM: Active GGUF + Stepped Offload</text>
+  <rect x="264" y="102" width="198" height="28" rx="6" fill="#2e1065" stroke="#c084fc" stroke-width="1.1"/>
+  <text x="363" y="119" text-anchor="middle" fill="#f3e8ff" font-family="Segoe UI,sans-serif" font-size="8.6" font-weight="700">RAM: Studio Core + OS Standby (70% Cap)</text>
+  <rect x="264" y="138" width="198" height="28" rx="6" fill="#451a03" stroke="#fbbf24" stroke-width="1.1"/>
+  <text x="363" y="155" text-anchor="middle" fill="#fef3c7" font-family="Segoe UI,sans-serif" font-size="8.6" font-weight="700">SSD: Cold GGUF Vault · SpecPulse 2.0 SVG</text>
+  <text x="363" y="178" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI,sans-serif" font-size="7.6">AMD Vulkan Fix · llama.close() · Cool-Down</text>
+
+  <!-- Pillar 3: Headless Rack, DLNA Drop, WebDAV & Vibe -->
+  <rect x="494" y="38" width="208" height="146" rx="10" fill="#0c1526" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="598" y="57" text-anchor="middle" fill="#7dd3fc" font-family="Segoe UI,sans-serif" font-size="10.5" font-weight="800">🖥️ Rack Ops &amp; Media</text>
+  <text x="506" y="76" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• AVS_HEADLESS=1 + Bearer/Basic</text>
+  <text x="506" y="92" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• /health/live, /ready &amp; 503 Guard</text>
+  <text x="506" y="108" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• dlna_media/ Drop + Roku .srt XML</text>
+  <text x="506" y="124" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.8">• /webdav/ Mount + deploy/ pack</text>
+  <rect x="504" y="136" width="188" height="36" rx="7" fill="#2d1025" stroke="#ec4899" stroke-width="1.1"/>
+  <text x="598" y="151" text-anchor="middle" fill="#f9a8d4" font-family="Segoe UI,sans-serif" font-size="8.6" font-weight="800">♈ Opt-In Roleplay Vibe Module</text>
+  <text x="598" y="164" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="7.8">OFF by default · Auto-decaying drives</text>
+</svg>"""
+
+
 MANUAL_SECTIONS_EN = [
     {
         "id": "overview",
@@ -257,7 +296,7 @@ MANUAL_SECTIONS_EN = [
         "summary": "How the permanent 3-file bootstrapper, modular avs/ runtime, and portable local vaults fit together.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v7.15.1 Lamppost is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
+            "AetherVault Studio v8.0.0 Aries is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
             "FROZEN 3-FILE BOOTSTRAPPER (ENTRY LAYER):\n"
             "- Launch.bat (Windows) & Launch.sh (macOS/Linux): Detect Python 3.10+, offer automatic install (winget/brew/apt/dnf/pacman), and launch manager.py.\n"
             "- manager.py: Permanent Bootstrapper & Control Center (tkinter GUI + automatic CLI fallback). Dynamically reads runtime version from manifest.json, builds the isolated .venv, auto-hydrates missing runtime files on first boot, and pulls SHA-256-verified GitHub OTA updates without overwriting your frozen bootstrapper or personal data.\n"
@@ -376,15 +415,15 @@ MANUAL_SECTIONS_EN = [
     {
         "id": "specpulse_telemetry",
         "badge": "TELEMETRY",
-        "title": "7. SpecPulse :: 60-FPS Visual Hardware Monitor & Benchmark",
-        "summary": "Zero-overhead on-demand PCB hardware schematic, 64-bit VRAM detection, waveforms, and stress benchmarks.",
+        "title": "7. SpecPulse 2.0 :: Living SVG Hardware Monitor, Vulkan Diagnostics & Benchmark",
+        "summary": "Zero-overhead on-demand vector hardware schematic with spinning CPU/GPU fans, animated data buses, 64-bit VRAM detection, and live Vulkan offload checks.",
         "svg": "",
         "body": (
-            "SpecPulse is embedded directly inside AetherVault Studio and consumes 0% CPU/GPU whenever closed.\n"
-            "- 60-FPS Living Hardware Schematic: Interactive PCB diagram visualizing live data flow across CPU, RAM, GPU, Storage, and Motherboard. Click any block to inspect detailed hardware specs.\n"
-            "- True 64-Bit GPU VRAM Reader: Reads HardwareInformation.qwMemorySize directly from Windows Registry to bypass the 4 GB 32-bit WMI AdapterRAM cap, plus live GPU 3D/Compute load & dedicated VRAM usage.\n"
-            "- Mini-Benchmark Reactor Suite: Stress-tests Single-Core math, Multi-Core scaling, Memory bandwidth, and 128 MB sequential storage R/W inside isolated .temp_cache with automatic cleanup.\n"
-            "- How to Open: Click 📊 SpecPulse in the sidebar or Live SVG HUD card, visit /specpulse, or run /specs in any console."
+            "SpecPulse 2.0 is embedded directly inside AetherVault Studio and pauses telemetry automatically whenever closed or hidden (0% background CPU).\n"
+            "- Living SVG Hardware Architecture: Detailed vector components — metallic CPU cooler with load-paced spinning fan, dual counter-spinning axial GPU card with live GDDR VRAM bar, DDR RAM DIMMs, M.2 NVMe stick with R/W activity LED, and animated CPU-to-component data buses (PCIe x16, DDR, NVMe, GGUF). Click any component to inspect full specs.\n"
+            "- Live Vulkan vs. System RAM Banner: Automatically checks llama_supports_gpu_offload(), ggml-vulkan.dll, AMD Shared-RAM fix (GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1), VRAM-First (use_mmap=False), and 3-Tier Warm Standby status — with 1-click Unload VRAM and Copy Vulkan Fix buttons.\n"
+            "- True 64-Bit GPU VRAM Reader & Mini-Benchmark Reactor: Reads HardwareInformation.qwMemorySize from Windows Registry (bypassing the 4 GB WMI cap) and stress-tests CPU, RAM, and 128 MB storage inside isolated .temp_cache.\n"
+            "- How to Open: Click 📊 SpecPulse in the footer, Telemetry Popover, or Thermal Guard card, visit http://127.0.0.1:8000/specpulse, or run /gpu and /specs in Web Terminal."
         ),
         "tip": "Install optional `py-cpuinfo` and `wmi` (Windows) from API & Library Manager for deepest CPU cache, motherboard, and DIMM telemetry."
     },
@@ -407,7 +446,11 @@ MANUAL_SECTIONS_EN = [
             "- /pip <package> : Install any PyPI package into portable .venv.\n"
             "- /log [keyword] [lines] : Tail error_audit.log locally (works offline).\n"
             "- /telegram | /tunnel : Check Telegram worker queue or view Wi-Fi LAN / Cloudflare / Tailscale remote access tips.\n"
-            "- /update | /restart : Pull cache-busted SHA-256-verified GitHub OTA updates or cleanly restart assistant_server.py."
+            "- /gpu | /cooldown on|off : Inspect Vulkan DLL, AMD Shared-RAM fix & 3-Tier VRAM offload, or toggle instant VRAM unload after every reply.\n"
+            "- /plugins [reload|enable|disable] : Manage Aries custom_tools/ plugins live.\n"
+            "- /rack | /dlna [on|off|drop] | /webdav [on|off] | /vibe [on|off|reset] : Control Headless Rack probes, Roku/VLC DLNA Drop Folder, WebDAV mount, and opt-in Roleplay Vibe state.\n"
+            "- /update | /restart : Pull cache-busted SHA-256-verified GitHub OTA updates or cleanly restart assistant_server.py.\n"
+            "PC & PHONE ACCESS: On your host PC, click http://127.0.0.1:8000 (printed in the startup banner & 📱 LAN / PC topbar chip). On your phone or tablet on the same Wi-Fi, open the shown http://<LAN_IP>:8000 URL or scan the QR code."
         ),
         "tip": "In manager.py, press Up/Down arrows in the command bar to cycle through your recent console history."
     },
@@ -477,6 +520,32 @@ MANUAL_SECTIONS_EN = [
         ),
         "tip": "Use Settings -> Guardrails Wall to toggle Context Crusher CCR, Frontend Design Craft, or switch between Evergreen Raw, Balanced, and Full Guardrails anytime."
     },
+    {
+        "id": "aries_v8_platform",
+        "badge": "ARIES v8.0.0",
+        "title": "12. Aries Plugin SDK, Council POC, Headless Rack, SpecPulse 2.0 & 3-Tier VRAM Guard",
+        "summary": "Developer-ready custom tools with auto-generated popups, headless rack operations, Roku/VLC DLNA drop + WebDAV, SpecPulse 2.0 living SVG hardware view, 3-tier VRAM failsafes, and opt-in Roleplay Vibe state.",
+        "svg": SVG_ARIES_PLATFORM,
+        "body": (
+            "ARIES PLUGIN SDK & CUSTOM TOOLS TAB (avs/tool_sdk.py):\n"
+            "- Drop any .py plugin into custom_tools/ using @avs_tool(...) and optional Tier 1 CONFIG_SCHEMA.\n"
+            "- Manage plugins in Settings -> Plugins & Custom Tools (enable/disable, sandbox Test, View Tools, and auto-generated Configure popup). Non-secret values save in custom_tools_config.json (backed up in .ZIP exports); secrets save masked in api_keys_vault.json.\n"
+            "- Validate any plugin from CLI with: python -m avs.tool_sdk test custom_tools/<plugin>.py (see DEVELOPER_GUIDE.md).\n"
+            "- Supports optional PLUGIN_META['codename'] badges on custom tools (e.g. flagship custom_tools/council.py [Parliament], ftp_drop.py [Courier], _template_tool.py [Feather]).\n- WINGS FULL-SPECTRUM SURGICAL SELF-CHECK (/wings or 'test yourself'): Deterministically runs 17 safe (or 21 active) isolated checks covering core Workbench tools, every active custom_tools/ plugin sandbox, /v1 Gateway + Rack health, Perch Vulkan/VRAM diagnostics, and tests/smoke.py (61/61 SHA-256).\n"
+            "HEADLESS SERVER-RACK MODE & MEDIA DROPS (avs/rack_ops.py, avs/webdav.py, deploy/):\n"
+            "- Set AVS_HEADLESS=1 or pass --headless to cleanly disable desktop-only paths (tkinter, OSWorld, startfile, pywebview) and hide dead desktop UI buttons.\n"
+            "- Supports env overrides (AVS_HOST, AVS_PORT, AVS_DATA_DIR, AVS_API_KEY_FILE, AVS_TRUSTED_PROXIES), optional persistent Bearer/X-AVS-API-Key auth, X-Accel-Buffering: no on SSE/NDJSON streams, /health/live & /health/ready probes, bounded 503 Retry-After local inference guard, clean SIGTERM WAL drain, and deploy/ templates (systemd, Dockerfile, Nginx).\n"
+            "- Dedicated dlna_media/ (Cast & DLNA Drop) folder + Drop Folder Only toggle + automatic .srt/.vtt sidecar subtitle tags (CaptionInfoEx) for Roku Media Player & VLC, plus toggleable /webdav/ drive mounting on the existing HTTP port (and optional custom_tools/ftp_drop.py).\n"
+            "OPT-IN ROLEPLAY VIBE MODULE (avs/vibe_state.py):\n"
+            "- OFF by default (Settings -> Speed & Guardrails Wall -> Roleplay Vibe Module). Strictly Roleplay-only and bypassed in Assistant/Tool mode.\n"
+            "- Tracks 4 capped numeric pacing drives (energy, warmth, curiosity, tension) with automatic homeostatic decay back to a calm baseline every turn and a 1-click Reset Vibe button.\n"
+            "SPECPULSE 2.0, THERMAL GUARD & 3-TIER VRAM PIPELINE (avs/specpulse_ui.py, avs/vram_guard.py):\n"
+            "- Living SVG hardware dashboard (/specpulse) with spinning CPU/GPU fans, animated CPU-to-component data buses, live Dedicated VRAM vs. System RAM bars, 1-click Unload VRAM, and live Vulkan wheel diagnostics (/gpu).\n"
+            "- Auto-sets GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1 on Windows AMD GPUs, defaults VRAM-First (use_mmap=False), explicitly calls llama.close() on every unload, and offers Cool-Down After Every Turn.\n"
+            "- Pre-flight Stepped Partial GPU Offload (-1 -> KV-in-RAM -> partial layers -> 0), optional KV Cache in RAM (offload_kqv=False), VRAM-aware Dual-Preload boot guard, and throttled SSD->OS Standby RAM Cache warming (hard 70% RAM ceiling)."
+        ),
+        "tip": "Run /plugins, /rack, /dlna, /webdav, or /vibe in Web Terminal to control every Aries subsystem on a headless rack."
+    },
 ]
 
 MANUAL_SECTIONS_ES = [
@@ -487,7 +556,7 @@ MANUAL_SECTIONS_ES = [
         "summary": "Cómo se conectan el lanzador permanente de 3 archivos, el runtime modular avs/ y tus bóvedas locales portables.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v7.15.1 Lamppost es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
+            "AetherVault Studio v8.0.0 Aries es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
             "BOOTSTRAPPER DE 3 ARCHIVOS (CAPA DE ENTRADA CONGELADA):\n"
             "- Launch.bat (Windows) y Launch.sh (macOS/Linux): Detectan Python 3.10+, ofrecen instalación automática y ejecutan manager.py.\n"
             "- manager.py: Centro de Control permanente (GUI tkinter + modo CLI automático). Lee la versión del runtime desde manifest.json, arma el entorno aislado .venv, auto-hidrata archivos faltantes al arrancar y descarga actualizaciones OTA verificadas con SHA-256 sin pisar tus datos personales.\n"
@@ -601,15 +670,15 @@ MANUAL_SECTIONS_ES = [
     {
         "id": "specpulse_telemetry",
         "badge": "TELEMETRÍA",
-        "title": "7. SpecPulse :: Monitor Visual de Hardware a 60 FPS y Benchmark",
-        "summary": "Esquemático PCB interactivo, lectura real de VRAM de 64 bits, ondas en vivo y pruebas de rendimiento con 0% de carga al cerrarse.",
+        "title": "7. SpecPulse 2.0 :: Arquitectura SVG Viva, Diagnóstico Vulkan y Benchmark",
+        "summary": "Panel vectorial interactivo con ventiladores giratorios, buses de datos animados, lectura VRAM de 64 bits y diagnóstico Vulkan/RAM en vivo.",
         "svg": "",
         "body": (
-            "SpecPulse está integrado dentro del estudio y consume 0% de CPU/GPU cuando está cerrado.\n"
-            "- Esquemático vivo a 60 FPS: Flujo de datos en tiempo real entre CPU, RAM, GPU, Almacenamiento y Motherboard.\n"
-            "- Lector real de VRAM de 64 bits: Lee HardwareInformation.qwMemorySize del Registro de Windows para superar el límite de 4 GB de WMI.\n"
-            "- Suite de Mini-Benchmark: Evalúa rendimiento Single-Core, Multi-Core, ancho de banda de RAM y lectura/escritura secuencial de 128 MB en .temp_cache.\n"
-            "- Cómo abrirlo: Tocá 📊 SpecPulse en la barra lateral, abrí /specpulse o ejecutá /specs en la consola."
+            "SpecPulse 2.0 está integrado en AetherVault Studio y pausa la telemetría automáticamente cuando está cerrado u oculto (0% CPU en segundo plano).\n"
+            "- Arquitectura SVG Viva: CPU con ventilador dinámico, placa de video dedicada con doble ventilador y barra GDDR VRAM en vivo, módulos DDR RAM, disco M.2 NVMe y buses de datos animados desde la CPU.\n"
+            "- Diagnóstico Vulkan vs. RAM en Vivo: Verifica ggml-vulkan.dll, el parche AMD Shared-RAM (GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1), VRAM-First (use_mmap=False) y Warm Standby, con botón ❄️ Unload VRAM de 1 clic.\n"
+            "- Lector VRAM 64-bit y Mini-Benchmark: Lee HardwareInformation.qwMemorySize del Registro de Windows y mide CPU, RAM y SSD en .temp_cache.\n"
+            "- Cómo abrirlo: Tocá 📊 SpecPulse, abrí http://127.0.0.1:8000/specpulse o ejecutá /gpu y /specs en la Terminal Web."
         ),
         "tip": "Instalá los paquetes opcionales `py-cpuinfo` y `wmi` (Windows) desde el Gestor de Librerías para lectura completa de caché de CPU y módulos de RAM."
     },
@@ -629,7 +698,9 @@ MANUAL_SECTIONS_ES = [
             "- /inject <categoría> | <dato> : Guarda un dato directo en la Bóveda de Memoria SQLite.\n"
             "- /toggle <ajuste> <valor> : Cambia ajustes en vivo (workspace_mode, workbench_trust, brain_mode, theme_preset, etc.).\n"
             "- /py <código> | /pip <paquete> | /log [filtro] [líneas] : Subproceso Python, instalación PyPI o lectura de error_audit.log.\n"
-            "- /telegram | /tunnel | /update | /restart : Estado de Telegram, acceso remoto, actualización OTA verificada con SHA-256 o reinicio limpio."
+            "- /gpu | /cooldown on|off | /plugins | /rack | /dlna | /webdav | /vibe : Control completo de Vulkan/VRAM, plugins Aries, modo servidor headless, DLNA Drop para Roku/VLC, WebDAV y módulo Vibe.\n"
+            "- /telegram | /tunnel | /update | /restart : Estado de Telegram, acceso remoto, actualización OTA verificada con SHA-256 o reinicio limpio.\n"
+            "ACCESO EN PC Y TELÉFONO: En esta PC hacé clic en http://127.0.0.1:8000 (visible al iniciar y en el botón 📱 LAN / PC arriba). En tu teléfono o tablet en el mismo Wi-Fi, abrí la IP http://<LAN_IP>:8000 o escaneá el código QR."
         ),
         "tip": "En manager.py podés usar las flechas Arriba/Abajo para recorrer tu historial de comandos."
     },
@@ -698,6 +769,29 @@ MANUAL_SECTIONS_ES = [
             "- PATCH (ej. v7.15.1): Correcciones rápidas, depuración, manual y mejoras de calidad de vida."
         ),
         "tip": "Desde Ajustes -> Guardrails podés activar o pausar Context Crusher CCR, Diseño Frontend o cambiar entre Evergreen Raw, Balanced y Full Guardrails."
+    },
+    {
+        "id": "aries_v8_platform",
+        "badge": "ARIES v8.0.0",
+        "title": "12. SDK Aries, El Consejo, Modo Headless, SpecPulse 2.0 y Guardia VRAM de 3 Niveles",
+        "summary": "Plugins con ventanas automáticas, servidor headless, DLNA Drop + WebDAV, SpecPulse 2.0 SVG animado, protección térmica/VRAM de 3 niveles y módulo Vibe opcional.",
+        "svg": SVG_ARIES_PLATFORM,
+        "body": (
+            "SDK DE PLUGINS ARIES Y PESTAÑA DE PLUGINS (avs/tool_sdk.py):\n"
+            "- Colocá cualquier archivo .py en custom_tools/ usando @avs_tool(...) y CONFIG_SCHEMA para generar su ventana de configuración automática en Ajustes -> Plugins y Herramientas.\n"
+            "- Los ajustes normales se guardan en custom_tools_config.json (incluidos en copias .ZIP) y los secretos se protegen en api_keys_vault.json.\n"
+            "- Soporta nombres clave opcionales PLUGIN_META['codename'] en plugins (insignia custom_tools/council.py [Parliament], ftp_drop.py [Courier], _template_tool.py [Feather]).\n- AUTO-CHEQUEO QUIRÚRGICO WINGS (/wings o 'test yourself'): Ejecuta 17 pruebas seguras (o 21 activas) cubriendo herramientas base, todos los plugins de custom_tools/, pasarela /v1, guardia VRAM Perch y tests/smoke.py.\n"
+            "MODO SERVIDOR HEADLESS, DLNA DROP Y WEBDAV (avs/rack_ops.py, avs/webdav.py, deploy/):\n"
+            "- Activá AVS_HEADLESS=1 o --headless para desactivar funciones de escritorio (tkinter, OSWorld, startfile) sin errores.\n"
+            "- Soporta autenticación Bearer por archivo de clave (AVS_API_KEY_FILE), sondas /health/live y /health/ready, protección 503 de concurrencia, apagado limpio SIGTERM y plantillas deploy/ (systemd, Dockerfile, Nginx).\n"
+            "- Carpeta dedicada dlna_media/ (Cast & DLNA Drop) con interruptor Solo Carpeta Drop y subtítulos .srt/.vtt (CaptionInfoEx) para Roku y VLC, más montaje opcional /webdav/ en el mismo puerto.\n"
+            "MÓDULO VIBE DE ROLEPLAY OPCIONAL (avs/vibe_state.py):\n"
+            "- Apagado por defecto y exclusivo de modo Roleplay. Mide 4 variables acotadas (energía, calidez, curiosidad, tensión) con retorno automático al estado base y botón Reset Vibe.\n"
+            "SPECPULSE 2.0, GUARDIA TÉRMICA Y PIPELINE VRAM DE 3 NIVELES (avs/specpulse_ui.py, avs/vram_guard.py):\n"
+            "- Panel SVG animado (/specpulse) con ventiladores giratorios, buses de datos CPU->GPU/RAM/NVMe, medidor VRAM vs. RAM y diagnóstico Vulkan (/gpu).\n"
+            "- Activa GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1, VRAM-First (use_mmap=False), llama.close() explícito, Cool-Down al terminar turno, descarga parcial escalonada de capas, KV-en-RAM opcional y Warm Standby SSD->RAM con tope seguro del 70%."
+        ),
+        "tip": "Usá /plugins, /rack, /dlna, /webdav o /vibe en la Terminal Web para administrar tu servidor Aries sin entorno gráfico."
     },
 ]
 
