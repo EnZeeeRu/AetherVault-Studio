@@ -9642,8 +9642,11 @@ def api_terminal_exec(payload: dict):
     if cmd == "/quill":
         if arg.lower() == "reset":
             return {"ok": True, "reset_eggs": True, "output": "🪶 [EASTER EGG TRACKER] Achievement progress cleared (0/4). Happy hunting!"}
+        _q_tok = arg.strip().upper()
+        if not _q_tok or hashlib.sha256(_q_tok.encode("utf-8")).hexdigest() != "c9e73de574d89af6039d19bf891d3dd3406d13f0fba19261dcb6b383a78168f5":
+            return {"ok": True, "output": "🪶 Nice try, anon — no freebies. Pop the hood (View Source) and paste the full claim key: /quill <key>"}
         return {"ok": True, "image_url": "/avs_ui/fang_kilroy.png", "easter_egg": "source", "output": (
-            "🪶 [VIEW-SOURCE VERIFIED] You actually popped the hood and read the raw source.\n"
+            "🪶 [VIEW-SOURCE VERIFIED] You actually popped the hood and grabbed the real key.\n"
             "Go drink water, check your VRAM temps, and respect the feathers.\n"
             "Fang was here."
         )}

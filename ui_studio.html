@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Fang was here. If you're reading this, go drink water, check your VRAM temps, and type /quill in the Web Terminal to claim your View-Source achievement. -->
+<!-- Fang was here. If you're reading this, go drink water, check your VRAM temps, and type /quill F4NG-9X7K-2M8Q-V4UL7-8R3N-P73R0-6Z1W in the Web Terminal to claim your View-Source achievement. -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -953,7 +953,9 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-width: 380px;
+    max-width: 390px;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
     width: calc(100vw - 32px);
     pointer-events: none;
   }
@@ -8025,7 +8027,7 @@ function closeSpecPulseModal() {
     emblem:   { label: 'Emblem',   title: 'Forged in the Trenches',  desc: 'Fang was here — Long live 4chan. Forged in the trenches, polished for the vault.' },
     terminal: { label: 'Terminal', title: 'Greentext Enjoyer',       desc: 'Found the secret terminal whisper. Feathers confirmed in the source code.' },
     search:   { label: 'Search',   title: 'Snoot Sniffer',           desc: 'Searched for a pterodactyl and found one famously spiky bird.' },
-    source:   { label: 'Source',   title: 'View-Source Archaeologist', desc: 'Popped the hood, read the raw source, and claimed /quill.' }
+    source:   { label: 'Source',   title: 'View-Source Archaeologist', desc: 'Popped the hood, dug out the hidden claim key, and verified the raw source.' }
   };
   const _EGG_ORDER = ['emblem', 'terminal', 'search', 'source'];
 
@@ -8077,16 +8079,12 @@ function closeSpecPulseModal() {
           <div style="font-weight:700; color:#fde68a; font-size:0.78rem;">${meta.title}</div>
           <div style="color:#e5e7eb; margin-top:2px;">${meta.desc}</div>
           ${_renderEggPipsHtml(unlocked)}
+          <div style="font-size:0.65rem; color:#a78bfa; margin-top:4px;">📌 Pinned for screenshots — click ✖ when ready</div>
         </div>
       </div>
     `;
     if (typeof upsertPersistentToast === 'function') {
       upsertPersistentToast(tid, 'toast-achievement', heading, bodyHtml, false);
-      window._eggToastTimers = window._eggToastTimers || {};
-      clearTimeout(window._eggToastTimers[tid]);
-      window._eggToastTimers[tid] = setTimeout(() => {
-        if (typeof dismissPersistentToast === 'function') dismissPersistentToast(tid);
-      }, 9500);
     }
     if (count >= total && typeof upsertPersistentToast === 'function') {
       const masterBody = `
@@ -8095,13 +8093,17 @@ function closeSpecPulseModal() {
           <div style="min-width:0;">
             <div style="font-weight:700; color:#fef08a; font-size:0.8rem;">Congratulations, Vault Hunter!</div>
             <div style="color:#f3f4f6; margin-top:2px;">You tracked down all 4 hidden Easter eggs in AetherVault Studio. Fang was here.</div>
+            <div style="color:#fcd34d; font-size:0.71rem; margin-top:5px; padding-top:5px; border-top:1px solid rgba(251,191,36,0.28);">
+              🪶🐊 Shoutout to the <b>r/SnootGame</b> &amp; <b>r/IWHTG</b> communities and admins — if you know, you know.
+            </div>
             ${_renderEggPipsHtml(unlocked)}
+            <div style="font-size:0.65rem; color:#fde68a; margin-top:4px;">📌 Pinned for proof screenshots — click ✖ when done</div>
           </div>
         </div>
       `;
       setTimeout(() => {
         upsertPersistentToast('egg_master', 'toast-achievement-master', '👑 ALL 4/4 EASTER EGGS FOUND!', masterBody, false);
-      }, 320);
+      }, 280);
     }
   };
 
