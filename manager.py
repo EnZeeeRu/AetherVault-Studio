@@ -1,77 +1,46 @@
 #!/usr/bin/env python3
 """
-AetherVault Studio — Permanent Cross-Platform Bootstrapper & Control Center (manager.py)
+AetherVault Studio — Evergreen Steam-Style Bootstrapper & Control Center (manager.py)
 100% Python Standard Library (tkinter GUI + automatic CLI fallback on headless/SSH).
+- Version-agnostic across all releases (reads version/codename dynamically from manifest.json)
+- First-time new user experience: graphical splash -> GitHub auto-hydrate -> .venv & package
+  installer with live progress -> Vulkan/CPU llama-cpp-python -> server boot -> Studio launch
+- Steam-style self-updating: updates runtime + Launch.bat/Launch.sh/manager.py via GitHub OTA
+  (honoring Ghost-Update Shield v2) and seamlessly self-relaunches if manager.py changed
 """
-import os
-import sys
-import time
-import json
+from __future__ import annotations
+
+import ast
 import ctypes
+import hashlib
+import io
+import json
+import os
+import platform
+import py_compile
+import re
 import shutil
 import socket
-import threading
-import zipfile
-import platform
-import hashlib
-import ast
-import py_compile
 import subprocess
-import webbrowser
+import sys
+import threading
+import time
 import urllib.error
 import urllib.request
+import webbrowser
+import zipfile
 from pathlib import Path
-import traceback
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-# Windows pythonw.exe sets sys.stdin/stdout/stderr to None — bind safe fallbacks immediately so nothing can CTD!
-_RUNNING_WINDOWLESS = (sys.stdout is None or sys.stderr is None or sys.stdin is None)
-if sys.stdin is None:
-    try:
-        sys.stdin = open(os.devnull, "r", encoding="utf-8")
-    except Exception:
-        pass
-if sys.stdout is None:
-    try:
-        sys.stdout = open(os.devnull, "w", encoding="utf-8")
-    except Exception:
-        pass
-if sys.stderr is None:
-    try:
-        sys.stderr = open(os.devnull, "w", encoding="utf-8")
-    except Exception:
-        pass
-
-BOOTSTRAPPER_TAG = "Bootstrapper"
+BOOTSTRAPPER_TAG = "Evergreen Bootstrapper"
 DEFAULT_GITHUB_REPO = "EnZeeeRu/AetherVault-Studio"
 FROZEN_BOOTSTRAP_FILES = {"Launch.bat", "Launch.sh", "manager.py"}
 
-
-def detect_runtime_version() -> str:
-    """Dynamically reads the installed runtime version from manifest.json or assistant_server.py."""
-    m_p = Path(__file__).parent.resolve() / "manifest.json"
-    if m_p.exists():
-        try:
-            ver = str(json.loads(m_p.read_text(encoding="utf-8")).get("version") or "").strip()
-            if ver:
-                return ver
-        except Exception:
-            pass
-    srv_p = Path(__file__).parent.resolve() / "assistant_server.py"
-    if srv_p.exists():
-        try:
-            head = srv_p.read_text(encoding="utf-8", errors="ignore")[:8000]
-            import re as _re
-            m = _re.search(r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']', head, flags=_re.MULTILINE)
-            if m:
-                return m.group(1).strip()
-        except Exception:
-            pass
-    return "unhydrated"
-
-
-APP_VERSION = detect_runtime_version()
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 ROOT_DIR = Path(__file__).parent.resolve()
+os.environ["AVS_ROOT"] = str(ROOT_DIR)
+os.environ.setdefault("PYTHONUTF8", "1")
+os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 VENV_DIR = ROOT_DIR / ".venv"
 STOCK_VAULT = ROOT_DIR / "stock_vault"
 WHEEL_STOCK = STOCK_VAULT / "wheels"
@@ -84,620 +53,167 @@ CHAT_LOGS_DIR = ROOT_DIR / "chat_logs"
 GEN_IMG_DIR = ROOT_DIR / "generated_images"
 GEN_AUDIO_DIR = ROOT_DIR / "generated_audio"
 ASSETS_DIR = ROOT_DIR / "custom_assets"
+CUSTOM_TOOLS_DIR = ROOT_DIR / "custom_tools"
+CUSTOM_THEMES_DIR = ROOT_DIR / "custom_themes"
+CUSTOM_MODES_DIR = ROOT_DIR / "custom_modes"
+VAULT_FILES_DIR = ROOT_DIR / "vault_files"
+DOWNLOADED_MEDIA_DIR = ROOT_DIR / "downloaded_media"
+CODED_PROJECTS_DIR = ROOT_DIR / "coded_projects"
 BACKUPS_DIR = ROOT_DIR / "workspace_backups"
 TEMP_CACHE = ROOT_DIR / ".temp_cache"
+CONFIG_PATH = ROOT_DIR / "workspace_config.json"
+REQUIREMENTS_LOCK_PATH = ROOT_DIR / "requirements.lock.txt"
 
 IS_WINDOWS = (os.name == "nt")
+IS_MACOS = (sys.platform == "darwin")
 
 VULKAN_WHEEL_URL = "https://abetlen.github.io/llama-cpp-python/whl/vulkan"
 CPU_WHEEL_URL = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
 
 CORE_PACKAGES = [
-    "fastapi", "uvicorn", "python-multipart", "pymupdf", "huggingface_hub",
-    "ddgs", "spotipy", "requests", "pillow", "psutil", "beautifulsoup4", "pyautogui"
+    ("fastapi", "fastapi"),
+    ("uvicorn", "uvicorn"),
+    ("python-multipart", "multipart"),
+    ("pymupdf", "fitz"),
+    ("huggingface_hub", "huggingface_hub"),
+    ("ddgs", "ddgs"),
+    ("spotipy", "spotipy"),
+    ("requests", "requests"),
+    ("pillow", "PIL"),
+    ("psutil", "psutil"),
+    ("beautifulsoup4", "bs4"),
+    ("pyautogui", "pyautogui"),
+    ("reportlab", "reportlab"),
+    ("cryptography", "cryptography"),
 ]
 
+OTA_TEXT_EXTS = {
+    ".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat",
+    ".txt", ".gitattributes", ".service", ".example", ".conf", ".yaml", ".yml", "dockerfile",
+}
+OTA_ROOT_FILES = {
+    "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
+    "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "AOCC.md",
+    "manifest.json", "manifest.sig", "requirements.lock.txt", ".gitattributes", "Launch.bat", "Launch.sh", "manager.py",
+}
+OTA_SHIPPED_CUSTOM = {
+    "custom_tools/README.md", "custom_tools/_hello_world.py", "custom_tools/_template_tool.py", "custom_tools/_polyglot_demo.js",
+    "custom_tools/council.py", "custom_tools/ftp_drop.py", "custom_tools/coder_forge.py",
+    "custom_themes/README.md", "custom_themes/_template_theme/theme.json",
+    "custom_themes/_template_theme/theme.css",
+    "custom_modes/README.md", "custom_modes/_template_mode.json",
+    "custom_locales/README.md",
+}
+OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/")
+
 QUICK_MODELS = [
-    ("NVIDIA Nemotron-3.5-Bolt-E4B (6.18 GB / ~4GB VRAM - Gemma 4 Agent & RP Beast)",
-     "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
-     "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf"),
-    ("Gemma-4-E4B-it Unsloth GGUF (~5.0 GB - DEFAULT Offline Brain & Tool Master)",
-     "unsloth/gemma-4-E4B-it-GGUF",
-     "gemma-4-E4B-it-Q4_K_M.gguf"),
+    ("Gemma-4-E4B-it Unsloth GGUF (~5.0 GB - Default Roleplay & Lore Brain)",
+     "unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
+    ("Nemotron-3.5-Bolt-E4B-Instruct GGUF (~3.0 GB - Default Fast Tool Specialist)",
+     "unsloth/Nemotron-3.5-Bolt-E4B-Instruct-GGUF", "Nemotron-3.5-Bolt-E4B-Instruct-Q4_K_M.gguf"),
     ("Gemma-4-E2B-it Unsloth GGUF (~3.2 GB - Fast Edge Gemma 4)",
-     "unsloth/gemma-4-E2B-it-GGUF",
-     "gemma-4-E2B-it-Q4_K_M.gguf"),
+     "unsloth/gemma-4-E2B-it-GGUF", "gemma-4-E2B-it-Q4_K_M.gguf"),
     ("Gemma-4-12B-it Unsloth GGUF (~7.5 GB - Mid/High Rig Gemma 4)",
-     "unsloth/gemma-4-12b-it-GGUF",
-     "gemma-4-12b-it-Q4_K_M.gguf"),
-    ("Gemma-4-26B-A4B-it MoE Unsloth GGUF (~15.5 GB - 4B Active MoE Gemma 4)",
-     "unsloth/gemma-4-26B-A4B-it-GGUF",
-     "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"),
+     "unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-Q4_K_M.gguf"),
     ("DeepSeek-R1-Distill-Qwen-1.5B Uncensored (~1.1 GB - Best for 2015 Laptops)",
      "mradermacher/DeepSeek-R1-Distill-Qwen-1.5B-uncensored-GGUF",
      "DeepSeek-R1-Distill-Qwen-1.5B-uncensored.Q4_K_M.gguf"),
-    ("DeepSeek-R1-Distill-Qwen-7B Uncensored (~4.7 GB - Uncensored Reasoning)",
-     "mradermacher/DeepSeek-R1-Distill-Qwen-7B-uncensored-GGUF",
-     "DeepSeek-R1-Distill-Qwen-7B-uncensored.Q4_K_M.gguf"),
-    ("Qwen2.5-1.5B-Instruct (~1.1 GB - Ultra-Fast Everyday Chat)",
-     "bartowski/Qwen2.5-1.5B-Instruct-GGUF",
-     "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"),
-    ("Qwen2.5-3B-Instruct (~2.1 GB - Sweet Spot for 8GB-16GB RAM Laptops)",
-     "bartowski/Qwen2.5-3B-Instruct-GGUF",
-     "Qwen2.5-3B-Instruct-Q4_K_M.gguf"),
-    ("Qwen2.5-Coder-7B-Instruct (~4.7 GB - SOTA Local Coding & Self-Repair)",
-     "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF",
-     "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"),
-    ("Qwen2.5-Coder-3B-Instruct (~2.1 GB - Fast Lightweight Coding)",
-     "bartowski/Qwen2.5-Coder-3B-Instruct-GGUF",
-     "Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"),
 ]
 
-
-# =====================================================================
-# CORE SHARED BACKEND LOGIC (Used by both Desktop GUI and Terminal CLI)
-# =====================================================================
-def ensure_dirs():
-    for d in (
-        STOCK_VAULT, WHEEL_STOCK, MODEL_STOCK, MODELS_DIR, PDF_DIR, LORE_DIR,
-        MEM_DIR, CHAT_LOGS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR,
-        BACKUPS_DIR, TEMP_CACHE
-    ):
-        d.mkdir(parents=True, exist_ok=True)
+_SERVER_PROC: Optional[subprocess.Popen] = None
 
 
-def get_venv_python() -> Path:
-    if IS_WINDOWS:
-        return VENV_DIR / "Scripts" / "python.exe"
-    return VENV_DIR / "bin" / "python"
+# =============================================================================
+# 1. DYNAMIC VERSION, CONFIG & CONTRACT HELPERS (smoke.py verified)
+# =============================================================================
 
-
-def get_local_ip() -> str:
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.settimeout(0.2)
-        s.connect(("192.168.1.1", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except Exception:
-        return "127.0.0.1"
-
-
-def is_port_in_use(port: int, host: str = "127.0.0.1") -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+def detect_runtime_version() -> str:
+    """Dynamically reads the installed runtime version from manifest.json or assistant_server.py."""
+    m_p = ROOT_DIR / "manifest.json"
+    if m_p.exists():
         try:
-            s.bind((host, int(port)))
-            return False
-        except OSError:
-            return True
-
-
-def find_available_port(preferred: int, max_tries: int = 20) -> int:
-    for offset in range(max_tries):
-        cand = int(preferred) + offset
-        if not is_port_in_use(cand):
-            return cand
-    return int(preferred)
-
-
-PID_FILE = STOCK_VAULT / "server.pid"
-PORT_FILE = STOCK_VAULT / "server.port"
-SERVER_LOG_FILE = STOCK_VAULT / "server.log"
-
-
-def _get_active_daemon_port(default_port: int = SERVER_PORT) -> int:
-    if PORT_FILE.exists():
-        try:
-            p = int(PORT_FILE.read_text(encoding="utf-8").strip())
-            if 1024 <= p <= 65535 and _is_server_alive(p):
-                return p
+            ver = str(json.loads(m_p.read_text(encoding="utf-8")).get("version") or "").strip()
+            if ver:
+                return ver
         except Exception:
             pass
-    return int(default_port)
-
-
-def _read_workspace_cfg_safe() -> dict:
-    cfg_p = ROOT_DIR / "workspace_config.json"
-    if cfg_p.exists():
+    srv_p = ROOT_DIR / "assistant_server.py"
+    if srv_p.exists():
         try:
-            return json.loads(cfg_p.read_text(encoding="utf-8"))
+            head = srv_p.read_text(encoding="utf-8", errors="ignore")[:8000]
+            m = re.search(r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']', head, flags=re.MULTILINE)
+            if m:
+                return m.group(1).strip()
+        except Exception:
+            pass
+    return "unhydrated"
+
+
+def detect_runtime_codename() -> str:
+    m_p = ROOT_DIR / "manifest.json"
+    if m_p.exists():
+        try:
+            cn = str(json.loads(m_p.read_text(encoding="utf-8")).get("codename") or "").strip()
+            if cn:
+                return cn
+        except Exception:
+            pass
+    srv_p = ROOT_DIR / "assistant_server.py"
+    if srv_p.exists():
+        try:
+            head = srv_p.read_text(encoding="utf-8", errors="ignore")[:8000]
+            m = re.search(r'^APP_CODENAME\s*=\s*["\']([^"\']+)["\']', head, flags=re.MULTILINE)
+            if m:
+                return m.group(1).strip()
+        except Exception:
+            pass
+    return ""
+
+
+def load_workspace_cfg() -> Dict[str, Any]:
+    if CONFIG_PATH.exists():
+        try:
+            data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
         except Exception:
             pass
     return {}
 
 
-def _is_server_alive(port: int) -> bool:
-    for ep in ("/heartbeat", "/status"):
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{int(port)}{ep}", timeout=0.9) as resp:
-                if resp.status == 200:
-                    return True
-        except Exception:
-            pass
-    return False
-
-
-def _stop_background_daemon(port: int, log_fn=print) -> bool:
-    stopped = False
+def save_workspace_cfg(cfg: Dict[str, Any]) -> None:
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{int(port)}/system/shutdown", method="POST", data=b"{}", headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=3.0) as r:
-            if r.status == 200:
-                stopped = True
-                log_fn("[DAEMON] Sent Safe Save & Shutdown signal to background server.")
+        CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except Exception:
         pass
-    if PID_FILE.exists():
-        try:
-            pid = int(PID_FILE.read_text(encoding="utf-8").strip())
-            if not stopped and pid > 0:
-                if IS_WINDOWS:
-                    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5)
-                else:
-                    os.kill(pid, 15)
-                stopped = True
-                log_fn(f"[DAEMON] Stopped background server PID {pid}.")
-        except Exception:
-            pass
-        for _pf in (PID_FILE, PORT_FILE):
-            try:
-                _pf.unlink(missing_ok=True)
-            except Exception:
-                pass
-    return stopped
-
-
-def _ensure_portable_chromium_if_needed(log_fn=print):
-    """Ensures lightweight `pywebview` (~0.2 MB) is ready for Native Desktop Windows, or optional Ungoogled Chromium if selected."""
-    cfg = _read_workspace_cfg_safe()
-    prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
-    client_eng = str(cfg.get("client_engine") or "system_chromium").strip().lower()
-    if client_eng == "portable_chromium":
-        client_eng = "system_chromium"
-    if not prefer_app or client_eng == "default_browser":
-        return
-    try:
-        if str(ROOT_DIR) not in sys.path:
-            sys.path.insert(0, str(ROOT_DIR))
-        from avs import platform_bridge as _pb
-        if client_eng == "native_webview":
-            vpy = get_venv_python()
-            if vpy.exists() and not _pb.is_pywebview_installed(str(vpy)):
-                log_fn("[CLIENT] Installing lightweight native pywebview (~0.2 MB, zero Chromium download)...")
-                run_streamed_cmd([str(vpy), "-m", "pip", "install", "-q", "pywebview"], log_fn=log_fn)
-            return
-        if client_eng == "ungoogled_chromium" and bool(cfg.get("auto_download_portable_chromium", False)):
-            p_exe, _ = _pb.find_portable_chromium(ROOT_DIR)
-            if not p_exe:
-                log_fn("[CLIENT] Downloading optional open-source Ungoogled Chromium...")
-                _pb.download_portable_chromium(ROOT_DIR, log_fn=log_fn)
-    except Exception as e:
-        log_fn(f"[CLIENT] Desktop runtime check skipped: {e}")
-
-
-def _open_studio_client(url: str, log_fn=print):
-    cfg = _read_workspace_cfg_safe()
-    prefer_app = str(cfg.get("launch_mode") or "app").strip().lower() != "browser"
-    client_eng = str(cfg.get("client_engine") or "system_chromium").strip().lower()
-    if client_eng == "portable_chromium":
-        client_eng = "system_chromium"
-    win_op = int(cfg.get("window_opacity") or 100)
-    win_bd = str(cfg.get("window_backdrop") or "none")
-    try:
-        if str(ROOT_DIR) not in sys.path:
-            sys.path.insert(0, str(ROOT_DIR))
-        from avs import platform_bridge as _pb
-        vpy = get_venv_python()
-        ok, msg = _pb.launch_chromium_app_window(
-            url, STOCK_VAULT / "app_profile", prefer_app_mode=prefer_app, base_dir=ROOT_DIR,
-            client_engine=client_eng, python_exe=str(vpy) if vpy.exists() else sys.executable,
-            opacity_pct=win_op, backdrop=win_bd,
-        )
-        if ok:
-            log_fn(f"[CLIENT] {msg}")
-            if IS_WINDOWS and prefer_app and client_eng != "native_webview" and (win_op < 100 or win_bd != "none"):
-                def _apply_win_fx():
-                    for _ in range(12):
-                        time.sleep(0.5)
-                        w_ok, _ = _pb.apply_studio_window_transparency(win_op, win_bd)
-                        if w_ok:
-                            break
-                threading.Thread(target=_apply_win_fx, daemon=True).start()
-            return
-    except Exception:
-        pass
-    webbrowser.open(url)
-    log_fn(f"[CLIENT] Opened {url} in default browser.")
-
-
-def _auto_open_browser_when_ready(port: int, timeout_sec: float = 35.0, log_fn=print):
-    url = f"http://127.0.0.1:{int(port)}"
-    deadline = time.time() + timeout_sec
-    while time.time() < deadline:
-        if _is_server_alive(port):
-            _open_studio_client(url, log_fn=log_fn)
-            return
-        time.sleep(0.45)
-
-
-def maybe_auto_update_before_launch(log_fn=print) -> bool:
-    cfg = _read_workspace_cfg_safe()
-    if not bool(cfg.get("bootstrap_auto_update", True)) or bool(cfg.get("offline_mode", False)):
-        return False
-    if os.environ.get("AVS_SKIP_AUTO_UPDATE", "").strip() in ("1", "true", "yes"):
-        return False
-    try:
-        mgr_before = (ROOT_DIR / "manager.py").read_bytes() if (ROOT_DIR / "manager.py").exists() else b""
-        chk = check_for_github_updates(log_fn=lambda _m: None, force=False)
-        if chk.get("ok") and chk.get("update_available"):
-            log_fn(f"[STEAM-OTA] {chk.get('summary')} — auto-updating before launch...")
-            sync_from_github_ota(log_fn=log_fn, include_bootstrap=True)
-            mgr_after = (ROOT_DIR / "manager.py").read_bytes() if (ROOT_DIR / "manager.py").exists() else b""
-            if mgr_after and mgr_after != mgr_before:
-                log_fn("[STEAM-OTA] manager.py self-updated (golden backup saved to stock_vault/manager.py.good)!")
-            return True
-    except Exception as e:
-        log_fn(f"[STEAM-OTA] Skipped pre-launch check ({type(e).__name__}).")
-    return False
-
-
-def start_server_detached_daemon(vpy: Path, srv: Path, active_port: int, log_fn=print) -> int:
-    STOCK_VAULT.mkdir(parents=True, exist_ok=True)
-    env = os.environ.copy()
-    env["PIP_CACHE_DIR"] = str(ROOT_DIR / "pip_cache")
-    env["HF_HOME"] = str(ROOT_DIR / "hf_cache")
-    env["PYTHONUNBUFFERED"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    env["AVS_PORT"] = str(active_port)
-
-    try:
-        if SERVER_LOG_FILE.exists() and SERVER_LOG_FILE.stat().st_size > 2 * 1024 * 1024:
-            SERVER_LOG_FILE.replace(SERVER_LOG_FILE.with_suffix(".log.old"))
-    except Exception:
-        pass
-    log_f = open(SERVER_LOG_FILE, "a", encoding="utf-8", errors="replace")
-    log_f.write(f"\n=== [AVS DAEMON BOOT {time.strftime('%Y-%m-%d %H:%M:%S')} | port={active_port}] ===\n")
-    log_f.flush()
-    kwargs = {"stdout": log_f, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": env, "cwd": str(ROOT_DIR)}
-    if IS_WINDOWS:
-        kwargs["creationflags"] = (
-            getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        )
-    else:
-        kwargs["start_new_session"] = True
-    proc = subprocess.Popen([str(vpy), "-u", str(srv)], **kwargs)
-    try:
-        log_f.close()
-    except Exception:
-        pass
-    PID_FILE.write_text(str(proc.pid), encoding="utf-8")
-    PORT_FILE.write_text(str(active_port), encoding="utf-8")
-    log_fn(f"[DAEMON] Started detached background server (PID {proc.pid}) at http://127.0.0.1:{active_port} — you can safely close this window anytime!")
-    return proc.pid
-
-
-def check_python_syntax(script_path: Path, log_fn=print) -> bool:
-    if not script_path.exists():
-        return False
-    try:
-        py_compile.compile(str(script_path), doraise=True)
-        return True
-    except Exception as e:
-        log_fn(f"[FAIL] Syntax error in {script_path.name}: {e}")
-        return False
-
-
-def sync_newer_golden_snapshots(log_fn=print) -> str:
-    if not BACKUPS_DIR.exists():
-        return "None"
-    golden_dirs = sorted(
-        [d for d in BACKUPS_DIR.iterdir() if d.is_dir() and d.name.startswith("golden_")],
-        key=lambda p: p.name,
-        reverse=True,
-    )
-    if not golden_dirs:
-        return "None"
-    latest = golden_dirs[0]
-    synced = 0
-    for src in latest.iterdir():
-        if not src.is_file():
-            continue
-        if src.suffix == ".py" and not check_python_syntax(src, log_fn=log_fn):
-            continue
-        live_dest = ROOT_DIR / src.name
-        stock_dest = STOCK_VAULT / f"{src.name}.good"
-        should_apply = (not live_dest.exists()) or (src.stat().st_mtime > live_dest.stat().st_mtime + 1.0)
-        if should_apply:
-            shutil.copy2(src, live_dest)
-            shutil.copy2(src, stock_dest)
-            synced += 1
-            log_fn(f"[GOLDEN SYNC] Updated {src.name} from {latest.name}")
-    return f"{latest.name} ({synced} updated)" if synced else latest.name
-
-
-def boot_stock_check(log_fn=print) -> str:
-    ensure_dirs()
-    snap_status = sync_newer_golden_snapshots(log_fn=log_fn)
-    srv = ROOT_DIR / "assistant_server.py"
-    stock_srv = STOCK_VAULT / "assistant_server.py.good"
-    if srv.exists() and check_python_syntax(srv, log_fn=log_fn):
-        shutil.copy2(srv, stock_srv)
-    elif stock_srv.exists() and check_python_syntax(stock_srv, log_fn=log_fn):
-        shutil.copy2(stock_srv, srv)
-        log_fn("[RESTORED] Recovered valid assistant_server.py from stock_vault.")
-
-    ui = ROOT_DIR / "ui_studio.html"
-    stock_ui = STOCK_VAULT / "ui_studio.html.good"
-    if ui.exists():
-        shutil.copy2(ui, stock_ui)
-    elif stock_ui.exists():
-        shutil.copy2(stock_ui, ui)
-
-    db = ROOT_DIR / "memory_core.db"
-    if db.exists():
-        shutil.copy2(db, STOCK_VAULT / "memory_core.db.bak")
-    return snap_status
-
-
-def run_streamed_cmd(cmd: list, env=None, log_fn=print) -> int:
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
-        env=env,
-    )
-    if proc.stdout:
-        for line in proc.stdout:
-            log_fn(line.rstrip())
-    return proc.wait()
-
-
-def ensure_venv(log_fn=print) -> Path:
-    vpy = get_venv_python()
-    if not vpy.exists():
-        log_fn(f"[VENV] Creating portable virtual environment at {VENV_DIR}...")
-        run_streamed_cmd([sys.executable, "-m", "venv", str(VENV_DIR)], log_fn=log_fn)
-    return vpy
-
-
-def check_module_installed(vpy: Path, mod_name: str) -> bool:
-    r = subprocess.run([str(vpy), "-W", "ignore", "-c", f"import {mod_name}"], capture_output=True)
-    return r.returncode == 0
-
-
-def install_llama_cpp(vpy: Path, mode: str = "auto", log_fn=print) -> bool:
-    flag_file = VENV_DIR / "engine_mode.flag"
-    if mode == "cpu":
-        log_fn("[ENGINE] Installing 2015 Laptop Safe CPU llama-cpp-python wheel...")
-        rc = run_streamed_cmd([
-            str(vpy), "-m", "pip", "install", "llama-cpp-python",
-            "--force-reinstall", "--no-cache-dir", "--prefer-binary",
-            "--extra-index-url", CPU_WHEEL_URL, "--find-links", str(WHEEL_STOCK)
-        ], log_fn=log_fn)
-        if rc == 0:
-            flag_file.write_text("cpu\n", encoding="utf-8")
-            log_fn("[OK] CPU llama-cpp-python installed!")
-            return True
-        return False
-
-    log_fn("[ENGINE] Attempting Vulkan GPU llama-cpp-python wheel...")
-    rc = run_streamed_cmd([
-        str(vpy), "-m", "pip", "install", "llama-cpp-python",
-        "--prefer-binary", "--extra-index-url", VULKAN_WHEEL_URL, "--find-links", str(WHEEL_STOCK)
-    ], log_fn=log_fn)
-    if rc == 0 and check_module_installed(vpy, "llama_cpp"):
-        flag_file.write_text("vulkan\n", encoding="utf-8")
-        log_fn("[OK] Vulkan GPU llama-cpp-python ready!")
-        return True
-
-    log_fn("[AUTO-HEAL] Vulkan wheel unavailable for this Python/OS -> trying CPU prebuilt wheel...")
-    rc2 = run_streamed_cmd([
-        str(vpy), "-m", "pip", "install", "llama-cpp-python",
-        "--prefer-binary", "--extra-index-url", CPU_WHEEL_URL, "--find-links", str(WHEEL_STOCK)
-    ], log_fn=log_fn)
-    if rc2 == 0 and check_module_installed(vpy, "llama_cpp"):
-        flag_file.write_text("cpu\n", encoding="utf-8")
-        log_fn("[OK] CPU llama-cpp-python ready!")
-        return True
-
-    log_fn("[WARN] Prebuilt wheel not found (e.g., Python 3.13+ has fewer wheels). Studio can still run in Smart API mode, or install Python 3.11/3.12 for local GGUF wheels.")
-    return False
-
-
-def ensure_environment(log_fn=print, force_install: bool = False) -> Path:
-    vpy = ensure_venv(log_fn=log_fn)
-    if force_install or not check_module_installed(vpy, "fastapi") or not check_module_installed(vpy, "uvicorn"):
-        log_fn("[DEPS] Installing/verifying core Python packages...")
-        run_streamed_cmd([str(vpy), "-m", "pip", "install", *CORE_PACKAGES, "--find-links", str(WHEEL_STOCK)], log_fn=log_fn)
-    if force_install or not check_module_installed(vpy, "llama_cpp"):
-        install_llama_cpp(vpy, mode="auto", log_fn=log_fn)
-    return vpy
-
-
-def stock_offline_vault(log_fn=print):
-    """Restored Stock Offline Vault: caches .whl installers, golden scripts, and local GGUF models."""
-    ensure_dirs()
-    vpy = ensure_venv(log_fn=log_fn)
-    log_fn("[STOCK VAULT] Backing up verified golden scripts...")
-    for fname in ("assistant_server.py", "ui_studio.html"):
-        src = ROOT_DIR / fname
-        if src.exists():
-            if fname.endswith(".py") and not check_python_syntax(src, log_fn=log_fn):
-                continue
-            shutil.copy2(src, STOCK_VAULT / f"{fname}.good")
-    db = ROOT_DIR / "memory_core.db"
-    if db.exists():
-        shutil.copy2(db, STOCK_VAULT / "memory_core.db.bak")
-
-    log_fn(f"[STOCK VAULT] Caching offline .whl installers into {WHEEL_STOCK}...")
-    run_streamed_cmd([str(vpy), "-m", "pip", "download", *CORE_PACKAGES, "-d", str(WHEEL_STOCK)], log_fn=log_fn)
-    run_streamed_cmd([
-        str(vpy), "-m", "pip", "download", "llama-cpp-python",
-        "--prefer-binary", "--extra-index-url", CPU_WHEEL_URL, "-d", str(WHEEL_STOCK)
-    ], log_fn=log_fn)
-
-    ggufs = list(MODELS_DIR.glob("*.gguf"))
-    for idx, m in enumerate(ggufs, 1):
-        dest = MODEL_STOCK / m.name
-        if not dest.exists():
-            log_fn(f"[STOCK VAULT] Backing up model [{idx}/{len(ggufs)}]: {m.name}...")
-            shutil.copy2(m, dest)
-    log_fn("[OK] Offline Stock Vault (wheels + golden scripts + local GGUF models) is stocked and ready!")
-
-
-def restore_golden_backup(log_fn=print):
-    restored = []
-    for fname in ("assistant_server.py", "ui_studio.html"):
-        src = STOCK_VAULT / f"{fname}.good"
-        if src.exists():
-            shutil.copy2(src, ROOT_DIR / fname)
-            restored.append(fname)
-    db_bak = STOCK_VAULT / "memory_core.db.bak"
-    if db_bak.exists():
-        shutil.copy2(db_bak, ROOT_DIR / "memory_core.db")
-        restored.append("memory_core.db")
-    log_fn(f"[OK] Restored from stock_vault: {', '.join(restored) if restored else 'nothing found yet'}")
-
-
-def export_workspace_zip(log_fn=print) -> Path:
-    ensure_dirs()
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    out_zip = BACKUPS_DIR / f"AetherVault_Profile_{stamp}.zip"
-    targets = [
-        "memory_core.db", "workspace_config.json", "user_profile_card.json",
-        "glossary_index.json", "pseudo_memory_index.json", "partner_evolution.json",
-        "telegram_stickers.json", "custom_skills.json", "custom_requirements.txt",
-        "priority_pdfs", "memory_vault", "chat_logs", "custom_assets",
-        "generated_images", "generated_audio", "custom_tools", "vault_files", "downloaded_media", "coded_projects"
-    ]
-    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
-        for rel in targets:
-            p = ROOT_DIR / rel
-            if p.is_file():
-                zf.write(p, arcname=p.relative_to(ROOT_DIR).as_posix())
-            elif p.is_dir():
-                for f in p.rglob("*"):
-                    if f.is_file():
-                        zf.write(f, arcname=f.relative_to(ROOT_DIR).as_posix())
-    log_fn(f"[OK] Exported portable workspace: {out_zip}")
-    return out_zip
-
-
-def import_workspace_zip(zip_path: Path, log_fn=print):
-    if not zip_path.exists():
-        log_fn(f"[ERROR] File not found: {zip_path}")
-        return
-    root_res = ROOT_DIR.resolve()
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        for member in zf.namelist():
-            if ".." in member or member.startswith("/") or member.startswith("\\") or ":" in member:
-                continue
-            target_out = (ROOT_DIR / member).resolve()
-            if root_res not in target_out.parents and target_out != root_res:
-                continue
-            zf.extract(member, ROOT_DIR)
-    log_fn(f"[OK] Imported workspace .ZIP from {zip_path.name}!")
-
-
-def download_model_file(repo: str, fname: str, log_fn=print, progress_fn=None):
-    ensure_dirs()
-    url = f"https://huggingface.co/{repo}/resolve/main/{fname}"
-    dest = MODELS_DIR / fname
-    part = dest.with_suffix(dest.suffix + ".part")
-    log_fn(f"[DOWNLOAD] Connecting to {url} ...")
-    req = urllib.request.Request(url, headers={"User-Agent": f"AetherVaultStudio/{APP_VERSION}"})
-    t0 = time.time()
-    downloaded = 0
-    with urllib.request.urlopen(req, timeout=30) as resp, open(part, "wb") as out:
-        total = int(resp.headers.get("Content-Length") or 0)
-        last_tick = 0.0
-        while True:
-            chunk = resp.read(256 * 1024)
-            if not chunk:
-                break
-            out.write(chunk)
-            downloaded += len(chunk)
-            now = time.time()
-            if (now - last_tick) >= 0.4:
-                last_tick = now
-                elapsed = max(0.1, now - t0)
-                mb = downloaded / (1024 * 1024)
-                speed = mb / elapsed
-                if total > 0:
-                    pct = (downloaded / total) * 100.0
-                    tot_mb = total / (1024 * 1024)
-                    msg = f"[DOWNLOAD] {fname}: {pct:5.1f}% ({mb:.1f}/{tot_mb:.1f} MB @ {speed:.2f} MB/s)"
-                    if progress_fn:
-                        progress_fn(pct, msg)
-                    else:
-                        log_fn(msg)
-    part.replace(dest)
-    if progress_fn:
-        progress_fn(100.0, f"[OK] Saved {dest.name}!")
-    log_fn(f"[OK] Saved {dest.name} into /models!")
-
 
 
 def get_configured_github_repo() -> str:
-    cfg_p = ROOT_DIR / "workspace_config.json"
-    if cfg_p.exists():
-        try:
-            data = json.loads(cfg_p.read_text(encoding="utf-8"))
-            val = str(data.get("github_repo") or "").strip().strip("/")
-            if val:
-                return val
-        except Exception:
-            pass
-    env_val = os.environ.get("AVS_GITHUB_REPO", "").strip().strip("/")
-    if env_val:
-        return env_val
+    cfg = load_workspace_cfg()
+    slug = str(os.environ.get("AVS_GITHUB_REPO") or cfg.get("github_repo") or "").strip().strip("/")
+    if slug:
+        return slug
     m_p = ROOT_DIR / "manifest.json"
     if m_p.exists():
         try:
-            mv = str(json.loads(m_p.read_text(encoding="utf-8")).get("repo") or "").strip().strip("/")
-            if mv:
-                return mv
+            r = str(json.loads(m_p.read_text(encoding="utf-8")).get("repo") or "").strip().strip("/")
+            if r:
+                return r
         except Exception:
             pass
     return DEFAULT_GITHUB_REPO
 
 
-def set_configured_github_repo(repo_slug: str, log_fn=print):
-    slug = (repo_slug or "").strip().strip("/")
-    cfg_p = ROOT_DIR / "workspace_config.json"
-    data = {}
-    if cfg_p.exists():
-        try:
-            data = json.loads(cfg_p.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
-    data["github_repo"] = slug
-    cfg_p.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    log_fn(f"[GITHUB] Linked repository -> '{slug or '(none)'}'")
+def get_configured_github_token() -> str:
+    cfg = load_workspace_cfg()
+    return str(os.environ.get("AVS_GITHUB_TOKEN") or cfg.get("github_token") or "").strip()
 
 
-OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes"}
-OTA_ROOT_FILES = {
-    "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf", "README.md", "manifest.json",
-    ".gitattributes", "Launch.bat", "Launch.sh", "manager.py"
-}
-OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/")
-
-
-def _is_managed_ota_path(rel_path: str) -> bool:
+def is_managed_ota_path(rel_path: str) -> bool:
     norm = str(rel_path or "").replace("\\", "/").lstrip("/")
     if not norm or ".." in norm or ":" in norm:
         return False
-    if norm in OTA_ROOT_FILES or norm == "custom_tools/README.md":
+    if norm in OTA_ROOT_FILES or norm in OTA_SHIPPED_CUSTOM:
         return True
     return any(norm.startswith(pref) for pref in OTA_MANAGED_PREFIXES)
 
@@ -713,8 +229,10 @@ def _matches_git_blob_sha(data: bytes, expected_sha: str, rel_path: str) -> bool
         return True
     ext = Path(rel_path).suffix.lower() or Path(rel_path).name.lower()
     if ext in OTA_TEXT_EXTS:
-        lf_data = data.replace(b"\r\n", b"\n")
-        if _git_blob_sha1(lf_data) == expected_sha:
+        lf_b = data.replace(b"\r\n", b"\n")
+        if _git_blob_sha1(lf_b) == expected_sha:
+            return True
+        if _git_blob_sha1(lf_b.replace(b"\n", b"\r\n")) == expected_sha:
             return True
     return False
 
@@ -726,1011 +244,2136 @@ def _matches_sha256_tolerant(data: bytes, expected_sha: str, rel_path: str) -> b
         return True
     ext = Path(rel_path).suffix.lower() or Path(rel_path).name.lower()
     if ext in OTA_TEXT_EXTS:
-        lf_data = data.replace(b"\r\n", b"\n")
-        if hashlib.sha256(lf_data).hexdigest() == expected_sha:
+        lf_b = data.replace(b"\r\n", b"\n")
+        if hashlib.sha256(lf_b).hexdigest() == expected_sha:
+            return True
+        if hashlib.sha256(lf_b.replace(b"\n", b"\r\n")).hexdigest() == expected_sha:
             return True
     return False
 
 
-def _verify_python_bytes(raw_bytes: bytes, rel_path: str) -> tuple:
-    if not rel_path.endswith(".py"):
+def _verify_python_bytes(raw_bytes: bytes, rel_path: str) -> Tuple[bool, str]:
+    if not str(rel_path).endswith(".py"):
         return True, ""
     try:
         src = raw_bytes.decode("utf-8")
         ast.parse(src, filename=rel_path)
         compile(src, rel_path, "exec")
         return True, ""
-    except Exception as e:
-        return False, f"Python syntax gate rejected {rel_path}: {e}"
+    except Exception as exc:
+        return False, f"Python syntax gate rejected {rel_path}: {exc}"
 
 
-def _get_optional_github_token() -> str:
-    env_tok = os.environ.get("AVS_GITHUB_TOKEN", "").strip()
-    if env_tok:
-        return env_tok
-    cfg_p = ROOT_DIR / "workspace_config.json"
-    if cfg_p.exists():
-        try:
-            return str(json.loads(cfg_p.read_text(encoding="utf-8")).get("github_token") or "").strip()
-        except Exception:
-            pass
-    return ""
+def _normalize_eols(dest: Path, raw_bytes: bytes) -> bytes:
+    suf = dest.suffix.lower()
+    if suf == ".bat":
+        return raw_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    if suf == ".sh":
+        return raw_bytes.replace(b"\r\n", b"\n")
+    return raw_bytes
 
 
-def _write_bytes_atomic(dest: Path, raw_bytes: bytes):
+def _write_atomic(dest: Path, raw_bytes: bytes) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.suffix.lower() == ".bat":
-        raw_bytes = raw_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-    elif dest.suffix.lower() == ".sh":
-        raw_bytes = raw_bytes.replace(b"\r\n", b"\n")
+    final_b = _normalize_eols(dest, raw_bytes)
     tmp = dest.with_name(dest.name + ".ota_tmp")
-    tmp.write_bytes(raw_bytes)
+    tmp.write_bytes(final_b)
     tmp.replace(dest)
-
-
-def sync_from_github_ota(repo_slug: str = "", log_fn=print, include_bootstrap: bool = True) -> bool:
-    """
-    Bootstrapper OTA Updater & Auto-Hydrator (Commit-Pinned GitHub Tree Sync + ETag 304 + Syntax Gate):
-    1. Primary: Queries GitHub's public Commits + Git Trees API (zero API token required; optional PAT supported)
-       with If-None-Match ETag caching, compares CRLF-tolerant Git blob SHAs, downloads changed files pinned to
-       the exact commit SHA (zero CDN lag), syntax-checks .py files, and writes atomically.
-    2. Fallback: If api.github.com is rate-limited or unreachable, falls back to manifest.json with
-       CRLF-tolerant SHA-256 verification and the same Python syntax gate.
-    Never overwrites frozen bootstrapper files (unless missing) or user data!
-    """
-    global APP_VERSION
-    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
-    if not slug or "/" not in slug:
-        log_fn("[OTA] No GitHub repo configured. Run: /repo <username>/AetherVault-Studio")
-        return False
-
-    api_base = os.environ.get("AVS_GITHUB_API_BASE", "https://api.github.com").rstrip("/")
-    raw_base = os.environ.get("AVS_GITHUB_RAW_BASE", "https://raw.githubusercontent.com").rstrip("/")
-    gh_token = _get_optional_github_token()
-    api_headers = {
-        "User-Agent": f"AetherVaultStudio-Bootstrapper/{APP_VERSION}",
-        "Accept": "application/vnd.github+json",
-    }
-    raw_headers = {
-        "User-Agent": f"AetherVaultStudio-Bootstrapper/{APP_VERSION}",
-        "Cache-Control": "no-cache",
-        "Pragma": "no-cache",
-    }
-    if gh_token:
-        api_headers["Authorization"] = f"Bearer {gh_token}"
-        raw_headers["Authorization"] = f"Bearer {gh_token}"
-
-    STOCK_VAULT.mkdir(parents=True, exist_ok=True)
-    ota_state_path = STOCK_VAULT / "ota_state.json"
-    ota_state = {}
-    if ota_state_path.exists():
+    if not IS_WINDOWS and dest.suffix.lower() == ".sh":
         try:
-            ota_state = json.loads(ota_state_path.read_text(encoding="utf-8"))
-        except Exception:
-            ota_state = {}
-
-    all_required_present = all((ROOT_DIR / rel).exists() for rel in REQUIRED_RUNTIME_FILES)
-
-    # --- PRIMARY PATH: GitHub Commit-Pinned Tree Sync ---
-    tree_err = None
-    try:
-        commit_url = f"{api_base}/repos/{slug}/commits/main"
-        c_headers = dict(api_headers)
-        if all_required_present and ota_state.get("repo") == slug and ota_state.get("etag"):
-            c_headers["If-None-Match"] = ota_state["etag"]
-        log_fn(f"[OTA] Checking {slug}@main via GitHub Tree Sync...")
-        c_req = urllib.request.Request(commit_url, headers=c_headers)
-        try:
-            with urllib.request.urlopen(c_req, timeout=15) as c_resp:
-                commit_data = json.loads(c_resp.read().decode("utf-8"))
-                new_etag = c_resp.headers.get("ETag") or ""
-        except urllib.error.HTTPError as he:
-            if he.code == 304 and all_required_present:
-                short_c = str(ota_state.get("commit_sha") or "")[:7] or "main"
-                log_fn(f"[OTA OK] Already up to date with {slug} ({short_c} • 304 Not Modified, 0 API quota used).")
-                return True
-            raise
-
-        commit_sha = str(commit_data.get("sha") or "").strip()
-        tree_sha = str(((commit_data.get("commit") or {}).get("tree") or {}).get("sha") or commit_sha).strip()
-        commit_date = str(((commit_data.get("commit") or {}).get("committer") or {}).get("date") or "").strip()
-        if not commit_sha or not tree_sha:
-            raise RuntimeError("Incomplete commit response from GitHub API")
-
-        tree_url = f"{api_base}/repos/{slug}/git/trees/{tree_sha}?recursive=1"
-        t_req = urllib.request.Request(tree_url, headers=api_headers)
-        with urllib.request.urlopen(t_req, timeout=20) as t_resp:
-            tree_payload = json.loads(t_resp.read().decode("utf-8"))
-
-        blobs = [
-            it for it in (tree_payload.get("tree") or [])
-            if it.get("type") == "blob" and _is_managed_ota_path(it.get("path") or "")
-        ]
-        if not blobs:
-            raise RuntimeError("GitHub tree returned 0 managed runtime blobs")
-
-        updated = 0
-        warn_count = 0
-        for item in blobs:
-            rel_path = str(item["path"]).replace("\\", "/").lstrip("/")
-            remote_blob_sha = str(item.get("sha") or "").strip()
-            dest = (ROOT_DIR / rel_path).resolve()
-            if ROOT_DIR.resolve() not in dest.parents and dest != ROOT_DIR.resolve():
-                continue
-            if rel_path in FROZEN_BOOTSTRAP_FILES and dest.exists() and not include_bootstrap:
-                continue
-            if dest.exists() and _matches_git_blob_sha(dest.read_bytes(), remote_blob_sha, rel_path):
-                continue
-
-            file_url = f"{raw_base}/{slug}/{commit_sha}/{rel_path}"
-            try:
-                f_req = urllib.request.Request(file_url, headers=raw_headers)
-                with urllib.request.urlopen(f_req, timeout=25) as f_resp:
-                    raw_bytes = f_resp.read()
-                if remote_blob_sha and not _matches_git_blob_sha(raw_bytes, remote_blob_sha, rel_path):
-                    warn_count += 1
-                    log_fn(f"[OTA WARN] Blob integrity check failed for {rel_path} — skipped!")
-                    continue
-                ok_py, py_err = _verify_python_bytes(raw_bytes, rel_path)
-                if not ok_py:
-                    warn_count += 1
-                    log_fn(f"[OTA WARN] {py_err} — skipped!")
-                    continue
-                if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
-                    shutil.copy2(dest, STOCK_VAULT / f"{dest.name}.good")
-                _write_bytes_atomic(dest, raw_bytes)
-                updated += 1
-                log_fn(f"[OTA] Synced {rel_path} ({len(raw_bytes):,} bytes @ {commit_sha[:7]})")
-            except Exception as fe:
-                warn_count += 1
-                log_fn(f"[OTA WARN] Failed to download {rel_path}: {fe}")
-
-        if warn_count == 0:
-            try:
-                ota_state_path.write_text(json.dumps({
-                    "repo": slug,
-                    "commit_sha": commit_sha,
-                    "etag": new_etag,
-                    "commit_date": commit_date,
-                    "synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                }, indent=2), encoding="utf-8")
-            except Exception:
-                pass
-        APP_VERSION = detect_runtime_version()
-        if warn_count:
-            log_fn(f"[OTA PARTIAL] Synced {updated} file(s) with {warn_count} warning(s) from {slug}@{commit_sha[:7]} (Runtime v{APP_VERSION}).")
-        else:
-            log_fn(f"[OTA OK] Sync complete from {slug}@{commit_sha[:7]} (Runtime v{APP_VERSION} | {updated} file(s) updated).")
-        return warn_count == 0
-    except Exception as e:
-        tree_err = e
-        log_fn(f"[OTA FALLBACK] GitHub Tree API unavailable ({e}) -> trying CRLF-safe manifest.json fallback...")
-
-    # --- FALLBACK PATH: manifest.json (CRLF-tolerant SHA-256 + Python syntax gate) ---
-    base_raw = f"{raw_base}/{slug}/main"
-    bust = int(time.time())
-    manifest_url = f"{base_raw}/manifest.json?t={bust}"
-    try:
-        req = urllib.request.Request(manifest_url, headers=raw_headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            manifest_raw = resp.read()
-            manifest = json.loads(manifest_raw.decode("utf-8"))
-    except Exception as e:
-        log_fn(f"[OTA ERROR] Both Tree API ({tree_err}) and manifest.json fallback failed ({e}).")
-        return False
-
-    files = manifest.get("files") or {}
-    updated = 0
-    warn_count = 0
-    for rel_path, expected_sha in files.items():
-        if not _is_managed_ota_path(rel_path):
-            continue
-        dest = (ROOT_DIR / rel_path).resolve()
-        if ROOT_DIR.resolve() not in dest.parents and dest != ROOT_DIR.resolve():
-            continue
-        if rel_path in FROZEN_BOOTSTRAP_FILES and dest.exists() and not include_bootstrap:
-            continue
-        if dest.exists() and expected_sha and _matches_sha256_tolerant(dest.read_bytes(), expected_sha, rel_path):
-            continue
-        file_url = f"{base_raw}/{rel_path}?t={bust}"
-        try:
-            f_req = urllib.request.Request(file_url, headers=raw_headers)
-            with urllib.request.urlopen(f_req, timeout=25) as f_resp:
-                raw_bytes = f_resp.read()
-            if expected_sha and not _matches_sha256_tolerant(raw_bytes, expected_sha, rel_path):
-                warn_count += 1
-                log_fn(f"[OTA WARN] Checksum mismatch for {rel_path} — skipped!")
-                continue
-            ok_py, py_err = _verify_python_bytes(raw_bytes, rel_path)
-            if not ok_py:
-                warn_count += 1
-                log_fn(f"[OTA WARN] {py_err} — skipped!")
-                continue
-            if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py", "Launch.bat", "Launch.sh"):
-                shutil.copy2(dest, STOCK_VAULT / f"{dest.name}.good")
-            _write_bytes_atomic(dest, raw_bytes)
-            updated += 1
-            log_fn(f"[OTA] Updated {rel_path} ({len(raw_bytes):,} bytes)")
-        except Exception as fe:
-            warn_count += 1
-            log_fn(f"[OTA WARN] Failed to download {rel_path}: {fe}")
-
-    if warn_count == 0:
-        try:
-            _write_bytes_atomic(ROOT_DIR / "manifest.json", manifest_raw)
+            os.chmod(dest, 0o755)
         except Exception:
             pass
-    APP_VERSION = detect_runtime_version()
-    if warn_count:
-        log_fn(f"[OTA PARTIAL] Synced {updated} file(s) with {warn_count} warning(s) from {slug} (Runtime v{manifest.get('version', '?')}).")
+
+
+def ensure_dirs() -> None:
+    for d in (
+        STOCK_VAULT, WHEEL_STOCK, MODEL_STOCK, MODELS_DIR, PDF_DIR, LORE_DIR,
+        MEM_DIR, CHAT_LOGS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR,
+        CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, VAULT_FILES_DIR,
+        DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, BACKUPS_DIR, TEMP_CACHE,
+    ):
+        d.mkdir(parents=True, exist_ok=True)
+
+
+def check_python_syntax(py_path: Path, log_fn=print) -> bool:
+    try:
+        py_compile.compile(str(py_path), doraise=True)
+        return True
+    except Exception as exc:
+        log_fn(f"[SYNTAX ERROR] {py_path.name}: {exc}")
+        return False
+
+
+def boot_stock_check(log_fn=print) -> str:
+    ensure_dirs()
+    for fname in ("assistant_server.py", "ui_studio.html", "manager.py"):
+        live = ROOT_DIR / fname
+        good = STOCK_VAULT / f"{fname}.good"
+        if live.exists():
+            if fname.endswith(".py") and not check_python_syntax(live, log_fn=log_fn):
+                if good.exists() and check_python_syntax(good, log_fn=log_fn):
+                    shutil.copy2(good, live)
+                    log_fn(f"[SELF-HEAL] Restored golden {fname} from stock_vault/")
+            else:
+                shutil.copy2(live, good)
+        elif good.exists():
+            shutil.copy2(good, live)
+            log_fn(f"[RESTORED] Recovered missing {fname} from stock_vault/")
+    db = ROOT_DIR / "memory_core.db"
+    if db.exists():
+        try:
+            shutil.copy2(db, STOCK_VAULT / "memory_core.db.bak")
+        except Exception:
+            pass
+    return "OK"
+
+
+def find_missing_runtime_files(base_dir: Optional[Path] = None) -> List[str]:
+    """
+    Verifies every required runtime file listed in manifest.json (plus core entrypoints).
+    Catches partial OTA drops or deleted avs/ modules BEFORE launching assistant_server.py.
+    """
+    root = Path(base_dir).resolve() if base_dir is not None else ROOT_DIR
+    core_required = ("assistant_server.py", "ui_studio.html", "avs/__init__.py")
+    missing: List[str] = [rel for rel in core_required if not (root / rel).is_file()]
+    m_path = root / "manifest.json"
+    if m_path.is_file():
+        try:
+            m_data = json.loads(m_path.read_text(encoding="utf-8"))
+            files_map = m_data.get("files") if isinstance(m_data, dict) else None
+            if isinstance(files_map, dict):
+                for rel in sorted(files_map.keys()):
+                    norm = str(rel or "").replace("\\", "/").lstrip("/")
+                    if not norm or ".." in norm:
+                        continue
+                    if is_managed_ota_path(norm) and norm not in ("Launch.bat", "Launch.sh", "manager.py"):
+                        if not (root / norm).is_file() and norm not in missing:
+                            missing.append(norm)
+        except Exception:
+            pass
+    return missing
+
+
+def is_runtime_hydrated(base_dir: Optional[Path] = None) -> bool:
+    return len(find_missing_runtime_files(base_dir=base_dir)) == 0
+
+
+def get_venv_python() -> Path:
+    return (VENV_DIR / "Scripts" / "python.exe") if IS_WINDOWS else (VENV_DIR / "bin" / "python")
+
+
+def get_console_python(prefer_venv: bool = True) -> Path:
+    """Returns a real console python.exe (never pythonw.exe) so subprocess stdout/stderr is always captured."""
+    if prefer_venv:
+        vpy = get_venv_python()
+        if vpy.exists():
+            return vpy
+    cur = Path(sys.executable)
+    if IS_WINDOWS and cur.name.lower() == "pythonw.exe":
+        sib = cur.with_name("python.exe")
+        if sib.exists():
+            return sib
+    return cur
+
+
+def get_local_lan_ip() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+
+
+# =============================================================================
+# 2. GITHUB STEAM-STYLE HYDRATION & SELF-UPDATING ENGINE
+# =============================================================================
+
+def _http_get_bytes(url: str, token: str = "", is_api: bool = False, timeout: float = 20.0) -> Tuple[int, bytes]:
+    ver = detect_runtime_version()
+    headers = {"User-Agent": f"AetherVaultBootstrapper/{ver}"}
+    if is_api:
+        headers["Accept"] = "application/vnd.github+json"
+        headers["X-GitHub-Api-Version"] = "2026-03-10"
     else:
-        log_fn(f"[OTA OK] Sync complete from {slug} (Runtime v{manifest.get('version', '?')} | {updated} file(s) updated).")
-    return warn_count == 0
+        headers["Cache-Control"] = "no-cache"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return int(getattr(resp, "status", 200)), resp.read()
+    except urllib.error.HTTPError as he:
+        return int(he.code), (he.read() if he.fp else b"")
 
 
-
-def _load_avs_updater_module():
-    """Imports avs.updater if hydrated; returns None if running as bare 3-file bootstrapper."""
+def _try_import_avs_updater():
     try:
         if str(ROOT_DIR) not in sys.path:
             sys.path.insert(0, str(ROOT_DIR))
-        from avs import updater as _avs_upd
-        return _avs_upd
+        import avs.updater as _u
+        return _u
     except Exception:
         return None
 
 
-def check_for_github_updates(repo_slug: str = "", log_fn=print, force: bool = True) -> dict:
-    """Checks GitHub Release tag, latest commit & remote manifest.json against local disk (read-only)."""
-    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
-    if not slug or "/" not in slug:
-        log_fn("[OTA CHECK] No GitHub repo configured. Run: /repo <username>/AetherVault-Studio")
-        return {"ok": False, "error": "No GitHub repo configured."}
-    gh_tok = _get_optional_github_token()
-    loc_ver = detect_runtime_version()
-    upd_mod = _load_avs_updater_module()
-    if upd_mod is not None:
-        res = upd_mod.check_github_updates(
-            ROOT_DIR, repo_slug=slug, local_version=loc_ver, github_token=gh_tok, offline_mode=False, force=force
-        )
-    else:
-        # Standalone unhydrated fallback: read raw manifest.json
-        raw_base = os.environ.get("AVS_GITHUB_RAW_BASE", "https://raw.githubusercontent.com").rstrip("/")
-        bust = int(time.time())
-        headers = {"User-Agent": f"AetherVaultStudio-Bootstrapper/{loc_ver}", "Cache-Control": "no-cache"}
-        if gh_tok:
-            headers["Authorization"] = f"Bearer {gh_tok}"
-        try:
-            req = urllib.request.Request(f"{raw_base}/{slug}/main/manifest.json?t={bust}", headers=headers)
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                rm = json.loads(resp.read().decode("utf-8"))
-            r_ver = str(rm.get("version") or "?")
-            r_code = str(rm.get("codename") or "")
-            rt_chg, bt_chg = [], []
-            for rp, esha in (rm.get("files") or {}).items():
-                if not _is_managed_ota_path(rp):
-                    continue
-                dp = ROOT_DIR / rp
-                if not (dp.exists() and _matches_sha256_tolerant(dp.read_bytes(), esha, rp)):
-                    (bt_chg if rp in FROZEN_BOOTSTRAP_FILES else rt_chg).append(rp)
-            upd_avail = bool(rt_chg or bt_chg or (r_ver != loc_ver))
-            res = {
-                "ok": True, "repo": slug, "local_version": loc_ver, "remote_version": r_ver, "remote_codename": r_code,
-                "update_available": upd_avail, "runtime_changes": rt_chg, "bootstrap_changes": bt_chg,
-                "summary": f"{'✨ Update available' if upd_avail else '✅ Up to date'}: local v{loc_ver} vs GitHub v{r_ver} {r_code} ({len(rt_chg)} runtime, {len(bt_chg)} bootstrapper).",
-            }
-        except Exception as e:
-            res = {"ok": False, "error": str(e), "summary": f"[OTA CHECK ERROR] {e}"}
+def _parse_ver_tuple(v: str) -> Tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", str(v or ""))[:4]]
+    return tuple(nums) if nums else (0,)
 
-    if not res.get("ok"):
-        log_fn(f"[OTA CHECK ERROR] {res.get('error') or 'Unknown error'}")
-        return res
-    log_fn(res.get("summary") or "[OTA CHECK] Complete.")
-    if res.get("release_tag"):
-        log_fn(f"  Latest Release : {res.get('release_name') or res.get('release_tag')} ({res.get('release_date')})")
-    if res.get("commit_msg"):
-        log_fn(f"  Latest Commit  : {res.get('commit_sha')} — {res.get('commit_msg')}")
-    if res.get("runtime_changes"):
-        log_fn(f"  Runtime Diff   : {len(res['runtime_changes'])} file(s) -> {', '.join(res['runtime_changes'][:10])}")
-    if res.get("bootstrap_changes"):
-        log_fn(f"  Bootstrapper   : {len(res['bootstrap_changes'])} file(s) -> {', '.join(res['bootstrap_changes'])}")
-    return res
+
+def check_for_updates(
+    repo_slug: str = "",
+    include_bootstrap: bool = True,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """
+    Read-only update check (modifies 0 files on disk).
+    Returns:
+      {"ok", "update_available", "local_ahead", "local_version", "remote_version",
+       "remote_codename", "total_changes", "runtime_changes", "bootstrap_changes",
+       "release_notes", "summary"}
+    """
+    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
+    loc_v = detect_runtime_version()
+    loc_c = detect_runtime_codename()
+    token = get_configured_github_token()
+
+    upd_mod = _try_import_avs_updater()
+    if upd_mod is not None and loc_v != "unhydrated":
+        try:
+            chk = upd_mod.check_github_updates(
+                ROOT_DIR, repo_slug=slug, local_version=loc_v, local_codename=loc_c,
+                github_token=token, offline_mode=False, force=force,
+            )
+            if chk.get("ok"):
+                rt_ch = list(chk.get("runtime_changes") or [])
+                bt_ch = list(chk.get("bootstrap_changes") or []) if include_bootstrap else []
+                rem_v = str(chk.get("remote_version") or loc_v)
+                rem_c = str(chk.get("remote_codename") or loc_c)
+                loc_ahead = bool(chk.get("local_ahead", False))
+                avail = (not loc_ahead) and (bool(chk.get("update_available")) or bool(bt_ch))
+                notes = str(chk.get("release_notes") or "").strip()
+                return {
+                    "ok": True,
+                    "update_available": avail,
+                    "local_ahead": loc_ahead,
+                    "local_version": loc_v,
+                    "remote_version": rem_v,
+                    "remote_codename": rem_c,
+                    "runtime_changes": rt_ch,
+                    "bootstrap_changes": bt_ch,
+                    "total_changes": len(rt_ch) + len(bt_ch),
+                    "release_notes": notes,
+                    "summary": str(chk.get("summary") or f"v{loc_v} -> v{rem_v}"),
+                }
+        except Exception:
+            pass
+
+    # Pure stdlib manifest.json fallback (works before hydration or if avs.updater unavailable)
+    raw_base = os.environ.get("AVS_GITHUB_RAW_BASE", "https://raw.githubusercontent.com").rstrip("/")
+    st_m, m_raw = _http_get_bytes(f"{raw_base}/{slug}/main/manifest.json?t={int(time.time())}", token=token, timeout=12.0)
+    if st_m != 200 or not m_raw:
+        return {
+            "ok": False, "update_available": False, "local_ahead": False,
+            "local_version": loc_v, "remote_version": loc_v, "remote_codename": loc_c,
+            "runtime_changes": [], "bootstrap_changes": [], "total_changes": 0,
+            "release_notes": "", "summary": f"Could not reach GitHub ({slug}) — HTTP {st_m}.",
+        }
+    try:
+        m_obj = json.loads(m_raw.decode("utf-8"))
+    except Exception as exc:
+        return {
+            "ok": False, "update_available": False, "local_ahead": False,
+            "local_version": loc_v, "remote_version": loc_v, "remote_codename": loc_c,
+            "runtime_changes": [], "bootstrap_changes": [], "total_changes": 0,
+            "release_notes": "", "summary": f"Invalid remote manifest.json: {exc}",
+        }
+    rem_v = str(m_obj.get("version") or loc_v)
+    rem_c = str(m_obj.get("codename") or loc_c)
+    loc_t, rem_t = _parse_ver_tuple(loc_v), _parse_ver_tuple(rem_v)
+    loc_ahead = (loc_v != "unhydrated") and (loc_t > rem_t)
+    rt_ch, bt_ch = [], []
+    for rel, exp_sha in (m_obj.get("files") or {}).items():
+        if not is_managed_ota_path(rel):
+            continue
+        is_bt = rel in FROZEN_BOOTSTRAP_FILES
+        if is_bt and not include_bootstrap:
+            continue
+        dest = ROOT_DIR / rel
+        changed = (not dest.exists()) or (bool(exp_sha) and not _matches_sha256_tolerant(dest.read_bytes(), str(exp_sha), rel))
+        if changed:
+            (bt_ch if is_bt else rt_ch).append(rel)
+    avail = (not loc_ahead) and ((rem_t > loc_t) or bool(rt_ch) or bool(bt_ch))
+    raw_notes = m_obj.get("release_notes") or []
+    notes = "\n".join(f"- {x}" for x in raw_notes[:3]) if isinstance(raw_notes, list) else str(raw_notes)[:360]
+    summary = (
+        f"Update available: v{loc_v} -> v{rem_v} {rem_c} ({len(rt_ch) + len(bt_ch)} file(s))"
+        if avail else f"Up to date (v{loc_v} {loc_c})."
+    )
+    return {
+        "ok": True,
+        "update_available": avail,
+        "local_ahead": loc_ahead,
+        "local_version": loc_v,
+        "remote_version": rem_v,
+        "remote_codename": rem_c,
+        "runtime_changes": rt_ch,
+        "bootstrap_changes": bt_ch,
+        "total_changes": len(rt_ch) + len(bt_ch),
+        "release_notes": notes,
+        "summary": summary,
+    }
+
+
+def sync_from_github_ota(
+    repo_slug: str = "",
+    log_fn: Callable[[str], None] = print,
+    include_bootstrap: bool = True,
+    progress_fn: Optional[Callable[[float, str], None]] = None,
+) -> Dict[str, Any]:
+    """
+    Universal Steam-style GitHub Sync & First-Time Hydrator:
+    - Uses avs/updater.py when available (full Ghost-Update Shield v2 + staged zipball)
+    - Falls back cleanly to built-in stdlib manifest.json + raw commit-pinned sync on
+      a brand-new 3-file bootstrapper install (before avs/ exists!).
+    Returns dict: {"ok", "updated", "bootstrap_updated", "manager_updated", "version", "summary"}
+    """
+    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
+    token = get_configured_github_token()
+    mgr_before = hashlib.sha256((ROOT_DIR / "manager.py").read_bytes()).hexdigest() if (ROOT_DIR / "manager.py").exists() else ""
+
+    if progress_fn:
+        progress_fn(0.10, f"Connecting to GitHub ({slug})...")
+
+    # Fast-path: delegate to avs/updater.py if already hydrated
+    upd_mod = _try_import_avs_updater()
+    if upd_mod is not None and is_runtime_hydrated():
+        try:
+            chk = upd_mod.check_github_updates(
+                ROOT_DIR, repo_slug=slug, local_version=detect_runtime_version(),
+                local_codename=detect_runtime_codename(), github_token=token,
+                offline_mode=False, force=True,
+            )
+            if chk.get("ok"):
+                if chk.get("local_ahead") or (not chk.get("update_available") and not (include_bootstrap and chk.get("bootstrap_changes"))):
+                    log_fn(chk.get("summary") or "[OTA] Already up to date.")
+                    if progress_fn:
+                        progress_fn(1.0, "Up to date!")
+                    return {"ok": True, "updated": 0, "bootstrap_updated": 0, "manager_updated": False, "version": detect_runtime_version(), "summary": chk.get("summary", "Up to date.")}
+            if progress_fn:
+                progress_fn(0.35, "Downloading verified GitHub update package...")
+            res = upd_mod.download_full_update(
+                ROOT_DIR, repo_slug=slug, include_bootstrap=include_bootstrap,
+                github_token=token, offline_mode=False, log_fn=log_fn,
+            )
+            mgr_after = hashlib.sha256((ROOT_DIR / "manager.py").read_bytes()).hexdigest() if (ROOT_DIR / "manager.py").exists() else ""
+            if progress_fn:
+                progress_fn(1.0, "Update verified & installed!")
+            return {
+                "ok": bool(res.get("ok")),
+                "updated": len(res.get("updated_runtime") or []) + len(res.get("updated_bootstrap") or []),
+                "bootstrap_updated": len(res.get("updated_bootstrap") or []),
+                "manager_updated": bool(mgr_before and mgr_after and mgr_before != mgr_after),
+                "version": str(res.get("version") or detect_runtime_version()),
+                "summary": str(res.get("output") or res.get("error") or "Sync finished."),
+            }
+        except Exception as exc:
+            log_fn(f"[OTA] Falling back to built-in stdlib hydrator ({exc})")
+
+    # Built-in 0-dependency Steam Hydrator (works from just Launch.bat + Launch.sh + manager.py!)
+    raw_base = os.environ.get("AVS_GITHUB_RAW_BASE", "https://raw.githubusercontent.com").rstrip("/")
+    zip_url = f"https://codeload.github.com/{slug}/zip/refs/heads/main"
+    staged: Dict[str, bytes] = {}
+    remote_ver = ""
+
+    log_fn(f"[BOOTSTRAP] Downloading full AetherVault Studio package from {slug}...")
+    if progress_fn:
+        progress_fn(0.25, f"Downloading AetherVault Studio from {slug}...")
+    try:
+        st_z, z_bytes = _http_get_bytes(zip_url, token=token, is_api=False, timeout=45.0)
+        if st_z == 200 and z_bytes[:2] == b"PK":
+            with zipfile.ZipFile(io.BytesIO(z_bytes), "r") as zf:
+                for member in zf.namelist():
+                    if member.endswith("/"):
+                        continue
+                    parts = member.split("/", 1)
+                    rel = parts[1] if len(parts) > 1 else parts[0]
+                    if not is_managed_ota_path(rel):
+                        continue
+                    if rel in FROZEN_BOOTSTRAP_FILES and (ROOT_DIR / rel).exists() and not include_bootstrap:
+                        continue
+                    staged[rel] = zf.read(member)
+        else:
+            log_fn(f"[BOOTSTRAP] Zipball HTTP {st_z}; trying manifest.json direct fetch...")
+    except Exception as z_exc:
+        log_fn(f"[BOOTSTRAP] Zipball failed ({z_exc}); trying manifest.json direct fetch...")
+
+    if not staged:
+        bust = int(time.time())
+        st_m, m_raw = _http_get_bytes(f"{raw_base}/{slug}/main/manifest.json?t={bust}", token=token, timeout=15.0)
+        if st_m != 200:
+            msg = f"[BOOTSTRAP ERROR] Could not download from GitHub ({slug}, HTTP {st_m}). Check internet connection."
+            log_fn(msg)
+            return {"ok": False, "updated": 0, "bootstrap_updated": 0, "manager_updated": False, "version": detect_runtime_version(), "summary": msg}
+        m_obj = json.loads(m_raw.decode("utf-8"))
+        remote_ver = str(m_obj.get("version") or "")
+        staged["manifest.json"] = m_raw
+        fmap = m_obj.get("files") or {}
+        targets = [r for r in fmap if is_managed_ota_path(r) and r != "manifest.json"]
+        for idx, rel in enumerate(targets, 1):
+            if rel in FROZEN_BOOTSTRAP_FILES and (ROOT_DIR / rel).exists() and not include_bootstrap:
+                continue
+            if progress_fn:
+                progress_fn(0.25 + 0.55 * (idx / max(1, len(targets))), f"Downloading {rel} ({idx}/{len(targets)})...")
+            st_f, f_raw = _http_get_bytes(f"{raw_base}/{slug}/main/{rel}?t={bust}", token=token, timeout=20.0)
+            if st_f == 200:
+                staged[rel] = f_raw
+
+    # Pre-flight SHA-256 + Python AST Gate BEFORE touching any live file!
+    if progress_fn:
+        progress_fn(0.82, "Verifying SHA-256 checksums & Python syntax gate...")
+    if "manifest.json" in staged:
+        try:
+            m_obj = json.loads(staged["manifest.json"].decode("utf-8"))
+            remote_ver = str(m_obj.get("version") or remote_ver)
+            m_files = m_obj.get("files") or {}
+            for rel, raw_b in staged.items():
+                exp = m_files.get(rel)
+                if exp and not _matches_sha256_tolerant(raw_b, exp, rel):
+                    msg = f"[BOOTSTRAP ABORT] SHA-256 mismatch for '{rel}' — 0 live files touched."
+                    log_fn(msg)
+                    return {"ok": False, "updated": 0, "bootstrap_updated": 0, "manager_updated": False, "version": detect_runtime_version(), "summary": msg}
+        except Exception:
+            pass
+
+    for rel, raw_b in staged.items():
+        ok_py, py_err = _verify_python_bytes(raw_b, rel)
+        if not ok_py:
+            log_fn(f"[BOOTSTRAP ABORT] {py_err}")
+            return {"ok": False, "updated": 0, "bootstrap_updated": 0, "manager_updated": False, "version": detect_runtime_version(), "summary": py_err}
+
+    ensure_dirs()
+    updated_rt, updated_bt = 0, 0
+    for rel, raw_b in sorted(staged.items()):
+        dest = (ROOT_DIR / rel).resolve()
+        if ROOT_DIR not in dest.parents and dest != ROOT_DIR:
+            continue
+        if dest.exists() and dest.read_bytes() == _normalize_eols(dest, raw_b):
+            continue
+        if dest.exists() and dest.parent == ROOT_DIR and dest.name in ("assistant_server.py", "ui_studio.html", "manager.py"):
+            shutil.copy2(dest, STOCK_VAULT / f"{dest.name}.good")
+        _write_atomic(dest, raw_b)
+        if rel in FROZEN_BOOTSTRAP_FILES:
+            updated_bt += 1
+        else:
+            updated_rt += 1
+
+    mgr_after = hashlib.sha256((ROOT_DIR / "manager.py").read_bytes()).hexdigest() if (ROOT_DIR / "manager.py").exists() else ""
+    ver_out = remote_ver or detect_runtime_version()
+    summary = f"[BOOTSTRAP OK] Hydrated v{ver_out} ({updated_rt} runtime, {updated_bt} bootstrapper file(s) updated)."
+    log_fn(summary)
+    if progress_fn:
+        progress_fn(1.0, f"AetherVault Studio v{ver_out} ready!")
+    return {
+        "ok": True,
+        "updated": updated_rt + updated_bt,
+        "bootstrap_updated": updated_bt,
+        "manager_updated": bool(mgr_before and mgr_after and mgr_before != mgr_after),
+        "version": ver_out,
+        "summary": summary,
+    }
 
 
 def download_full_github_update(repo_slug: str = "", include_bootstrap: bool = True, log_fn=print) -> bool:
-    """Downloads the entire verified GitHub repo spectrum (with AST/SHA-256 gate), optionally including Bootstrapper."""
-    global APP_VERSION
-    slug = (repo_slug or get_configured_github_repo()).strip().strip("/")
-    if not slug or "/" not in slug:
-        log_fn("[FULL OTA] No GitHub repo configured.")
-        return False
-    gh_tok = _get_optional_github_token()
-    upd_mod = _load_avs_updater_module()
-    if upd_mod is not None:
-        res = upd_mod.download_full_update(
-            ROOT_DIR, repo_slug=slug, include_bootstrap=include_bootstrap, github_token=gh_tok, offline_mode=False, log_fn=log_fn
-        )
-        APP_VERSION = detect_runtime_version()
-        log_fn(res.get("output") or res.get("error") or "[FULL OTA] Done.")
-        return bool(res.get("ok"))
-    # Unhydrated fallback: full sync including bootstrapper via existing Tree/Manifest engine
-    return sync_from_github_ota(repo_slug=slug, log_fn=log_fn, include_bootstrap=include_bootstrap)
-
-REQUIRED_RUNTIME_FILES = (
-    "assistant_server.py",
-    "ui_studio.html",
-    "aethervault_logo.svg",
-    "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf",
-    "locales/en.json",
-    "locales/es.json",
-    "avs/__init__.py",
-    "avs/platform_bridge.py",
-    "avs/toolbox.py",
-    "avs/workbench.py",
-    "avs/hardware_monitor.py",
-    "avs/contracts.py",
-    "avs/memory_graph.py",
-    "avs/referee.py",
-    "avs/tool_registry.py",
-    "avs/bridges.py",
-    "avs/turn_pipeline.py",
-    "avs/model_polish.py",
-    "avs/language_tools.py",
-    "avs/manual_assets.py",
-    "avs/cloud_sync.py",
-    "avs/cloud_files.py",
-    "avs/dlna_server.py",
-    "avs/fs_ops.py",
-    "avs/introspect.py",
-    "avs/web_explorer.py",
-    "avs/updater.py",
-    "avs/security.py",
-    "avs/coder.py",
-    "avs/api_gateway.py",
-    "avs/desktop_client.py",
-    "avs/context_crusher.py",
-    "avs/ui/studio.css",
-    "avs/ui/search.js",
-    "avs/ui/media.js",
-    "avs/ui/composer.js",
-    "avs/ui/explorer_player.js",
-    "avs/ui/cloud.js",
-    "avs/ui/telegram.js",
-)
+    res = sync_from_github_ota(repo_slug=repo_slug, log_fn=log_fn, include_bootstrap=include_bootstrap)
+    return bool(res.get("ok"))
 
 
-def ensure_runtime_hydrated(log_fn=print) -> bool:
-    """If launched as a bare bootstrapper or missing any required runtime/avs module, auto-hydrates via GitHub OTA."""
-    missing = [rel for rel in REQUIRED_RUNTIME_FILES if not (ROOT_DIR / rel).exists()]
-    if not missing:
+def relaunch_self(extra_args: Optional[List[str]] = None) -> None:
+    """Steam-style seamless self-relaunch when manager.py updates itself."""
+    args = [a for a in sys.argv[1:] if a != "--post-self-update"]
+    if extra_args:
+        for ea in extra_args:
+            if ea not in args:
+                args.append(ea)
+    args.append("--post-self-update")
+    cmd = [sys.executable, str(ROOT_DIR / "manager.py")] + args
+    if IS_WINDOWS:
+        subprocess.Popen(cmd, cwd=str(ROOT_DIR))
+        sys.exit(0)
+    else:
+        os.execv(sys.executable, cmd)
+
+
+# =============================================================================
+# 3. VIRTUAL ENVIRONMENT (.venv) & PACKAGE INSTALLER WITH LIVE PROGRESS
+# =============================================================================
+
+def check_missing_packages(py_exe: Path) -> Tuple[List[str], bool]:
+    """Returns (missing_core_pip_names, has_llama_cpp)."""
+    if not py_exe.exists():
+        return [p for p, _ in CORE_PACKAGES], False
+    check_code = (
+        "import importlib.util, json; "
+        f"mods = {json.dumps(CORE_PACKAGES)}; "
+        "miss = [pip_n for pip_n, imp_n in mods if importlib.util.find_spec(imp_n) is None]; "
+        "has_llama = importlib.util.find_spec('llama_cpp') is not None; "
+        "print(json.dumps({'miss': miss, 'llama': has_llama}))"
+    )
+    try:
+        out = subprocess.check_output([str(py_exe), "-c", check_code], text=True, encoding="utf-8", errors="replace", timeout=15, creationflags=(0x08000000 if IS_WINDOWS else 0)).strip()
+        d = json.loads(out.splitlines()[-1])
+        return list(d.get("miss") or []), bool(d.get("llama"))
+    except Exception:
+        return [p for p, _ in CORE_PACKAGES], False
+
+
+def _is_venv_relocated_or_broken(vpy: Path) -> bool:
+    if not vpy.exists():
         return True
-    log_fn(f"[BOOTSTRAPPER] Missing {len(missing)} runtime file(s) ({', '.join(missing[:4])}) -> auto-hydrating from GitHub OTA...")
-    sync_from_github_ota(log_fn=log_fn)
-    still_missing = [rel for rel in REQUIRED_RUNTIME_FILES if not (ROOT_DIR / rel).exists()]
-    if still_missing:
-        log_fn(f"[BOOTSTRAPPER ERROR] Still missing required files after OTA: {', '.join(still_missing)}")
+    try:
+        r = subprocess.run(
+            [str(vpy), "-c", "import sys; print(sys.prefix)"],
+            cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=6,
+            creationflags=(0x08000000 if IS_WINDOWS else 0),
+        )
+        if r.returncode != 0:
+            return True
+        reported = Path((r.stdout or "").strip()).resolve()
+        return reported != VENV_DIR.resolve()
+    except Exception:
+        return True
+
+
+def load_locked_requirements(lock_path: Optional[Path] = None) -> Dict[str, str]:
+    """Parses requirements.lock.txt into {normalized_pkg_name: full_specifier} (100% stdlib)."""
+    lp = Path(lock_path) if lock_path is not None else REQUIREMENTS_LOCK_PATH
+    out: Dict[str, str] = {}
+    if not lp.is_file():
+        return out
+    try:
+        for raw_ln in lp.read_text(encoding="utf-8", errors="ignore").splitlines():
+            ln = raw_ln.split("#", 1)[0].strip()
+            if not ln or ln.startswith("-"):
+                continue
+            m = re.match(r"^([A-Za-z0-9_.-]+)", ln)
+            if m:
+                key = m.group(1).lower().replace("_", "-")
+                out[key] = ln
+    except Exception:
+        pass
+    return out
+
+
+def resolve_locked_specs(pkg_names: List[str], lock_path: Optional[Path] = None) -> List[str]:
+    """Maps bare package names to pinned version specs from requirements.lock.txt when present."""
+    locked = load_locked_requirements(lock_path=lock_path)
+    out: List[str] = []
+    for p in (pkg_names or []):
+        k = str(p or "").strip().lower().replace("_", "-")
+        out.append(locked.get(k, str(p)))
+    return out
+
+
+def _run_pip(py_exe: Path, args: List[str], log_fn=print) -> int:
+    pip_cache = TEMP_CACHE / "pip_cache"
+    pip_cache.mkdir(parents=True, exist_ok=True)
+    pip_env = os.environ.copy()
+    pip_env["PIP_CACHE_DIR"] = str(pip_cache)
+    pip_env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    cmd = [str(py_exe), "-m", "pip"] + args
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(ROOT_DIR),
+        env=pip_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=(0x08000000 if IS_WINDOWS else 0),
+    )
+    if proc.stdout is not None:
+        for ln in proc.stdout:
+            s = ln.strip()
+            if s and any(k in s.lower() for k in ("collecting", "downloading", "installing", "successfully", "error", "warning", "requirement")):
+                log_fn(f"  [pip] {s[:120]}")
+    return int(proc.wait())
+
+
+def ensure_venv_and_packages(
+    prefer_vulkan: bool = True,
+    force_reinstall: bool = False,
+    log_fn: Callable[[str], None] = print,
+    progress_fn: Optional[Callable[[float, str], None]] = None,
+) -> Tuple[bool, Path]:
+    ensure_dirs()
+    vpy = get_venv_python()
+    running_from_venv = False
+    try:
+        running_from_venv = VENV_DIR.resolve() in Path(sys.executable).resolve().parents
+    except Exception:
+        running_from_venv = False
+
+    if vpy.exists() and _is_venv_relocated_or_broken(vpy):
+        if running_from_venv:
+            log_fn("[WARN] Currently running inside .venv — skipping folder wipe and repairing packages in-place.")
+        else:
+            log_fn("[PORTABLE] Detected moved USB/PC path for .venv — rebuilding cleanly from local stock_vault/wheels/...")
+            if progress_fn:
+                progress_fn(0.05, "Portable .venv relocated — healing environment for this PC...")
+            shutil.rmtree(VENV_DIR, ignore_errors=True)
+    if not vpy.exists():
+        if progress_fn:
+            progress_fn(0.08, "Creating portable Python .venv environment...")
+        log_fn("[VENV] Creating isolated portable .venv...")
+        rc = subprocess.run(
+            [str(get_console_python(prefer_venv=False)), "-m", "venv", str(VENV_DIR)],
+            cwd=str(ROOT_DIR),
+            creationflags=(0x08000000 if IS_WINDOWS else 0),
+        ).returncode
+        if rc != 0 or not vpy.exists():
+            log_fn("[VENV ERROR] Failed to create .venv. Falling back to host Python.")
+            return False, Path(sys.executable)
+
+    missing, has_llama = check_missing_packages(vpy)
+    if not force_reinstall and not missing and has_llama:
+        if progress_fn:
+            progress_fn(1.0, "Python environment & AI engine ready!")
+        return True, vpy
+
+    if progress_fn:
+        progress_fn(0.18, "Upgrading pip & wheel installer...")
+    _run_pip(vpy, ["install", "--upgrade", "pip", "wheel"], log_fn=log_fn)
+
+    to_install = [p for p, _ in CORE_PACKAGES] if force_reinstall else missing
+    if to_install:
+        offline_args = ["--find-links", str(WHEEL_STOCK)] if WHEEL_STOCK.exists() and any(WHEEL_STOCK.glob("*.whl")) else []
+        constraint_args = ["-c", str(REQUIREMENTS_LOCK_PATH)] if REQUIREMENTS_LOCK_PATH.is_file() else []
+        batch_size = 3
+        total_batches = max(1, (len(to_install) + batch_size - 1) // batch_size)
+        for bi in range(total_batches):
+            chunk = to_install[bi * batch_size:(bi + 1) * batch_size]
+            locked_chunk = resolve_locked_specs(chunk)
+            pct = 0.22 + 0.48 * (bi / total_batches)
+            if progress_fn:
+                progress_fn(pct, f"Installing core libraries: {', '.join(chunk)}...")
+            log_fn(f"[PIP] Installing: {', '.join(locked_chunk)}")
+            rc_b = _run_pip(vpy, ["install"] + constraint_args + offline_args + locked_chunk, log_fn=log_fn)
+            if rc_b != 0 and constraint_args:
+                log_fn("[PIP WARN] Retrying batch without lock constraint for local/offline wheel compatibility...")
+                _run_pip(vpy, ["install"] + offline_args + chunk, log_fn=log_fn)
+
+    if force_reinstall or not has_llama:
+        offline_args = ["--find-links", str(WHEEL_STOCK)] if WHEEL_STOCK.exists() and any(WHEEL_STOCK.glob("*.whl")) else []
+        installed_llama = False
+        if prefer_vulkan:
+            if progress_fn:
+                progress_fn(0.76, "Installing llama-cpp-python (Vulkan GPU acceleration)...")
+            log_fn("[AI ENGINE] Installing llama-cpp-python (Vulkan GPU wheel)...")
+            rc_vk = _run_pip(
+                vpy,
+                ["install", "--prefer-binary", "--extra-index-url", VULKAN_WHEEL_URL] + offline_args + ["llama-cpp-python"],
+                log_fn=log_fn,
+            )
+            installed_llama = (rc_vk == 0)
+        if not installed_llama:
+            if progress_fn:
+                progress_fn(0.86, "Installing llama-cpp-python (Safe CPU wheel)...")
+            log_fn("[AI ENGINE] Installing llama-cpp-python (Safe CPU wheel)...")
+            _run_pip(
+                vpy,
+                ["install", "--prefer-binary", "--extra-index-url", CPU_WHEEL_URL] + offline_args + ["llama-cpp-python"],
+                log_fn=log_fn,
+            )
+
+    if progress_fn:
+        progress_fn(1.0, "All packages installed & verified!")
+    return True, vpy
+
+
+# =============================================================================
+# 4. SERVER LIFECYCLE & CHROMIUM STANDALONE APP WINDOW LAUNCHER
+# =============================================================================
+
+def is_server_alive(port: int = SERVER_PORT, timeout: float = 1.2) -> bool:
+    for ep in ("/health/live", "/heartbeat"):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{ep}", timeout=timeout) as r:
+                if r.status == 200:
+                    return True
+        except Exception:
+            pass
+    return False
+
+
+def start_studio_server(log_fn: Callable[[str], None] = print) -> bool:
+    global _SERVER_PROC
+    if is_server_alive():
+        log_fn(f"[SERVER] AetherVault Studio already running on http://127.0.0.1:{SERVER_PORT}")
+        return True
+    srv_p = ROOT_DIR / "assistant_server.py"
+    if not srv_p.exists():
+        log_fn("[SERVER ERROR] assistant_server.py is missing! Run GitHub Sync first.")
         return False
+    py_exec = str(get_console_python(prefer_venv=True))
+    env = os.environ.copy()
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    env.setdefault("PYTHONUTF8", "1")
+    if IS_WINDOWS:
+        env.setdefault("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "1")
+    TEMP_CACHE.mkdir(parents=True, exist_ok=True)
+    boot_log_p = TEMP_CACHE / "server_boot.log"
+    boot_fh = None
+    try:
+        boot_fh = open(boot_log_p, "w", encoding="utf-8", errors="replace")
+    except Exception:
+        boot_fh = None
+    kwargs: Dict[str, Any] = {"cwd": str(ROOT_DIR), "env": env}
+    if boot_fh is not None:
+        kwargs["stdout"] = boot_fh
+        kwargs["stderr"] = subprocess.STDOUT
+    if IS_WINDOWS:
+        kwargs["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    log_fn(f"[SERVER] Booting assistant_server.py on port {SERVER_PORT} ({Path(py_exec).name})...")
+    try:
+        _SERVER_PROC = subprocess.Popen([py_exec, str(srv_p)], **kwargs)
+    finally:
+        if boot_fh is not None:
+            try:
+                boot_fh.close()
+            except Exception:
+                pass
     return True
 
 
-def cleanup_temp():
-    if TEMP_CACHE.exists():
-        shutil.rmtree(TEMP_CACHE, ignore_errors=True)
+def wait_for_server_ready(
+    timeout_sec: float = 40.0,
+    progress_fn: Optional[Callable[[float, str], None]] = None,
+) -> bool:
+    t0 = time.time()
+    while time.time() - t0 < timeout_sec:
+        if is_server_alive(timeout=1.0):
+            if progress_fn:
+                progress_fn(1.0, "AetherVault Studio online!")
+            return True
+        if _SERVER_PROC is not None and _SERVER_PROC.poll() is not None:
+            return False
+        if progress_fn:
+            frac = min(0.95, 0.15 + 0.80 * ((time.time() - t0) / max(1.0, timeout_sec)))
+            progress_fn(frac, "Warming SQLite Memory Core & FastAPI server...")
+        time.sleep(0.45)
+    return False
 
 
-# =====================================================================
-# NATIVE CROSS-PLATFORM DESKTOP GUI (tkinter, Dark AetherVault Theme)
-# =====================================================================
-def launch_desktop_gui(snap_info: str) -> bool:
+def _load_manager_locale_strings() -> Dict[str, str]:
+    """Loads localized manager strings from locales/ + custom_locales/ with automatic English fallback."""
     try:
-        import tkinter as tk
-        from tkinter import ttk, filedialog, simpledialog, messagebox
+        cfg = load_workspace_cfg()
+        lang = str(cfg.get("ui_language") or "en").strip().lower()
+        base = {}
+        en_p = ROOT_DIR / "locales" / "en.json"
+        if en_p.is_file():
+            base.update(dict((json.loads(en_p.read_text(encoding="utf-8")).get("manager")) or {}))
+        for folder in (ROOT_DIR / "locales", ROOT_DIR / "custom_locales"):
+            lp = folder / f"{lang}.json"
+            if lang != "en" and lp.is_file():
+                ov = json.loads(lp.read_text(encoding="utf-8"))
+                if isinstance(ov, dict) and isinstance(ov.get("manager"), dict):
+                    base.update(ov["manager"])
+        return {str(k): str(v) for k, v in base.items()}
     except Exception:
+        return {}
+
+
+def _find_chromium_binary() -> Optional[str]:
+    # 1. Respect configured portable_browser_path or user-dropped AVS_ROOT/portable_browser/ (Helium / Ungoogled Chromium / Brave)
+    try:
+        cfg = load_workspace_cfg()
+        raw_pb = str(cfg.get("portable_browser_path") or "").strip()
+        if raw_pb.startswith("${AVS_ROOT}"):
+            raw_pb = str((ROOT_DIR / raw_pb[len("${AVS_ROOT}"):].replace("\\", "/").lstrip("/")).resolve())
+        if raw_pb and Path(raw_pb).is_file():
+            return str(Path(raw_pb).resolve())
+        p_drop = ROOT_DIR / "portable_browser"
+        if p_drop.is_dir():
+            if IS_MACOS:
+                for app_d in sorted(p_drop.rglob("*.app")):
+                    mac_d = app_d / "Contents" / "MacOS"
+                    if mac_d.is_dir():
+                        for cand in sorted(mac_d.iterdir()):
+                            if cand.is_file() and os.access(cand, os.X_OK):
+                                return str(cand.resolve())
+            elif not IS_WINDOWS:
+                for ai in sorted(p_drop.rglob("*.AppImage")):
+                    if ai.is_file():
+                        return str(ai.resolve())
+            names = ("helium.exe", "chrome.exe", "brave.exe", "thorium.exe", "chromium.exe", "msedge.exe") if IS_WINDOWS else ("helium", "chrome", "brave", "chromium", "chromium-browser", "thorium")
+            for nm in names:
+                for hit in p_drop.rglob(nm):
+                    if hit.is_file():
+                        return str(hit.resolve())
+    except Exception:
+        pass
+    if IS_WINDOWS:
+        local = os.environ.get("LOCALAPPDATA", "")
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        cands = [
+            Path(pf) / "BraveSoftware/Brave-Browser/Application/brave.exe",
+            Path(pf86) / "BraveSoftware/Brave-Browser/Application/brave.exe",
+            Path(local) / "BraveSoftware/Brave-Browser/Application/brave.exe",
+            Path(pf86) / "Microsoft/Edge/Application/msedge.exe",
+            Path(pf) / "Microsoft/Edge/Application/msedge.exe",
+            Path(pf) / "Google/Chrome/Application/chrome.exe",
+            Path(pf86) / "Google/Chrome/Application/chrome.exe",
+            Path(local) / "Google/Chrome/Application/chrome.exe",
+        ]
+        for c in cands:
+            if c.exists():
+                return str(c)
+    elif IS_MACOS:
+        for app_p in (
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ):
+            if Path(app_p).exists():
+                return app_p
+    else:
+        for name in ("brave-browser", "brave", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"):
+            found = shutil.which(name)
+            if found:
+                return found
+    return None
+
+
+def open_studio_ui(force_browser: bool = False, force_app: bool = False, use_lan: bool = False) -> str:
+    host = get_local_lan_ip() if use_lan else "127.0.0.1"
+    url = f"http://{host}:{SERVER_PORT}"
+    cfg = load_workspace_cfg()
+    mode = "app" if force_app else ("browser" if force_browser else str(cfg.get("launch_mode") or "browser").strip().lower())
+    if mode == "app":
+        chrom = _find_chromium_binary()
+        if chrom:
+            prof = TEMP_CACHE / "chromium_app_profile"
+            prof.mkdir(parents=True, exist_ok=True)
+            cmd = [chrom, f"--app={url}", f"--user-data-dir={prof}", "--window-size=1380,860"]
+            try:
+                subprocess.Popen(cmd, cwd=str(ROOT_DIR))
+                return f"Standalone App Window ({Path(chrom).name})"
+            except Exception:
+                pass
+    webbrowser.open(url)
+    return f"Default Web Browser ({url})"
+
+
+# =============================================================================
+# 5. PORTABLE BACKUP, MODEL DOWNLOADER & STOCK VAULT HELPERS
+# =============================================================================
+
+def download_starter_model(repo_id: str, filename: str, log_fn=print, progress_fn=None) -> bool:
+    ensure_dirs()
+    dest = MODELS_DIR / filename
+    url = f"https://huggingface.co/{repo_id}/resolve/main/{filename}"
+    log_fn(f"[MODEL] Downloading {filename} from {repo_id}...")
+    req = urllib.request.Request(url, headers={"User-Agent": f"AetherVaultBootstrapper/{detect_runtime_version()}"})
+    tmp = dest.with_name(dest.name + ".part")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            t0 = time.time()
+            with open(tmp, "wb") as f:
+                while True:
+                    chunk = resp.read(1024 * 512)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    done += len(chunk)
+                    if total > 0 and progress_fn:
+                        mb_s = (done / (1024 * 1024)) / max(0.1, time.time() - t0)
+                        progress_fn(done / total, f"{filename}: {done/(1024*1024):.1f}/{total/(1024*1024):.1f} MB ({mb_s:.1f} MB/s)")
+        tmp.replace(dest)
+        log_fn(f"[MODEL OK] Saved {dest}")
+        return True
+    except Exception as exc:
+        log_fn(f"[MODEL ERROR] {exc}")
         return False
 
-    try:
-        root = tk.Tk()
-    except Exception:
-        return False
 
-    BG = "#0d0e12"
-    SIDEBAR = "#14151c"
-    PANEL = "#1b1d27"
+def export_portable_workspace_zip(include_keys: bool = False, log_fn=print) -> Optional[Path]:
+    ensure_dirs()
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    out_p = BACKUPS_DIR / f"AetherVault_Workspace_{stamp}.zip"
+    root_files = [
+        "memory_core.db", "workspace_config.json", "user_profile_card.json",
+        "telegram_stickers.json", "custom_skills.json", "custom_tools_config.json",
+        "glossary_index.json", "partner_evolution.json",
+        "strongbox.json", "strongbox_keys.enc", "strongbox_data.enc",
+    ]
+    if include_keys:
+        root_files.append("api_keys_vault.json")
+    dirs = [
+        PDF_DIR, MEM_DIR, CHAT_LOGS_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR,
+        CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, VAULT_FILES_DIR,
+        DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR,
+    ]
+    tmp_out = out_p.with_suffix(".zip.tmp")
+    log_fn(f"[EXPORT] Scanning workspace files into workspace_backups/{out_p.name} ...")
+    cnt = 0
+    try:
+        with zipfile.ZipFile(tmp_out, "w", zipfile.ZIP_DEFLATED) as zf:
+            for fn in root_files:
+                p = ROOT_DIR / fn
+                if p.exists() and p.is_file():
+                    try:
+                        zf.write(p, arcname=fn)
+                        cnt += 1
+                    except OSError:
+                        pass
+            for d in dirs:
+                if d.exists() and d.is_dir():
+                    for f in d.rglob("*"):
+                        try:
+                            if f.is_file() and "__pycache__" not in f.parts:
+                                zf.write(f, arcname=f.relative_to(ROOT_DIR).as_posix())
+                                cnt += 1
+                                if cnt % 75 == 0:
+                                    log_fn(f"  [EXPORT] Packed {cnt} files so far...")
+                        except OSError:
+                            continue
+        os.replace(str(tmp_out), str(out_p))
+        mb = round(out_p.stat().st_size / (1024 * 1024), 2) if out_p.exists() else 0.0
+        log_fn(f"[OK] Exported {cnt} file(s) ({mb} MB) -> workspace_backups/{out_p.name}")
+        return out_p
+    except Exception as exc:
+        try:
+            tmp_out.unlink(missing_ok=True)
+        except Exception:
+            pass
+        log_fn(f"[ERROR] Export failed: {exc}")
+        return None
+
+
+def import_portable_workspace_zip(zip_path: Path, log_fn=print) -> bool:
+    zp = Path(zip_path)
+    if not zp.exists():
+        log_fn(f"[IMPORT ERROR] File not found: {zp}")
+        return False
+    cnt = 0
+    with zipfile.ZipFile(zp, "r") as zf:
+        for name in zf.namelist():
+            if name.endswith("/") or ".." in name or name.startswith("/"):
+                continue
+            dest = (ROOT_DIR / name).resolve()
+            if ROOT_DIR not in dest.parents and dest != ROOT_DIR:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(zf.read(name))
+            cnt += 1
+    log_fn(f"[IMPORT OK] Restored {cnt} file(s) from {zp.name}")
+    return True
+
+
+def cache_offline_stock_wheels(log_fn=print) -> bool:
+    ensure_dirs()
+    vpy = get_venv_python()
+    if not vpy.exists():
+        log_fn("[STOCK] .venv not installed yet. Run Install/Repair first.")
+        return False
+    pkgs = resolve_locked_specs([p for p, _ in CORE_PACKAGES])
+    c_args = ["-c", str(REQUIREMENTS_LOCK_PATH)] if REQUIREMENTS_LOCK_PATH.is_file() else []
+    log_fn(f"[STOCK] Caching {len(pkgs)} pinned core wheels into stock_vault/wheels/...")
+    rc = _run_pip(vpy, ["download", "-d", str(WHEEL_STOCK)] + c_args + pkgs, log_fn=log_fn)
+    log_fn("[STOCK OK] Offline wheel cache updated!" if rc == 0 else f"[STOCK WARN] pip download exited {rc}")
+    return rc == 0
+
+
+# =============================================================================
+# 6. STEAM-STYLE GRAPHICAL SPLASH & CONTROL CENTER (tkinter stdlib GUI)
+# =============================================================================
+
+def _draw_avs_hex_badge(canvas, size: int = 58) -> None:
+    cx = cy = size / 2.0
+    r = size * 0.44
+    pts = [
+        cx, cy - r,
+        cx + r * 0.866, cy - r * 0.5,
+        cx + r * 0.866, cy + r * 0.5,
+        cx, cy + r,
+        cx - r * 0.866, cy + r * 0.5,
+        cx - r * 0.866, cy - r * 0.5,
+    ]
+    canvas.create_polygon(pts, fill="#1a1640", outline="#8b5cf6", width=2.4)
+    # Minimal luminous A apex inside hex
+    canvas.create_line(cx - r * 0.34, cy + r * 0.34, cx, cy - r * 0.38, cx + r * 0.34, cy + r * 0.34, fill="#e0f2fe", width=2.8, capstyle="round", joinstyle="round")
+    canvas.create_line(cx - r * 0.22, cy + r * 0.12, cx + r * 0.22, cy + r * 0.12, fill="#38bdf8", width=2.4, capstyle="round")
+
+
+def _apply_dark_ttk_theme(style) -> None:
+    """Configures sleek dark ttk scrollbars and progressbars (100% stdlib Tk)."""
+    try:
+        style.theme_use("clam")
+    except Exception:
+        pass
+    style.configure(
+        "Avs.Horizontal.TProgressbar",
+        troughcolor="#161926", background="#7c3aed", bordercolor="#252a3d",
+        lightcolor="#a78bfa", darkcolor="#6d28d9", thickness=12,
+    )
+    style.configure(
+        "Avs.Vertical.TScrollbar",
+        gripcount=0, background="#282d42", darkcolor="#282d42", lightcolor="#282d42",
+        troughcolor="#0e1018", bordercolor="#0e1018", arrowcolor="#94a3b8", width=10,
+    )
+    style.map("Avs.Vertical.TScrollbar", background=[("active", "#7c3aed"), ("pressed", "#6d28d9")])
+
+
+def _bind_hover(widget, normal_bg: str, hover_bg: str, normal_fg: Optional[str] = None, hover_fg: Optional[str] = None, accent_bar=None, bar_normal: Optional[str] = None, bar_hover: Optional[str] = None) -> None:
+    def _on_enter(_ev):
+        try:
+            widget.configure(bg=hover_bg)
+            if hover_fg is not None:
+                widget.configure(fg=hover_fg)
+            if accent_bar is not None and bar_hover is not None:
+                accent_bar.configure(bg=bar_hover)
+        except Exception:
+            pass
+
+    def _on_leave(_ev):
+        try:
+            widget.configure(bg=normal_bg)
+            if normal_fg is not None:
+                widget.configure(fg=normal_fg)
+            if accent_bar is not None and bar_normal is not None:
+                accent_bar.configure(bg=bar_normal)
+        except Exception:
+            pass
+
+    widget.bind("<Enter>", _on_enter, add="+")
+    widget.bind("<Leave>", _on_leave, add="+")
+
+
+def run_steam_splash(skip_update: bool = False, post_self_update: bool = False) -> str:
+    """
+    Polished graphical onboarding & boot splash:
+      1. First-time install (not hydrated): downloads full latest release automatically.
+      2. Already installed: checks for updates and ASKS the user before downloading.
+      3. Self-relaunches cleanly if manager.py updated.
+      4. Ensures portable .venv + packages, boots server, and opens Default Browser (or Manager).
+    Returns: "done" | "control_center" | "relaunch"
+    """
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
+    BG, PANEL, BTN_BG, BTN_HOV, ACCENT, CYAN, TEXT, MUTED = (
+        "#0b0c12", "#141724", "#1d2133", "#292f47", "#7c3aed", "#38bdf8", "#e5e7eb", "#94a3b8"
+    )
+    root = tk.Tk()
+    root.title("AetherVault Studio - Evergreen Bootstrapper")
+    root.configure(bg=BG)
+    root.resizable(False, False)
+
+    w, h = 560, 304
+    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+    root.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
+
+    style = ttk.Style()
+    _apply_dark_ttk_theme(style)
+
+    # Top 2px violet accent bar
+    tk.Frame(root, bg=ACCENT, height=2).pack(fill="x")
+
+    result_action = {"next": "done", "skip_upd": skip_update}
+    splash_alive = {"ok": True}
+    cancel_ev = threading.Event()
+
+    def _splash_after(ms: int, fn: Callable[[], None]) -> None:
+        if not splash_alive["ok"]:
+            return
+        try:
+            root.after(ms, fn)
+        except Exception:
+            splash_alive["ok"] = False
+
+    def _close_splash(next_action: Optional[str] = None) -> None:
+        if next_action is not None:
+            result_action["next"] = next_action
+        cancel_ev.set()
+        splash_alive["ok"] = False
+        try:
+            root.destroy()
+        except Exception:
+            pass
+
+    root.protocol("WM_DELETE_WINDOW", lambda: _close_splash("done"))
+    root.report_callback_exception = lambda et, ev, tb: ui_log(f"[ERROR] {et.__name__}: {ev}")
+
+    top = tk.Frame(root, bg=BG, padx=22, pady=16)
+    top.pack(fill="x")
+    cnv = tk.Canvas(top, width=58, height=58, bg=BG, highlightthickness=0)
+    cnv.pack(side="left", padx=(0, 14))
+    _draw_avs_hex_badge(cnv, 58)
+
+    titles = tk.Frame(top, bg=BG)
+    titles.pack(side="left", fill="x", expand=True)
+    rt_v = detect_runtime_version()
+    rt_c = detect_runtime_codename()
+    ver_badge = f"Runtime v{rt_v} {rt_c}".strip() if rt_v != "unhydrated" else "First-Time Setup"
+    tk.Label(titles, text="AETHERVAULT STUDIO", font=("Segoe UI", 15, "bold"), bg=BG, fg="#ffffff", anchor="w").pack(fill="x")
+    lbl_sub = tk.Label(titles, text=f"{BOOTSTRAPPER_TAG}  |  {ver_badge}", font=("Segoe UI", 9), bg=BG, fg="#a78bfa", anchor="w")
+    lbl_sub.pack(fill="x", pady=(2, 0))
+
+    mid = tk.Frame(root, bg=PANEL, padx=18, pady=15, highlightbackground="#252a3d", highlightthickness=1)
+    mid.pack(fill="x", padx=22, pady=(0, 12))
+
+    stage_var = tk.StringVar(value="Preparing AetherVault Studio...")
+    detail_var = tk.StringVar(value="Checking local installation & environment...")
+    pct_var = tk.StringVar(value="0%")
+
+    row_s = tk.Frame(mid, bg=PANEL)
+    row_s.pack(fill="x")
+    tk.Label(row_s, textvariable=stage_var, font=("Segoe UI", 10, "bold"), bg=PANEL, fg=TEXT, anchor="w").pack(side="left", fill="x", expand=True)
+    tk.Label(row_s, textvariable=pct_var, font=("Consolas", 10, "bold"), bg=PANEL, fg=CYAN).pack(side="right")
+
+    pbar = ttk.Progressbar(mid, style="Avs.Horizontal.TProgressbar", orient="horizontal", mode="determinate", maximum=100)
+    pbar.pack(fill="x", pady=(10, 7))
+    tk.Label(mid, textvariable=detail_var, font=("Consolas", 8), bg=PANEL, fg=MUTED, anchor="w").pack(fill="x")
+
+    log_frame = tk.Frame(root, bg=BG, padx=22)
+    log_txt = tk.Text(log_frame, height=8, bg="#080a10", fg="#cbd5e1", font=("Consolas", 8), relief="flat", wrap="word", padx=8, pady=6, highlightbackground="#252a3d", highlightthickness=1)
+    log_txt.pack(fill="both", expand=True)
+    log_visible = {"on": False}
+
+    def toggle_logs():
+        log_visible["on"] = not log_visible["on"]
+        if log_visible["on"]:
+            root.geometry(f"{w}x460+{(sw - w) // 2}+{(sh - 460) // 2}")
+            log_frame.pack(fill="both", expand=True, pady=(0, 10))
+            btn_log.config(text="▲ Hide Details")
+        else:
+            log_frame.pack_forget()
+            root.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
+            btn_log.config(text="▼ Show Details")
+
+    foot = tk.Frame(root, bg=BG, padx=22, pady=10)
+    foot.pack(fill="x", side="bottom")
+    btn_log = tk.Button(foot, text="▼ Show Details", command=toggle_logs, bg=BTN_BG, fg=TEXT, activebackground=BTN_HOV, activeforeground="#ffffff", relief="flat", padx=12, pady=6, font=("Segoe UI", 8), cursor="hand2")
+    btn_log.pack(side="left")
+    _bind_hover(btn_log, BTN_BG, BTN_HOV, TEXT, "#ffffff")
+
+    def open_cc():
+        _close_splash("control_center")
+
+    btn_mgr = tk.Button(foot, text="◈ Open Command Deck", command=open_cc, bg="#251d3f", fg="#c4b5fd", activebackground="#372863", activeforeground="#ffffff", relief="flat", padx=13, pady=6, font=("Segoe UI", 8, "bold"), cursor="hand2")
+    btn_mgr.pack(side="right")
+    _bind_hover(btn_mgr, "#251d3f", "#372863", "#c4b5fd", "#ffffff")
+
+    def skip_upd():
+        result_action["skip_upd"] = True
+        detail_var.set("Update check skipped by user...")
+
+    btn_skip = tk.Button(foot, text="Skip Check", command=skip_upd, bg=BTN_BG, fg=MUTED, activebackground=BTN_HOV, activeforeground=TEXT, relief="flat", padx=11, pady=6, font=("Segoe UI", 8), cursor="hand2")
+    btn_skip.pack(side="right", padx=(0, 8))
+    _bind_hover(btn_skip, BTN_BG, BTN_HOV, MUTED, TEXT)
+
+    def ui_log(msg: str) -> None:
+        def _do():
+            try:
+                log_txt.insert("end", str(msg) + "\n")
+                log_txt.see("end")
+            except Exception:
+                pass
+        _splash_after(0, _do)
+
+    def set_prog(overall_pct: float, stage: Optional[str] = None, detail: Optional[str] = None) -> None:
+        p_int = max(0, min(100, int(round(overall_pct * 100))))
+        def _do():
+            try:
+                pbar["value"] = p_int
+                pct_var.set(f"{p_int}%")
+                if stage is not None:
+                    stage_var.set(stage)
+                if detail is not None:
+                    detail_var.set(detail[:74])
+            except Exception:
+                pass
+        _splash_after(0, _do)
+
+    def ask_user_yesno(title: str, prompt_msg: str) -> bool:
+        if cancel_ev.is_set() or not splash_alive["ok"]:
+            return False
+        ev = threading.Event()
+        ans_box = {"yes": False}
+        def _ask():
+            try:
+                if splash_alive["ok"]:
+                    ans_box["yes"] = bool(messagebox.askyesno(title, prompt_msg, parent=root))
+            except Exception:
+                ans_box["yes"] = False
+            finally:
+                ev.set()
+        _splash_after(0, _ask)
+        while not ev.is_set() and not cancel_ev.is_set():
+            ev.wait(0.15)
+        return ans_box["yes"]
+
+    def worker() -> None:
+        try:
+            boot_stock_check(log_fn=ui_log)
+            cfg = load_workspace_cfg()
+            hydrated = is_runtime_hydrated()
+            auto_upd = bool(cfg.get("bootstrap_auto_update", True))
+
+            # STAGE 1: Hydrate fresh install OR check & ASK user before updating (0% -> 35%)
+            if not hydrated:
+                set_prog(0.05, "Step 1/3 · Downloading Latest Release", f"Hydrating full Studio from {get_configured_github_repo()}...")
+                res = sync_from_github_ota(
+                    include_bootstrap=True,
+                    log_fn=ui_log,
+                    progress_fn=lambda f, d: set_prog(0.05 + 0.30 * f, None, d),
+                )
+                if cancel_ev.is_set():
+                    return
+                if not res.get("ok"):
+                    set_prog(0.0, "Download Failed — Open Details", res.get("summary", "Check internet connection."))
+                    _splash_after(0, lambda: (toggle_logs() if not log_visible["on"] else None))
+                    return
+                if res.get("manager_updated") and not post_self_update:
+                    set_prog(0.35, "Updating Bootstrapper...", "Restarting into newly updated manager.py...")
+                    time.sleep(0.5)
+                    _splash_after(0, lambda: _close_splash("relaunch"))
+                    return
+            elif auto_upd and not result_action["skip_upd"] and not post_self_update:
+                set_prog(0.08, "Step 1/3 · Checking for Updates", f"Checking {get_configured_github_repo()}...")
+                chk = check_for_updates(include_bootstrap=True)
+                if chk.get("ok") and chk.get("update_available") and not chk.get("local_ahead"):
+                    if result_action["next"] == "control_center":
+                        return
+                    loc_v = chk.get("local_version", "?")
+                    rem_v = chk.get("remote_version", "?")
+                    rem_c = chk.get("remote_codename", "")
+                    chg_n = int(chk.get("total_changes") or 0)
+                    notes = str(chk.get("release_notes") or "").strip()[:360]
+                    set_prog(0.16, f"Update Available: v{rem_v} {rem_c}", "Waiting for your confirmation...")
+                    prompt_body = (
+                        f"A newer version of AetherVault Studio is available!\n\n"
+                        f"Installed:  v{loc_v}\n"
+                        f"Available:  v{rem_v} {rem_c} ({chg_n} file(s) changed)\n"
+                        + (f"\nHighlights:\n{notes}\n" if notes else "")
+                        + "\nWould you like to download and install this update now?"
+                    )
+                    if ask_user_yesno("AetherVault Studio - Update Available", prompt_body):
+                        set_prog(0.18, f"Step 1/3 · Installing v{rem_v}", "Downloading verified GitHub update...")
+                        res = sync_from_github_ota(
+                            include_bootstrap=True,
+                            log_fn=ui_log,
+                            progress_fn=lambda f, d: set_prog(0.18 + 0.17 * f, None, d),
+                        )
+                        if cancel_ev.is_set():
+                            return
+                        if res.get("manager_updated"):
+                            set_prog(0.35, "Bootstrapper Updated!", "Seamlessly restarting into new manager.py...")
+                            time.sleep(0.6)
+                            _splash_after(0, lambda: _close_splash("relaunch"))
+                            return
+                    else:
+                        ui_log(f"[UPDATE] Skipped v{rem_v} by user — continuing with v{loc_v}.")
+                        set_prog(0.32, "Step 1/3 · Update Skipped", f"Continuing with installed v{loc_v}...")
+                else:
+                    ui_log(chk.get("summary") or "Runtime verified.")
+                    set_prog(0.32, "Step 1/3 · Runtime Up to Date", f"Installed v{detect_runtime_version()} {detect_runtime_codename()}")
+            else:
+                set_prog(0.30, "Step 1/3 · Runtime Verified", f"Installed v{detect_runtime_version()} {detect_runtime_codename()}")
+
+            if cancel_ev.is_set():
+                return
+            new_v, new_c = detect_runtime_version(), detect_runtime_codename()
+            _splash_after(0, lambda: lbl_sub.config(text=f"{BOOTSTRAPPER_TAG}  |  Runtime v{new_v} {new_c}".strip()))
+
+            # STAGE 2: Ensure portable .venv + packages (35% -> 75%)
+            set_prog(0.38, "Step 2/3 · Verifying Python Environment", "Checking .venv & core AI libraries...")
+            ok_venv, _ = ensure_venv_and_packages(
+                prefer_vulkan=True,
+                log_fn=ui_log,
+                progress_fn=lambda f, d: set_prog(0.38 + 0.37 * f, None, d),
+            )
+            if not ok_venv:
+                ui_log("[WARN] Continuing with host Python interpreter.")
+
+            if cancel_ev.is_set():
+                return
+            # STAGE 3: Boot FastAPI server & open Studio (75% -> 100%)
+            set_prog(0.78, "Step 3/3 · Launching AetherVault Studio", f"Starting local engine on port {SERVER_PORT}...")
+            if not start_studio_server(log_fn=ui_log):
+                set_prog(0.78, "Server Launch Failed", "Open Command Deck or Details to inspect.")
+                _splash_after(0, lambda: (toggle_logs() if not log_visible["on"] else None))
+                return
+
+            ready = wait_for_server_ready(
+                timeout_sec=42.0,
+                progress_fn=lambda f, d: set_prog(0.80 + 0.18 * f, None, d),
+            )
+            if cancel_ev.is_set():
+                return
+            if not ready:
+                set_prog(0.95, "Server Starting Slowly", "Opening Command Deck so you can monitor boot logs...")
+                time.sleep(0.7)
+                _splash_after(0, lambda: _close_splash("control_center"))
+                return
+
+            if bool(load_workspace_cfg().get("manager_on_launch", True)):
+                set_prog(1.0, "AetherVault Studio Ready!", "Opening Studio in Browser & keeping Command Deck in background...")
+                time.sleep(0.35)
+                _splash_after(0, lambda: _close_splash("control_center_bg"))
+                return
+            opened_via = open_studio_ui()
+            set_prog(1.0, "AetherVault Studio Ready!", f"Opened in {opened_via}")
+            time.sleep(0.8)
+            _splash_after(0, lambda: _close_splash("done"))
+        except Exception as exc:
+            if cancel_ev.is_set():
+                return
+            ui_log(f"[BOOTSTRAP ERROR] {exc}")
+            set_prog(0.0, "Setup Interrupted", str(exc))
+            _splash_after(0, lambda: (toggle_logs() if not log_visible["on"] else None))
+
+    threading.Thread(target=worker, daemon=True).start()
+    root.mainloop()
+    return result_action["next"]
+
+
+def run_control_center_gui(auto_open_studio: bool = False) -> None:
+    """AetherVault Compass Command Deck — Polished 100% Stdlib Cross-Platform Bootstrapper & Control Center."""
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+
+    BG = "#0a0b11"
+    HEADER = "#11131e"
+    CARD = "#141724"
+    BORDER = "#24293d"
+    BTN_BG = "#1a1e2f"
+    BTN_HOV = "#252b42"
     ACCENT = "#7c3aed"
     ACCENT_HOV = "#6d28d9"
+    DANGER_BG = "#2e1520"
+    DANGER_HOV = "#471b2d"
     CYAN = "#38bdf8"
-    GREEN = "#10b981"
-    YELLOW = "#f59e0b"
+    AMBER = "#f59e0b"
     TEXT = "#e5e7eb"
-    MUTED = "#9ca3af"
+    MUTED = "#94a3b8"
 
-    root.title(f"AetherVault Studio — Bootstrapper & Control Center (Runtime v{APP_VERSION})")
-    root.geometry("920x640")
-    root.minsize(820, 560)
+    root = tk.Tk()
+    rt_v, rt_c = detect_runtime_version(), detect_runtime_codename()
+    root.title(f"AetherVault Studio - {rt_c or 'Compass'} Command Deck (v{rt_v} {rt_c})")
+    root.geometry("1040x700")
+    root.minsize(900, 580)
     root.configure(bg=BG)
 
-    server_proc_holder = {"proc": None}
+    style = ttk.Style()
+    _apply_dark_ttk_theme(style)
 
-    def ui_log(msg: str):
-        def _append():
-            log_text.configure(state="normal")
-            log_text.insert("end", str(msg) + "\n")
-            log_text.see("end")
-            log_text.configure(state="disabled")
-        root.after(0, _append)
+    # Top 2px violet accent bar
+    tk.Frame(root, bg=ACCENT, height=2).pack(fill="x")
 
-    def refresh_badges():
-        vpy = get_venv_python()
-        ggufs = list(MODELS_DIR.glob("*.gguf")) if MODELS_DIR.exists() else []
-        flag_p = VENV_DIR / "engine_mode.flag"
-        eng = flag_p.read_text(encoding="utf-8", errors="ignore").strip().upper() if flag_p.exists() else "AUTO"
-        lan_ip = get_local_ip()
-        venv_lbl.configure(text=f".venv: {'READY' if vpy.exists() else 'NOT CREATED'}", fg=GREEN if vpy.exists() else YELLOW)
-        models_lbl.configure(text=f"Models: {len(ggufs)} GGUF(s)")
-        engine_lbl.configure(text=f"Engine: {eng}")
-        ver_now = detect_runtime_version()
-        root.title(f"AetherVault Studio — Bootstrapper & Control Center (Runtime v{ver_now})")
-        hdr_title_lbl.configure(text=f"AETHERVAULT STUDIO — BOOTSTRAPPER  (Runtime v{ver_now})")
-        url_lbl.configure(text=f"Desktop: http://127.0.0.1:{SERVER_PORT}  |  LAN: http://{lan_ip}:{SERVER_PORT}")
-
-    def run_bg(task_name: str, fn):
-        def _worker():
-            ui_log(f"\n--- {task_name} ---")
-            try:
-                fn()
-            except Exception as e:
-                ui_log(f"[ERROR] {e}")
-            finally:
-                root.after(0, refresh_badges)
-        threading.Thread(target=_worker, daemon=True).start()
-
-    # Header Banner
-    hdr = tk.Frame(root, bg=SIDEBAR, padx=16, pady=12, highlightbackground="#2b2e3d", highlightthickness=1)
+    # Header bar
+    hdr = tk.Frame(root, bg=HEADER, padx=18, pady=12, highlightbackground=BORDER, highlightthickness=1)
     hdr.pack(fill="x")
-    hdr_title_lbl = tk.Label(hdr, text=f"AETHERVAULT STUDIO — BOOTSTRAPPER  (Runtime v{APP_VERSION})", font=("Segoe UI", 14, "bold"), bg=SIDEBAR, fg="#ffffff")
-    hdr_title_lbl.pack(anchor="w")
-    tk.Label(hdr, text=f"Made with <3 in Argentina by Enzeru  |  {platform.system()} ({platform.machine()})  |  Python {platform.python_version()}",
-             font=("Segoe UI", 9), bg=SIDEBAR, fg=MUTED).pack(anchor="w", pady=(2, 6))
+    cnv = tk.Canvas(hdr, width=48, height=48, bg=HEADER, highlightthickness=0)
+    cnv.pack(side="left", padx=(0, 14))
+    _draw_avs_hex_badge(cnv, 48)
 
-    # Status Pills Row
-    pills = tk.Frame(hdr, bg=SIDEBAR)
-    pills.pack(fill="x")
-    venv_lbl = tk.Label(pills, text=".venv: ...", font=("Consolas", 9, "bold"), bg=PANEL, fg=GREEN, padx=8, pady=3)
-    venv_lbl.pack(side="left", padx=(0, 6))
-    models_lbl = tk.Label(pills, text="Models: ...", font=("Consolas", 9, "bold"), bg=PANEL, fg=CYAN, padx=8, pady=3)
-    models_lbl.pack(side="left", padx=(0, 6))
-    engine_lbl = tk.Label(pills, text="Engine: ...", font=("Consolas", 9, "bold"), bg=PANEL, fg="#c084fc", padx=8, pady=3)
-    engine_lbl.pack(side="left", padx=(0, 6))
-    tk.Label(pills, text=f"Golden Sync: {snap_info}", font=("Consolas", 9), bg=PANEL, fg=TEXT, padx=8, pady=3).pack(side="left")
+    hdr_mid = tk.Frame(hdr, bg=HEADER)
+    hdr_mid.pack(side="left", fill="x", expand=True)
+    tk.Label(hdr_mid, text="AETHERVAULT STUDIO  ·  ARIES COMMAND DECK", font=("Segoe UI", 13, "bold"), bg=HEADER, fg="#ffffff").pack(anchor="w")
 
-    url_lbl = tk.Label(hdr, text="", font=("Consolas", 9), bg=SIDEBAR, fg=CYAN)
-    url_lbl.pack(anchor="w", pady=(6, 0))
+    lan_url = f"http://{get_local_lan_ip()}:{SERVER_PORT}"
+    local_url = f"http://127.0.0.1:{SERVER_PORT}"
+    lbl_meta = tk.Label(
+        hdr_mid,
+        text=f"Runtime v{rt_v} {rt_c}  |  {platform.system()} ({platform.machine()})  |  Python {platform.python_version()}",
+        font=("Segoe UI", 8), bg=HEADER, fg="#a78bfa",
+    )
+    lbl_meta.pack(anchor="w", pady=(1, 4))
 
-    # Main Split Body: Left Actions + Right Live Log Console
+    url_row = tk.Frame(hdr_mid, bg=HEADER)
+    url_row.pack(anchor="w")
+
+    def _copy_url(label: str, url_s: str) -> None:
+        try:
+            root.clipboard_clear()
+            root.clipboard_append(url_s)
+            ui_log(f"[COPIED] {label} URL copied to clipboard: {url_s}")
+        except Exception:
+            ui_log(f"[URL] {label}: {url_s}")
+
+    pill_loc = tk.Button(url_row, text=f"Local: {local_url}", command=lambda: _copy_url("Localhost", local_url), bg="#181c2c", fg="#cbd5e1", activebackground="#252b42", activeforeground="#ffffff", relief="flat", padx=8, pady=2, font=("Consolas", 8), cursor="hand2")
+    pill_loc.pack(side="left", padx=(0, 6))
+    _bind_hover(pill_loc, "#181c2c", "#252b42", "#cbd5e1", "#ffffff")
+
+    pill_lan = tk.Button(url_row, text=f"LAN: {lan_url}", command=lambda: _copy_url("LAN", lan_url), bg="#181c2c", fg="#7dd3fc", activebackground="#252b42", activeforeground="#ffffff", relief="flat", padx=8, pady=2, font=("Consolas", 8), cursor="hand2")
+    pill_lan.pack(side="left")
+    _bind_hover(pill_lan, "#181c2c", "#252b42", "#7dd3fc", "#ffffff")
+
+    hdr_right = tk.Frame(hdr, bg=HEADER)
+    hdr_right.pack(side="right", anchor="center")
+
+    status_pill = tk.Label(hdr_right, text="● CHECKING...", font=("Consolas", 9, "bold"), bg="#1b1f30", fg=MUTED, padx=11, pady=5)
+    status_pill.pack(anchor="e")
+
+    upd_badge_btn = tk.Button(
+        hdr_right, text="", bg="#3b2608", fg="#fde68a",
+        activebackground="#593a0c", activeforeground="#ffffff",
+        relief="flat", padx=10, pady=3, font=("Segoe UI", 8, "bold"), cursor="hand2",
+    )
+    _bind_hover(upd_badge_btn, "#3b2608", "#593a0c", "#fde68a", "#ffffff")
+
+    # Main Split Body
     body = tk.Frame(root, bg=BG, padx=14, pady=12)
     body.pack(fill="both", expand=True)
 
-    left = tk.Frame(body, bg=BG, width=320)
-    left.pack(side="left", fill="y", padx=(0, 12))
-    left.pack_propagate(False)
+    # Left Scrollable Command Deck with smooth Mouse-Wheel support + Dark ttk Scrollbar
+    left_wrap = tk.Frame(body, bg=BG, width=342)
+    left_wrap.pack(side="left", fill="y", padx=(0, 14))
+    left_wrap.pack_propagate(False)
 
-    def make_btn(text, cmd, bg_c=PANEL, fg_c=TEXT, bold=False):
+    left_cnv = tk.Canvas(left_wrap, bg=BG, highlightthickness=0, bd=0)
+    left_sb = ttk.Scrollbar(left_wrap, orient="vertical", command=left_cnv.yview, style="Avs.Vertical.TScrollbar")
+    left = tk.Frame(left_cnv, bg=BG)
+    left.bind("<Configure>", lambda _e: left_cnv.configure(scrollregion=left_cnv.bbox("all")))
+    left_win = left_cnv.create_window((0, 0), window=left, anchor="nw")
+    left_cnv.bind("<Configure>", lambda e: left_cnv.itemconfig(left_win, width=e.width))
+    left_cnv.configure(yscrollcommand=left_sb.set)
+    left_cnv.pack(side="left", fill="both", expand=True)
+    left_sb.pack(side="right", fill="y", padx=(4, 0))
+
+    def _on_sidebar_wheel(ev):
+        try:
+            if getattr(ev, "num", None) == 4:
+                left_cnv.yview_scroll(-3, "units")
+            elif getattr(ev, "num", None) == 5:
+                left_cnv.yview_scroll(3, "units")
+            elif getattr(ev, "delta", 0):
+                step = -1 * int(ev.delta / 120) if abs(ev.delta) >= 120 else (-1 if ev.delta > 0 else 1)
+                left_cnv.yview_scroll(step * 2, "units")
+        except Exception:
+            pass
+
+    def _bind_wheel(_ev):
+        left_cnv.bind_all("<MouseWheel>", _on_sidebar_wheel)
+        left_cnv.bind_all("<Button-4>", _on_sidebar_wheel)
+        left_cnv.bind_all("<Button-5>", _on_sidebar_wheel)
+
+    def _unbind_wheel(_ev):
+        left_cnv.unbind_all("<MouseWheel>")
+        left_cnv.unbind_all("<Button-4>")
+        left_cnv.unbind_all("<Button-5>")
+
+    left_wrap.bind("<Enter>", _bind_wheel)
+    left_wrap.bind("<Leave>", _unbind_wheel)
+
+    # Right Diagnostics & Live Console Panel
+    right = tk.Frame(body, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
+    right.pack(side="right", fill="both", expand=True)
+
+    log_hdr = tk.Frame(right, bg=HEADER, padx=12, pady=8)
+    log_hdr.pack(fill="x")
+    tk.Label(log_hdr, text="▸ LIVE COMMAND OUTPUT & DIAGNOSTICS CONSOLE", font=("Segoe UI", 8, "bold"), bg=HEADER, fg="#cbd5e1").pack(side="left")
+
+    btn_clr = tk.Button(log_hdr, text="✕ Clear", command=lambda: log_box.delete("1.0", "end"), bg=BTN_BG, fg=MUTED, activebackground=BTN_HOV, activeforeground="#ffffff", relief="flat", padx=9, pady=2, font=("Segoe UI", 8), cursor="hand2")
+    btn_clr.pack(side="right")
+    _bind_hover(btn_clr, BTN_BG, BTN_HOV, MUTED, "#ffffff")
+
+    log_body = tk.Frame(right, bg="#07090f")
+    log_body.pack(fill="both", expand=True)
+
+    log_sb = ttk.Scrollbar(log_body, orient="vertical", style="Avs.Vertical.TScrollbar")
+    log_box = tk.Text(
+        log_body, bg="#07090f", fg="#d1d5db", insertbackground="#38bdf8",
+        font=("Consolas", 9), relief="flat", wrap="word", padx=12, pady=10,
+        yscrollcommand=log_sb.set, selectbackground="#3b2f63", selectforeground="#ffffff",
+    )
+    log_sb.config(command=log_box.yview)
+    log_box.pack(side="left", fill="both", expand=True)
+    log_sb.pack(side="right", fill="y")
+
+    # Color tags for console readability
+    log_box.tag_config("ok", foreground="#34d399")
+    log_box.tag_config("warn", foreground="#fbbf24")
+    log_box.tag_config("err", foreground="#f87171")
+    log_box.tag_config("hdr", foreground="#c4b5fd", font=("Consolas", 10, "bold"))
+    log_box.tag_config("cmd", foreground="#38bdf8", font=("Consolas", 9, "bold"))
+    log_box.tag_config("dim", foreground="#94a3b8")
+
+    def _tag_for_line(s: str) -> str:
+        u = s.strip().upper()
+        if u.startswith("==="):
+            return "hdr"
+        if u.startswith("> "):
+            return "cmd"
+        if any(k in u for k in ("[OK]", "[PASS", "[BOOTSTRAP OK]", "[READY]", "[RESTORED]", "[CLEAN]", "[COPIED]", "ALL 7 SMOKE CHECKS PASSED")):
+            return "ok"
+        if any(k in u for k in ("[ERROR]", "[FAIL", "[TERMINAL ERR]", "TRACEBACK", "EXCEPTION", "ERR-")):
+            return "err"
+        if any(k in u for k in ("[WARN]", "[UPDATE]", "[STOP]", "[PREF]")):
+            return "warn"
+        if u.startswith("TIP:"):
+            return "dim"
+        return ""
+
+    _window_alive = {"ok": True}
+
+    def _safe_after(ms: int, fn: Callable[[], None]) -> None:
+        if not _window_alive["ok"]:
+            return
+        try:
+            root.after(ms, fn)
+        except Exception:
+            _window_alive["ok"] = False
+
+    def _on_close_deck() -> None:
+        _window_alive["ok"] = False
+        try:
+            root.destroy()
+        except Exception:
+            pass
+
+    root.protocol("WM_DELETE_WINDOW", _on_close_deck)
+    def _tk_cb_err(et, ev, tb):
+        ui_log(f"[ERROR] UI callback error: {et.__name__}: {ev}")
+    root.report_callback_exception = _tk_cb_err
+
+    def ui_log(msg: str) -> None:
+        def _add():
+            try:
+                for ln in str(msg).splitlines() or [""]:
+                    tg = _tag_for_line(ln)
+                    if tg:
+                        log_box.insert("end", ln + "\n", tg)
+                    else:
+                        log_box.insert("end", ln + "\n")
+                log_box.see("end")
+            except Exception:
+                pass
+        _safe_after(0, _add)
+
+    def _safe_call(fn: Callable[[], None]) -> None:
+        try:
+            fn()
+        except Exception as exc:
+            ui_log(f"[ERROR] {exc}")
+
+    def run_bg(title: str, fn: Callable[[], None]) -> None:
+        ui_log(f"\n=== {title} ===")
+        threading.Thread(target=lambda: _safe_call(fn), daemon=True).start()
+
+    def refresh_status_pill() -> None:
+        if not _window_alive["ok"]:
+            return
+        def _probe():
+            alive = is_server_alive(timeout=0.45)
+            cfg = load_workspace_cfg()
+            lm = str(cfg.get("launch_mode") or "browser").lower()
+            def _apply():
+                if not _window_alive["ok"]:
+                    return
+                try:
+                    if alive:
+                        status_pill.config(text=f"● ENGINE ONLINE ({lm.upper()})", bg="#064e3b", fg="#6ee7b7")
+                    else:
+                        status_pill.config(text=f"● ENGINE STANDBY ({lm.upper()})", bg="#1f1722", fg="#fda4af")
+                except Exception:
+                    pass
+                _safe_after(3500, refresh_status_pill)
+            _safe_after(0, _apply)
+        threading.Thread(target=_probe, daemon=True).start()
+
+    # Grouped section cards with hoverable accent-bar buttons
+    def add_section_card(title: str) -> tk.Frame:
+        card = tk.Frame(left, bg=CARD, highlightbackground=BORDER, highlightthickness=1, padx=8, pady=8)
+        card.pack(fill="x", pady=(0, 10))
+        tk.Label(card, text=f"▸ {title.upper()}", font=("Segoe UI", 8, "bold"), bg=CARD, fg=CYAN, anchor="w").pack(fill="x", padx=2, pady=(0, 6))
+        return card
+
+    def make_btn(parent: tk.Frame, glyph: str, text: str, cmd: Callable[[], None], variant: str = "default") -> tk.Button:
+        if variant == "accent":
+            nbg, hbg, nfg, hfg, b_norm, b_hov = ACCENT, ACCENT_HOV, "#ffffff", "#ffffff", "#c4b5fd", "#ffffff"
+        elif variant == "danger":
+            nbg, hbg, nfg, hfg, b_norm, b_hov = DANGER_BG, DANGER_HOV, "#fca5a5", "#ffffff", "#ef4444", "#f87171"
+        else:
+            nbg, hbg, nfg, hfg, b_norm, b_hov = BTN_BG, BTN_HOV, TEXT, "#ffffff", "#2c334d", CYAN
+
+        row = tk.Frame(parent, bg=nbg)
+        row.pack(fill="x", pady=2)
+        bar = tk.Frame(row, bg=b_norm, width=3)
+        bar.pack(side="left", fill="y")
         b = tk.Button(
-            left, text=text, command=cmd,
-            bg=bg_c, fg=fg_c, activebackground=ACCENT_HOV, activeforeground="#ffffff",
-            relief="flat", bd=0, padx=10, pady=8, anchor="w", cursor="hand2",
-            font=("Segoe UI", 9, "bold" if bold else "normal")
+            row, text=f"{glyph}  {text}", command=cmd,
+            bg=nbg, fg=nfg, activebackground=hbg, activeforeground=hfg,
+            relief="flat", anchor="w", padx=10, pady=7,
+            font=("Segoe UI", 9, "bold" if variant == "accent" else "normal"),
+            cursor="hand2", bd=0, highlightthickness=0,
         )
-        b.pack(fill="x", pady=3)
+        b.pack(side="left", fill="x", expand=True)
+        bar.bind("<Button-1>", lambda _e: cmd())
+        _bind_hover(b, nbg, hbg, nfg, hfg, accent_bar=bar, bar_normal=b_norm, bar_hover=b_hov)
         return b
 
-    def on_launch_server():
-        active_port_box["port"] = _get_active_daemon_port(active_port_box["port"])
-        if _is_server_alive(active_port_box["port"]):
-            ui_log(f"[CLIENT] AetherVault Daemon is already running at http://127.0.0.1:{active_port_box['port']} — reopening app window...")
-            _open_studio_client(f"http://127.0.0.1:{active_port_box['port']}", log_fn=ui_log)
-            return
-        def _task():
-            if not ensure_runtime_hydrated(log_fn=ui_log):
+    def do_launch(force_browser: bool = False, force_app: bool = False, use_lan: bool = False):
+        def _go():
+            if not start_studio_server(log_fn=ui_log):
                 return
-            maybe_auto_update_before_launch(log_fn=ui_log)
-            vpy = ensure_environment(log_fn=ui_log, force_install=False)
-            _ensure_portable_chromium_if_needed(log_fn=ui_log)
-            srv = ROOT_DIR / "assistant_server.py"
-            if not check_python_syntax(srv, log_fn=ui_log):
-                return
-            active_port = find_available_port(SERVER_PORT)
-            if active_port != SERVER_PORT:
-                ui_log(f"[PORT AUTO-RECOVERY] Port {SERVER_PORT} busy -> switched to {active_port}")
-            active_port_box["port"] = active_port
-            cfg = _read_workspace_cfg_safe()
-            use_daemon = bool(cfg.get("background_daemon", True))
-            threading.Thread(target=_auto_open_browser_when_ready, args=(active_port, 35.0, ui_log), daemon=True).start()
-            if use_daemon:
-                start_server_detached_daemon(vpy, srv, active_port, log_fn=ui_log)
-                return
-            env = os.environ.copy()
-            env["PIP_CACHE_DIR"] = str(ROOT_DIR / "pip_cache")
-            env["HF_HOME"] = str(ROOT_DIR / "hf_cache")
-            env["PYTHONUNBUFFERED"] = "1"
-            env["PYTHONIOENCODING"] = "utf-8"
-            env["PYTHONUTF8"] = "1"
-            env["AVS_PORT"] = str(active_port)
-            ui_log(f"[LAUNCH] Starting AetherVault Studio at http://127.0.0.1:{active_port} ...")
-            proc = subprocess.Popen(
-                [str(vpy), "-u", str(srv)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, env=env
-            )
-            server_proc_holder["proc"] = proc
-            if proc.stdout:
-                for line in proc.stdout:
-                    ui_log(line.rstrip())
-            ui_log(f"[SERVER] Process exited with code {proc.wait()}.")
-        run_bg("Launch AetherVault Server", _task)
-
-    def on_stop_server():
-        p = server_proc_holder.get("proc")
-        if p and p.poll() is None:
-            p.terminate()
-            ui_log("[SERVER] Sent terminate signal to AetherVault Server.")
-        elif _stop_background_daemon(_get_active_daemon_port(active_port_box["port"]), log_fn=ui_log):
-            pass
-        else:
-            ui_log("[INFO] No active server process running from this window.")
-
-    def on_download_model():
-        win = tk.Toplevel(root)
-        win.title(f"Quick Model Downloader (1-{len(QUICK_MODELS) + 1})")
-        win.geometry("620x440")
-        win.configure(bg=BG)
-        tk.Label(win, text="Select a Starter, Coder, or Gemma 4 GGUF Model:", font=("Segoe UI", 10, "bold"), bg=BG, fg=TEXT).pack(anchor="w", padx=12, pady=8)
-        lb = tk.Listbox(win, bg=PANEL, fg=TEXT, selectbackground=ACCENT, font=("Consolas", 9), height=12, bd=0, highlightthickness=1)
-        for idx, (lbl, _, _) in enumerate(QUICK_MODELS, 1):
-            lb.insert("end", f"[{idx:2d}] {lbl}")
-        lb.insert("end", f"[{len(QUICK_MODELS) + 1:2d}] Custom Hugging Face Repo + .gguf Filename")
-        lb.pack(fill="both", expand=True, padx=12, pady=4)
-
-        def _start_dl():
-            sel = lb.curselection()
-            if not sel:
-                return
-            i = sel[0]
-            if i == len(QUICK_MODELS):
-                repo = simpledialog.askstring("Custom HF Repo", "Hugging Face Repo ID (e.g. unsloth/gemma-4-E4B-it-GGUF):", parent=win)
-                fname = simpledialog.askstring("Custom GGUF File", "Exact .gguf Filename:", parent=win)
-                if not repo or not fname:
-                    return
+            if wait_for_server_ready(35.0):
+                via = open_studio_ui(force_browser=force_browser, force_app=force_app, use_lan=use_lan)
+                ui_log(f"[OK] Studio opened in {via}")
             else:
-                _, repo, fname = QUICK_MODELS[i]
+                ui_log("[ERROR] Server did not become ready in time.")
+                bl = TEMP_CACHE / "server_boot.log"
+                if bl.exists():
+                    tail = bl.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]
+                    if tail:
+                        ui_log("--- server_boot.log (last 15 lines) ---")
+                        ui_log("\n".join(tail))
+        run_bg("Launch & Open AetherVault Studio", _go)
+
+    def do_stop_server():
+        def _go():
+            if not is_server_alive():
+                ui_log("[OK] Server is already stopped.")
+                return
+            hdrs = {"Content-Type": "application/json"}
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{SERVER_PORT}/api/auth/token", timeout=3) as tr:
+                    td = json.loads(tr.read().decode("utf-8", errors="replace"))
+                    if td.get("token"):
+                        hdrs["X-AVS-Token"] = str(td["token"])
+            except Exception:
+                pass
+            try:
+                req = urllib.request.Request(f"http://127.0.0.1:{SERVER_PORT}/system/shutdown", data=b"{}", headers=hdrs, method="POST")
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    ui_log(f"[OK] Safe Save & Shutdown acknowledged (HTTP {r.status}).")
+            except urllib.error.HTTPError as he:
+                if he.code == 423:
+                    ui_log("[WARN] Strongbox is locked (HTTP 423). Unlock Studio in browser to shut down via API, or stop the process.")
+                else:
+                    ui_log(f"[WARN] Shutdown endpoint returned HTTP {he.code}: {he.reason}")
+            except Exception as exc:
+                ui_log(f"[STOP] Shutdown signal sent ({exc}).")
+            time.sleep(1.0)
+            if not is_server_alive(timeout=0.5):
+                ui_log("[OK] Engine confirmed OFFLINE.")
+            elif _SERVER_PROC is not None and _SERVER_PROC.poll() is None:
+                try:
+                    _SERVER_PROC.terminate()
+                    ui_log("[STOP] Terminated local engine subprocess cleanly.")
+                except Exception as t_exc:
+                    ui_log(f"[WARN] Could not terminate subprocess: {t_exc}")
+        run_bg("Safe Save & Shutdown Engine", _go)
+
+    def do_toggle_launch_mode():
+        cfg = load_workspace_cfg()
+        cur = str(cfg.get("launch_mode") or "browser").strip().lower()
+        nxt = "app" if cur == "browser" else "browser"
+        cfg["launch_mode"] = nxt
+        cfg["client_engine"] = "default_browser" if nxt == "browser" else "system_chromium"
+        save_workspace_cfg(cfg)
+        btn_mode.config(text=f"⚙  Default Launch: {'Default Browser' if nxt == 'browser' else 'Standalone App Window'}")
+        ui_log(f"[PREF] Default Launch Mode switched -> {nxt.upper()}")
+
+    def do_toggle_manager_boot():
+        cfg = load_workspace_cfg()
+        nxt = not bool(cfg.get("manager_on_launch", True))
+        cfg["manager_on_launch"] = nxt
+        save_workspace_cfg(cfg)
+        btn_boot_mgr.config(text=f"◈  Keep Manager in Background: {'ON' if nxt else 'OFF'}")
+        ui_log(f"[PREF] Keep Manager open in background on startup -> {'ON' if nxt else 'OFF'}")
+
+    def _apply_update_now():
+        def _go():
+            res = sync_from_github_ota(include_bootstrap=True, log_fn=ui_log)
+            ui_log(res.get("summary", "Done."))
+            nv, nc = detect_runtime_version(), detect_runtime_codename()
+            _safe_after(0, lambda: (
+                lbl_meta.config(text=f"Runtime v{nv} {nc}  |  {platform.system()} ({platform.machine()})  |  Python {platform.python_version()}"),
+                upd_badge_btn.pack_forget(),
+            ))
+            if res.get("manager_updated"):
+                ui_log("[UPDATE] manager.py updated! Asking whether to restart Command Deck now...")
+                def _ask_relaunch():
+                    if messagebox.askyesno("Bootstrapper Updated", "manager.py was updated to a newer version.\n\nRestart the Aries Command Deck now to load the new version?", parent=root):
+                        _on_close_deck()
+                        relaunch_self(["--manager"])
+                    else:
+                        ui_log("[OK] Kept Command Deck open. New manager.py will load on next launch.")
+                _safe_after(0, _ask_relaunch)
+        run_bg("Installing Verified GitHub Update", _go)
+
+    def do_update(force_check: bool = True):
+        def _go():
+            chk = check_for_updates(include_bootstrap=True, force=force_check)
+            if not chk.get("ok"):
+                ui_log(f"[WARN] {chk.get('summary')}")
+                return
+            if chk.get("local_ahead"):
+                ui_log(f"[OK] Local build v{chk.get('local_version')} is ahead of GitHub v{chk.get('remote_version')} (Ghost-Update Shield active).")
+                return
+            if not chk.get("update_available"):
+                ui_log(f"[OK] {chk.get('summary')}")
+                _safe_after(0, upd_badge_btn.pack_forget)
+                return
+            loc_v = chk.get("local_version", "?")
+            rem_v = chk.get("remote_version", "?")
+            rem_c = chk.get("remote_codename", "")
+            chg_n = int(chk.get("total_changes") or 0)
+            notes = str(chk.get("release_notes") or "").strip()[:360]
+            ui_log(f"[UPDATE] Newer release detected: v{loc_v} -> v{rem_v} {rem_c} ({chg_n} file(s)).")
+
+            def _ask_install():
+                msg = (
+                    f"Update available for AetherVault Studio!\n\n"
+                    f"Installed:  v{loc_v}\n"
+                    f"Available:  v{rem_v} {rem_c} ({chg_n} file(s) changed)\n"
+                    + (f"\nHighlights:\n{notes}\n" if notes else "")
+                    + "\nInstall this update now?"
+                )
+                if messagebox.askyesno("AetherVault Studio - Update Available", msg, parent=root):
+                    _apply_update_now()
+                else:
+                    ui_log(f"[UPDATE] Deferred v{rem_v} by user.")
+            _safe_after(0, _ask_install)
+        run_bg("Checking GitHub for Updates", _go)
+
+    upd_badge_btn.config(command=lambda: do_update(force_check=True))
+
+    def _bg_startup_update_probe():
+        try:
+            chk = check_for_updates(include_bootstrap=True, force=False)
+            if chk.get("ok") and chk.get("update_available") and not chk.get("local_ahead"):
+                rv = chk.get("remote_version", "")
+                rc = chk.get("remote_codename", "")
+                _safe_after(0, lambda: (
+                    upd_badge_btn.config(text=f"⚡ Update Available: v{rv} {rc} (Click)"),
+                    upd_badge_btn.pack(anchor="e", pady=(5, 0)),
+                ))
+                ui_log(f"[UPDATE] New release v{rv} {rc} is available on GitHub! Click the amber badge above or 'Check for GitHub Updates' to install.")
+        except Exception:
+            pass
+
+    def do_smoke_test():
+        def _go():
+            smk = ROOT_DIR / "tests" / "smoke.py"
+            if not smk.exists():
+                ui_log("[WARN] tests/smoke.py not found in workspace.")
+                return
+            py_cmd = str(get_console_python(prefer_venv=True))
+            ui_log(f"[SMOKE] Running tests/smoke.py with {py_cmd} ...")
+            env_s = os.environ.copy()
+            env_s["PYTHONUTF8"] = "1"
+            proc = subprocess.run(
+                [py_cmd, str(smk)], cwd=str(ROOT_DIR), env=env_s,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90,
+                creationflags=(0x08000000 if IS_WINDOWS else 0),
+            )
+            if proc.stdout and proc.stdout.strip():
+                ui_log(proc.stdout.strip())
+            if proc.stderr and proc.stderr.strip():
+                ui_log(proc.stderr.strip())
+            if not (proc.stdout or "").strip() and not (proc.stderr or "").strip():
+                ui_log("[WARN] Smoke test produced no output.")
+            ui_log(f"[OK] Smoke exit code: {proc.returncode}" if proc.returncode == 0 else f"[ERROR] Smoke exit code: {proc.returncode}")
+        run_bg("Automated 7-Gate Smoke Suite (tests/smoke.py)", _go)
+
+    def do_view_errors():
+        def _go():
+            ep = ROOT_DIR / "error_audit.log"
+            if not ep.exists():
+                ui_log("[CLEAN] error_audit.log does not exist yet (0 errors).")
+                return
+            lines = ep.read_text(encoding="utf-8", errors="replace").splitlines()[-35:]
+            ui_log("\n".join(lines) if lines else "[CLEAN] error_audit.log is empty (0 errors).")
+        run_bg("Unified Error Audit Log (last 35 lines)", _go)
+
+    def do_venv(vulkan: bool):
+        run_bg(f"Setup / Repair .venv ({'Vulkan GPU' if vulkan else 'Safe CPU'})", lambda: ensure_venv_and_packages(prefer_vulkan=vulkan, force_reinstall=True, log_fn=ui_log))
+
+    def do_models():
+        win = tk.Toplevel(root)
+        win.title("Starter GGUF Model Downloader")
+        win.configure(bg=BG)
+        win.geometry("600x360")
+        win.transient(root)
+        win.lift()
+        win.focus_force()
+        tk.Frame(win, bg=ACCENT, height=2).pack(fill="x")
+        tk.Label(win, text="Select a Starter GGUF Model to Download into /models:", bg=BG, fg="#ffffff", font=("Segoe UI", 10, "bold"), pady=12).pack()
+
+        def _start_dl(repo_s: str, fname_s: str) -> None:
             win.destroy()
-            run_bg(f"Download {fname}", lambda: download_model_file(repo.strip(), fname.strip(), log_fn=ui_log))
+            last_t = {"t": 0.0}
+            def _prog(frac: float, desc: str) -> None:
+                now = time.time()
+                if frac >= 0.99 or (now - last_t["t"]) >= 2.0:
+                    last_t["t"] = now
+                    ui_log(f"  [MODEL {int(frac * 100):3d}%] {desc}")
+            run_bg(f"Download {fname_s}", lambda: download_starter_model(repo_s, fname_s, log_fn=ui_log, progress_fn=_prog))
 
-        tk.Button(win, text="Download Selected Model", command=_start_dl, bg=ACCENT, fg="#fff", relief="flat", padx=12, pady=8, font=("Segoe UI", 9, "bold")).pack(pady=10)
+        for label, repo, fname in QUICK_MODELS:
+            mb = tk.Button(
+                win, text=f"▼  {label}", bg=BTN_BG, fg=TEXT, activebackground=BTN_HOV, activeforeground="#ffffff",
+                relief="flat", anchor="w", padx=14, pady=8, cursor="hand2", font=("Segoe UI", 9),
+                command=lambda r=repo, f=fname: _start_dl(r, f),
+            )
+            mb.pack(fill="x", padx=16, pady=3)
+            _bind_hover(mb, BTN_BG, BTN_HOV, TEXT, "#ffffff")
 
-    def on_export_zip():
-        run_bg("Export Portable .ZIP", lambda: export_workspace_zip(log_fn=ui_log))
+    def do_export():
+        run_bg("Export Portable Workspace .ZIP", lambda: export_portable_workspace_zip(include_keys=False, log_fn=ui_log))
 
-    def on_import_zip():
+    def do_import():
         p = filedialog.askopenfilename(title="Select AetherVault Workspace .ZIP", filetypes=[("ZIP Archives", "*.zip")])
         if p:
-            run_bg("Import Portable .ZIP", lambda: import_workspace_zip(Path(p), log_fn=ui_log))
+            run_bg("Import Portable Workspace .ZIP", lambda: import_portable_workspace_zip(Path(p), log_fn=ui_log))
 
-    def on_switch_engine():
-        ans = messagebox.askyesnocancel(
-            "Switch Engine Backend",
-            "YES = Vulkan GPU Offload (Dedicated GPUs)\nNO = 2015 Laptop Safe CPU Build\nCANCEL = Abort"
-        )
-        if ans is None:
-            return
-        mode = "vulkan" if ans else "cpu"
-        run_bg(f"Switch Engine -> {mode.upper()}", lambda: install_llama_cpp(ensure_venv(log_fn=ui_log), mode=mode, log_fn=ui_log))
+    def do_open_folder():
+        try:
+            if os.name == "nt":
+                os.startfile(str(ROOT_DIR))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(ROOT_DIR)])
+            else:
+                subprocess.Popen(["xdg-open", str(ROOT_DIR)])
+            ui_log(f"[OK] Opened workspace folder: {ROOT_DIR}")
+        except Exception as exc:
+            ui_log(f"[WARN] Could not open folder: {exc}")
 
-    make_btn("1. Launch AetherVault Server", on_launch_server, bg_c=ACCENT, fg_c="#ffffff", bold=True)
-    make_btn("   Stop Running Server", on_stop_server, bg_c="#3f1d28", fg_c="#fca5a5")
-    make_btn("2. Setup / Verify .venv & Core Packages", lambda: run_bg("Verify Environment", lambda: ensure_environment(log_fn=ui_log, force_install=True)))
-    make_btn(f"3. Quick-Download Models & Nemotron Bolt (1-{len(QUICK_MODELS) + 1})", on_download_model)
-    make_btn("4. Export Portable Workspace (.ZIP)", on_export_zip)
-    make_btn("   Import Portable Workspace (.ZIP)", on_import_zip)
-    make_btn("5. Stock Offline Vault (Wheels + Golden + Models)", lambda: run_bg("Stock Offline Vault", lambda: stock_offline_vault(log_fn=ui_log)), bg_c="#1e293b", fg_c=CYAN)
-    make_btn("6. Switch Engine (Vulkan GPU vs Safe CPU)", on_switch_engine)
-    make_btn("7. Restore Golden Backup", lambda: run_bg("Restore Golden Backup", lambda: restore_golden_backup(log_fn=ui_log)))
-    def on_open_update_center():
-        win = tk.Toplevel(root)
-        win.title("GitHub Update Center (Check / Smart / Full Download)")
-        win.geometry("580x360")
-        win.configure(bg=BG)
-        tk.Label(win, text="GitHub Version Check & Full Update Download", font=("Segoe UI", 11, "bold"), bg=BG, fg=TEXT).pack(anchor="w", padx=14, pady=(12, 4))
-        tk.Label(win, text=f"Linked Repo: {get_configured_github_repo()}  |  Installed Runtime: v{detect_runtime_version()}", font=("Consolas", 9), bg=BG, fg=CYAN).pack(anchor="w", padx=14, pady=(0, 8))
-        status_var = tk.StringVar(value="Click 'Check for Updates' to compare local files against GitHub (read-only).")
-        st_lbl = tk.Label(win, textvariable=status_var, font=("Consolas", 9), bg=PANEL, fg=TEXT, justify="left", anchor="nw", wraplength=540, padx=10, pady=10, height=7)
-        st_lbl.pack(fill="both", expand=True, padx=14, pady=6)
-        inc_boot = tk.BooleanVar(value=True)
-        tk.Checkbutton(win, text="Include Bootstrapper (Launch.bat, Launch.sh, manager.py) on Full Update", variable=inc_boot, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 8)).pack(anchor="w", padx=14, pady=(2, 6))
-        btn_row = tk.Frame(win, bg=BG)
-        btn_row.pack(fill="x", padx=14, pady=(2, 12))
+    def do_restore_good():
+        if messagebox.askyesno("Restore Golden Backup", "Restore assistant_server.py, ui_studio.html & manager.py from stock_vault/*.good?", parent=root):
+            def _go():
+                restored_n = 0
+                for fn in ("assistant_server.py", "ui_studio.html", "manager.py"):
+                    g = STOCK_VAULT / f"{fn}.good"
+                    if g.exists():
+                        shutil.copy2(g, ROOT_DIR / fn)
+                        ui_log(f"[RESTORED] {fn} <- stock_vault/{fn}.good")
+                        restored_n += 1
+                    else:
+                        ui_log(f"[WARN] Missing backup: stock_vault/{fn}.good")
+                if restored_n == 0:
+                    ui_log("[WARN] No Golden Backups found yet in stock_vault/. Creating fresh snapshots now...")
+                    boot_stock_check(log_fn=ui_log)
+            run_bg("Restore Golden Backups", _go)
 
-        def _do_check():
-            status_var.set("Checking GitHub releases, commits & manifest.json...")
-            def _w():
-                res = check_for_github_updates(log_fn=ui_log, force=True)
-                lines = [res.get("summary") or res.get("error") or "Done"]
-                if res.get("release_tag"):
-                    lines.append(f"Release: {res.get('release_name') or res.get('release_tag')} ({res.get('release_date')})")
-                if res.get("commit_msg"):
-                    lines.append(f"Commit ({res.get('commit_sha')}): {res.get('commit_msg')}")
-                if res.get("runtime_changes"):
-                    lines.append(f"Runtime ({len(res['runtime_changes'])}): {', '.join(res['runtime_changes'][:8])}")
-                if res.get("bootstrap_changes"):
-                    lines.append(f"Bootstrapper ({len(res['bootstrap_changes'])}): {', '.join(res['bootstrap_changes'])}")
-                root.after(0, lambda: status_var.set("\n".join(lines)))
-            threading.Thread(target=_w, daemon=True).start()
+    init_cfg = load_workspace_cfg()
+    cur_lm = str(init_cfg.get("launch_mode") or "browser").lower()
+    cur_bm = bool(init_cfg.get("manager_on_launch", True))
 
-        tk.Button(btn_row, text="Check for Updates", command=_do_check, bg="#1e293b", fg=CYAN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
-        tk.Button(btn_row, text="Smart Delta Update", command=lambda: (win.destroy(), run_bg("Smart GitHub OTA Update", lambda: sync_from_github_ota(log_fn=ui_log, include_bootstrap=inc_boot.get()))), bg="#0f2922", fg=GREEN, relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
-        tk.Button(btn_row, text="Full Update Download", command=lambda: (win.destroy(), run_bg("Full GitHub Update Download", lambda: download_full_github_update(include_bootstrap=inc_boot.get(), log_fn=ui_log))), bg=ACCENT, fg="#fff", relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold")).pack(side="left")
-        _do_check()
+    sec_launch = add_section_card("Launch & Browser")
+    make_btn(sec_launch, "►", "Launch Studio in Default Browser", lambda: do_launch(force_browser=True), variant="accent")
+    make_btn(sec_launch, "♦", "Open LAN Link in Browser", lambda: do_launch(force_browser=True, use_lan=True))
+    make_btn(sec_launch, "◈", "Open Standalone App Window", lambda: do_launch(force_app=True))
+    btn_mode = make_btn(sec_launch, "⚙", f"Default Launch: {'Default Browser' if cur_lm == 'browser' else 'Standalone App Window'}", do_toggle_launch_mode)
+    btn_boot_mgr = make_btn(sec_launch, "◈", f"Keep Manager in Background: {'ON' if cur_bm else 'OFF'}", do_toggle_manager_boot)
+    make_btn(sec_launch, "■", "Safe Save & Stop Engine", do_stop_server, variant="danger")
 
-    make_btn("8. Check for Updates & Full GitHub Update", on_open_update_center, bg_c="#0f2922", fg_c=GREEN)
-    make_btn("9. Run Automated Smoke Suite (tests/smoke.py)", lambda: run_bg("Smoke Suite", lambda: run_streamed_cmd([sys.executable, str(ROOT_DIR / "tests" / "smoke.py")], log_fn=ui_log)))
+    sec_qa = add_section_card("Updates, QA & AI Engine")
+    make_btn(sec_qa, "↻", "Check & Install GitHub Updates", lambda: do_update(force_check=True))
+    make_btn(sec_qa, "✓", "Run Automated Smoke Test (smoke.py)", do_smoke_test)
+    make_btn(sec_qa, "⚡", "View Unified Error Log (ERR-01..22)", do_view_errors)
+    make_btn(sec_qa, "✦", "Setup / Repair .venv (Vulkan GPU)", lambda: do_venv(True))
+    make_btn(sec_qa, "✦", "Setup / Repair .venv (Safe CPU)", lambda: do_venv(False))
+    make_btn(sec_qa, "▼", "Download Starter GGUF Models", do_models)
 
-    # Right Live Output Console
-    right = tk.Frame(body, bg=PANEL, highlightbackground="#2b2e3d", highlightthickness=1)
-    right.pack(side="right", fill="both", expand=True)
-    tk.Label(right, text="  LIVE CONSOLE & TELEMETRY OUTPUT", font=("Consolas", 9, "bold"), bg=SIDEBAR, fg=CYAN, anchor="w", pady=6).pack(fill="x")
-    log_text = tk.Text(right, bg="#08090c", fg="#d1d5db", font=("Consolas", 9), relief="flat", bd=8, state="disabled", wrap="word")
-    log_text.pack(fill="both", expand=True)
+    sec_vault = add_section_card("Portable Vault & Recovery")
+    make_btn(sec_vault, "▸", "Open Workspace Folder", do_open_folder)
+    make_btn(sec_vault, "▲", "Export Portable Workspace .ZIP", do_export)
+    make_btn(sec_vault, "▼", "Import Portable Workspace .ZIP", do_import)
+    make_btn(sec_vault, "♦", "Cache Offline Stock Wheels", lambda: run_bg("Offline Stock Vault", lambda: cache_offline_stock_wheels(log_fn=ui_log)))
+    make_btn(sec_vault, "↻", "Restore Golden Backup (.good)", do_restore_good)
 
-    # Interactive Manager Console Command Bar (/help, /status, /stop, /inject, /toggle, /py, /log, /clear, /restart)
-    cmd_history = []
-    hist_idx = {"i": 0}
-    active_port_box = {"port": SERVER_PORT}
-
-    cmd_bar = tk.Frame(right, bg=SIDEBAR, padx=6, pady=6)
+    # Bottom Console Input Bar
+    cmd_bar = tk.Frame(right, bg=HEADER, padx=10, pady=8, highlightbackground=BORDER, highlightthickness=1)
     cmd_bar.pack(fill="x", side="bottom")
-    tk.Label(cmd_bar, text=">", font=("Consolas", 10, "bold"), bg=SIDEBAR, fg=CYAN).pack(side="left", padx=(2, 4))
-    cmd_entry = tk.Entry(cmd_bar, bg="#08090c", fg="#f3f4f6", insertbackground=CYAN, font=("Consolas", 9), relief="flat", bd=4)
-    cmd_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
+    tk.Label(cmd_bar, text=">", font=("Consolas", 10, "bold"), bg=HEADER, fg=CYAN).pack(side="left", padx=(2, 6))
 
-    def _api_req(method: str, path: str, payload=None):
-        url = f"http://127.0.0.1:{active_port_box['port']}{path}"
-        data = json.dumps(payload).encode("utf-8") if payload is not None else None
-        headers = {"Content-Type": "application/json"} if data is not None else {}
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="replace"))
+    cmd_hist: List[str] = []
+    hist_idx = {"i": 0}
+    cmd_ent = tk.Entry(
+        cmd_bar, bg="#0b0d14", fg="#ffffff", insertbackground=CYAN, relief="flat",
+        font=("Consolas", 10), highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1,
+    )
+    cmd_ent.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
 
-    def run_console_command(event=None):
-        raw = cmd_entry.get().strip()
+    def exec_console(_ev=None):
+        raw = cmd_ent.get().strip()
         if not raw:
             return
-        cmd_entry.delete(0, "end")
-        cmd_history.append(raw)
-        hist_idx["i"] = len(cmd_history)
+        cmd_hist.append(raw)
+        hist_idx["i"] = len(cmd_hist)
+        cmd_ent.delete(0, "end")
         ui_log(f"> {raw}")
-
         parts = raw.split(None, 1)
-        cmd = parts[0].lower()
+        c = parts[0].lower()
         arg = parts[1].strip() if len(parts) > 1 else ""
-
-        if cmd in ("/help", "help", "?"):
-            ui_log(
-                "=== MANAGER CONSOLE COMMANDS ===\n"
-                "  /help                        Show this command list\n"
-                "  /status                      Live server status (model, GPU, RAM, mode, trust)\n"
-                "  /stop                        Halt active generation loop immediately\n"
-                "  /inject <cat> | <fact>       Inject a fact into Priority #1 Memory Vault\n"
-                "  /toggle <setting> <value>    Flip Studio toggle (e.g. /toggle workbench_trust full_pc)\n"
-                "  /py <code>                   Run Python in killable subprocess Workbench\n"
-                "  /log [keyword] [lines]       Tail error_audit.log locally (works offline/stopped)\n"
-                "  /clear                       Clear console output\n"
-                "  /specs                       Deep SpecPulse hardware specs (64-bit VRAM, CPU, RAM)\n"
-                "  /pip <pkg>                   Install any custom PyPI package into .venv\n"
-                "  /repo <user/repo>            Link GitHub repo for 1-click OTA updates\n"
-                "  /dlna [on|off]               Toggle DLNA/UPnP Media Server (Roku TV & VLC)\n"
-                "  /cloud [on|off]              Toggle Vault Cloud LAN File Server\n"
-                "  /checkupdate                 Check GitHub for newer version & changed files (read-only)\n"
-                "  /update [full]               Smart delta update (or /update full for full download + bootstrapper)\n"
-                "  /restart                     Stop & relaunch assistant_server.py"
-            )
-        elif cmd == "/clear":
-            log_text.configure(state="normal")
-            log_text.delete("1.0", "end")
-            log_text.configure(state="disabled")
-        elif cmd == "/log":
-            log_p = ROOT_DIR / "error_audit.log"
-            if not log_p.exists():
-                ui_log("[LOG] error_audit.log is clean (not created yet).")
-                return
-            toks = arg.split()
-            n_lines = int(toks[-1]) if (toks and toks[-1].isdigit()) else 25
-            kw = " ".join(toks[:-1] if (toks and toks[-1].isdigit()) else toks).strip().lower()
-            lines = log_p.read_text(encoding="utf-8", errors="replace").splitlines()
-            if kw:
-                lines = [ln for ln in lines if kw in ln.lower()]
-            ui_log("\n".join(lines[-n_lines:]) if lines else f"[LOG] No lines matched '{kw}'.")
-        elif cmd == "/specs":
-            def _sp():
-                data = _api_req("GET", "/api/hardware_specs")
-                sp = data.get("specs") or {}
-                lv = data.get("live") or {}
-                gpus = ", ".join(f"{g.get('name')} ({g.get('vram_gb')} GB)" for g in (sp.get("gpus") or []))
-                ui_log(
-                    f"[SPECS] Host: {sp.get('hostname')} | CPU: {(sp.get('cpu') or {}).get('name')} ({lv.get('cpu_percent')}%)\n"
-                    f"        GPU: {gpus} (Load: {lv.get('gpu_util_percent')}% | VRAM Used: {lv.get('gpu_vram_used_mb')} MB)\n"
-                    f"        RAM: {lv.get('ram_used_gb')}/{(sp.get('ram') or {}).get('total_gb')} GB ({lv.get('ram_percent')}%)"
-                )
-            run_bg("Console /specs", _sp)
-        elif cmd == "/pip":
-            if not arg:
-                ui_log("[USAGE] /pip <package_name>")
-                return
-            run_bg(f"pip install {arg}", lambda: run_streamed_cmd([str(ensure_venv(log_fn=ui_log)), "-m", "pip", "install", arg], log_fn=ui_log))
-        elif cmd == "/repo":
-            set_configured_github_repo(arg, log_fn=ui_log)
-        elif cmd in ("/checkupdate", "/checkupdates"):
-            run_bg("GitHub Update Check", lambda: check_for_github_updates(arg, log_fn=ui_log))
-        elif cmd == "/update":
-            if arg.strip().lower() in ("full", "all", "--full"):
-                run_bg("Full GitHub Update Download", lambda: download_full_github_update(include_bootstrap=True, log_fn=ui_log))
-            else:
-                run_bg("GitHub OTA Update", lambda: sync_from_github_ota(arg, log_fn=ui_log))
-        elif cmd == "/restart":
-            on_stop_server()
-            root.after(800, on_launch_server)
-        elif cmd == "/status":
-            def _st():
-                st = _api_req("GET", "/status")
-                ram = st.get("ram") or {}
-                ui_log(
-                    f"[STATUS] Model: {st.get('current_model')} | GPU: {st.get('gpu_offload')} | "
-                    f"Mode: {st.get('workspace_mode')} | Trust: {st.get('workbench_trust')} | "
-                    f"Brain: {st.get('brain_mode')} | RAM: {ram.get('free_gb')}/{ram.get('total_gb')} GB free | "
-                    f"Step: {st.get('current_step')}"
-                )
-            run_bg("Console /status", _st)
-        elif cmd == "/dlna":
-            val = arg.lower() in ("on", "true", "1", "start") if arg else True
-            run_bg("Console /dlna", lambda: ui_log(f"[DLNA] {_api_req('POST', '/api/dlna/toggle', {'dlna_enabled': val})}"))
-        elif cmd == "/cloud":
-            val = arg.lower() in ("on", "true", "1", "start") if arg else True
-            run_bg("Console /cloud", lambda: ui_log(f"[CLOUD] {_api_req('POST', '/api/dlna/toggle', {'cloud_enabled': val})}"))
-        elif cmd == "/stop":
-            run_bg("Console /stop", lambda: ui_log(f"[STOP] {_api_req('POST', '/stop_generation', {})}"))
-        elif cmd == "/inject":
-            if "|" in arg:
-                cat, fact = [x.strip() for x in arg.split("|", 1)]
-            else:
-                cat, fact = "active_state", arg
-            if not fact:
-                ui_log("[USAGE] /inject <category> | <fact>")
-                return
-            run_bg("Console /inject", lambda: ui_log(f"[INJECT] {_api_req('POST', '/memory/add', {'category': cat, 'fact': fact})}"))
-        elif cmd == "/toggle":
-            t_parts = arg.split(None, 1)
-            if len(t_parts) < 2:
-                ui_log("[USAGE] /toggle <setting> <value>  (e.g. /toggle workbench_trust full_pc)")
-                return
-            k, v_raw = t_parts[0].strip(), t_parts[1].strip()
-            v = True if v_raw.lower() == "true" else (False if v_raw.lower() == "false" else v_raw)
-            run_bg("Console /toggle", lambda: ui_log(f"[TOGGLE] {k}={v} -> ok={_api_req('POST', '/config/update', {k: v}).get('ok')}"))
-        elif cmd == "/py":
-            if not arg:
-                ui_log("[USAGE] /py print(2 + 2)")
-                return
-            def _py():
-                res = _api_req("POST", "/workbench/subprocess", {"code": arg, "timeout_sec": 15})
-                ui_log(f"[PY ok={res.get('ok')} | {res.get('elapsed_sec')}s]\n{res.get('output')}")
-            run_bg("Console /py", _py)
+        if c == "/update":
+            do_update(force_check=True)
+        elif c == "/smoke":
+            do_smoke_test()
+        elif c == "/errors":
+            do_view_errors()
+        elif c == "/lan":
+            ui_log(f"[OK] Opened LAN: {open_studio_ui(force_browser=True, use_lan=True)}")
+        elif c == "/repo" and arg:
+            cfg = load_workspace_cfg()
+            cfg["github_repo"] = arg.strip("/")
+            save_workspace_cfg(cfg)
+            ui_log(f"[OK] Set GitHub repo -> {cfg['github_repo']}")
+        elif c == "/status":
+            ui_log(f"[OK] Runtime v{detect_runtime_version()} {detect_runtime_codename()} | Server alive={is_server_alive()} | Repo={get_configured_github_repo()} | LAN={lan_url}")
+        elif c == "/open":
+            ui_log(f"[OK] Opened: {open_studio_ui()}")
+        elif c == "/help":
+            ui_log("Console commands: /status, /update, /smoke, /errors, /open, /lan, /repo <user/repo>, /help (or any live Studio /command when server is running)")
+        elif is_server_alive():
+            def _fwd():
+                try:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{SERVER_PORT}/api/terminal/exec",
+                        data=json.dumps({"command": raw}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        d = json.loads(r.read().decode("utf-8"))
+                    ui_log(d.get("output") or str(d))
+                except Exception as exc:
+                    ui_log(f"[TERMINAL ERR] {exc}")
+            threading.Thread(target=_fwd, daemon=True).start()
         else:
-            ui_log(f"[CONSOLE] Unknown command '{cmd}'. Type /help for available commands.")
+            ui_log("Server is offline. Click Launch Studio or run /status, /smoke, /errors, /update, /repo <slug>.")
 
-    def _hist_up(event):
-        if cmd_history and hist_idx["i"] > 0:
-            hist_idx["i"] -= 1
-            cmd_entry.delete(0, "end")
-            cmd_entry.insert(0, cmd_history[hist_idx["i"]])
-        return "break"
+    def on_hist(delta: int):
+        if not cmd_hist:
+            return
+        hist_idx["i"] = max(0, min(len(cmd_hist), hist_idx["i"] + delta))
+        cmd_ent.delete(0, "end")
+        if hist_idx["i"] < len(cmd_hist):
+            cmd_ent.insert(0, cmd_hist[hist_idx["i"]])
 
-    def _hist_down(event):
-        if cmd_history and hist_idx["i"] < len(cmd_history) - 1:
-            hist_idx["i"] += 1
-            cmd_entry.delete(0, "end")
-            cmd_entry.insert(0, cmd_history[hist_idx["i"]])
-        else:
-            hist_idx["i"] = len(cmd_history)
-            cmd_entry.delete(0, "end")
-        return "break"
+    cmd_ent.bind("<Return>", exec_console)
+    cmd_ent.bind("<Up>", lambda _e: on_hist(-1))
+    cmd_ent.bind("<Down>", lambda _e: on_hist(1))
+    btn_run = tk.Button(cmd_bar, text="► Run", command=exec_console, bg=ACCENT, fg="#ffffff", activebackground=ACCENT_HOV, activeforeground="#ffffff", relief="flat", padx=14, pady=5, font=("Segoe UI", 9, "bold"), cursor="hand2")
+    btn_run.pack(side="right")
+    _bind_hover(btn_run, ACCENT, ACCENT_HOV, "#ffffff", "#ffffff")
 
-    cmd_entry.bind("<Return>", run_console_command)
-    cmd_entry.bind("<Up>", _hist_up)
-    cmd_entry.bind("<Down>", _hist_down)
-    tk.Button(cmd_bar, text="Run", command=run_console_command, bg=ACCENT, fg="#fff", relief="flat", padx=10, pady=3, font=("Segoe UI", 8, "bold"), cursor="hand2").pack(side="right")
-
-    refresh_badges()
-    ui_log(f"AetherVault Studio Bootstrapper Ready (Installed Runtime: v{APP_VERSION}).")
-    ui_log(f"Root Folder: {ROOT_DIR}")
-    ui_log("Click '1. Launch AetherVault Server' to auto-verify packages and open the Studio UI.")
-
-    def on_close():
-        p = server_proc_holder.get("proc")
-        if p and p.poll() is None:
-            p.terminate()
-        # Only purge .temp_cache if no detached background daemon is currently alive!
-        if not _is_server_alive(active_port_box["port"]):
-            cleanup_temp()
-        root.destroy()
-
-    root.protocol("WM_DELETE_WINDOW", on_close)
-    root.mainloop()
-    return True
-
-
-# =====================================================================
-# TERMINAL CLI FALLBACK (Used when --cli is passed or no GUI display)
-# =====================================================================
-def run_cli(snap_info: str) -> int:
-    while True:
-        lan_ip = get_local_ip()
-        os_tag = f"{platform.system()} ({platform.machine()})"
-        print("=======================================================================")
-        print(f"   AETHERVAULT STUDIO — BOOTSTRAPPER (CLI)  |  Runtime v{detect_runtime_version()}")
-        print(f"   Platform    : {os_tag} | Python {platform.python_version()}")
-        print(f"   Root Folder : {ROOT_DIR}")
-        print(f"   Golden Sync : {snap_info}")
-        print(f"   Desktop URL : http://127.0.0.1:{SERVER_PORT}")
-        print(f"   LAN / Phone : http://{lan_ip}:{SERVER_PORT}")
-        print("-----------------------------------------------------------------------")
-        print(" [1] Launch AetherVault Server (Auto-Verify Deps + Auto-Port + Browser)")
-        print(" [2] Setup / Verify .venv & Core Python Packages + llama-cpp-python")
-        print(f" [3] Quick-Download Starter, Coder, Gemma 4 & Nemotron Bolt (1-{len(QUICK_MODELS) + 1})")
-        print(" [4] Export / Import Portable Workspace (.ZIP)")
-        print(" [5] Stock Offline Vault (Cache .whl + Golden Scripts + Models)")
-        print(" [6] Switch Engine Backend (Vulkan GPU vs. 2015 Laptop Safe CPU)")
-        print(" [7] Restore Golden Backup (assistant_server.py + ui_studio.html + DB)")
-        print(" [8] Check for GitHub OTA Runtime Updates (/update)")
-        print(" [9] Run Automated Smoke Suite (tests/smoke.py)")
-        print(" [0] Exit (Purges .temp_cache)")
-        print("=======================================================================")
+    ui_log(f"=== AetherVault Studio · {rt_c or 'Compass'} Command Deck (Runtime v{rt_v} {rt_c}) ===")
+    ui_log(f"Localhost: {local_url}  |  LAN (Phone/Wi-Fi): {lan_url}")
+    ui_log("Tip: Scroll the left Command Deck with your mouse wheel, click URL pills to copy, or type /help below.")
+    def _bg_open_studio_foreground() -> None:
         try:
-            sel = input("Select an option: ").strip()
-        except EOFError:
-            break
+            via = open_studio_ui()
+            ui_log(f"[OK] Studio opened in {via} - Compass Command Deck staying open in background.")
+        except Exception as exc:
+            ui_log(f"[WARN] Could not auto-open browser: {exc}")
 
-        if sel == "1":
-            if not ensure_runtime_hydrated():
-                continue
-            vpy = ensure_environment(force_install=False)
-            srv = ROOT_DIR / "assistant_server.py"
-            if check_python_syntax(srv):
-                active_port = find_available_port(SERVER_PORT)
-                env = os.environ.copy()
-                env["PIP_CACHE_DIR"] = str(ROOT_DIR / "pip_cache")
-                env["HF_HOME"] = str(ROOT_DIR / "hf_cache")
-                env["PYTHONUNBUFFERED"] = "1"
-                env["PYTHONIOENCODING"] = "utf-8"
-                env["PYTHONUTF8"] = "1"
-                env["AVS_PORT"] = str(active_port)
-                threading.Thread(target=_auto_open_browser_when_ready, args=(active_port,), daemon=True).start()
-                subprocess.call([str(vpy), "-u", str(srv)], env=env)
-        elif sel == "2":
-            ensure_environment(force_install=True)
-        elif sel == "3":
-            for idx, (label, _, _) in enumerate(QUICK_MODELS, 1):
-                print(f" [{idx:2d}] {label}")
-            _cust_n = len(QUICK_MODELS) + 1
-            print(f" [{_cust_n:2d}] Custom Hugging Face Repo + .gguf Filename")
-            print(" [ 0] Cancel")
-            c = input(f"Select model (0-{_cust_n}): ").strip()
-            if c.isdigit():
-                n = int(c)
-                if n == _cust_n:
-                    r = input("Repo ID: ").strip()
-                    f = input("Filename: ").strip()
-                    if r and f:
-                        download_model_file(r, f)
-                elif 1 <= n <= len(QUICK_MODELS):
-                    _, r, f = QUICK_MODELS[n - 1]
-                    download_model_file(r, f)
-        elif sel == "4":
-            c = input("[1] Export .ZIP  [2] Import .ZIP  [0] Cancel: ").strip()
-            if c == "1":
-                export_workspace_zip()
-            elif c == "2":
-                p = input("Path to .zip: ").strip().strip('"').strip("'")
-                import_workspace_zip(Path(p))
-        elif sel == "5":
-            stock_offline_vault()
-        elif sel == "6":
-            c = input("[A] Vulkan GPU  [B] Safe CPU: ").strip().lower()
-            if c in ("a", "b"):
-                install_llama_cpp(ensure_venv(), mode="vulkan" if c == "a" else "cpu")
-        elif sel == "7":
-            restore_golden_backup()
-        elif sel == "8":
-            res_c = check_for_github_updates()
-            ch = input("[1] Smart Delta Update  [2] Full Update Download (incl. Bootstrapper)  [0] Cancel: ").strip()
-            if ch == "1":
-                sync_from_github_ota()
-            elif ch == "2":
-                download_full_github_update(include_bootstrap=True)
-        elif sel == "9":
-            subprocess.call([sys.executable, str(ROOT_DIR / "tests" / "smoke.py")])
-        elif sel == "0":
-            cleanup_temp()
-            return 0
-    cleanup_temp()
-    return 0
+    refresh_status_pill()
+    threading.Thread(target=lambda: boot_stock_check(log_fn=lambda _m: None), daemon=True).start()
+    threading.Thread(target=_bg_startup_update_probe, daemon=True).start()
+    if auto_open_studio:
+        def _send_back_and_open():
+            try:
+                root.lower()
+            except Exception:
+                pass
+            threading.Thread(target=_bg_open_studio_foreground, daemon=True).start()
+        _safe_after(350, _send_back_and_open)
+    root.mainloop()
 
 
-def run_direct_steam_launch():
-    ensure_dirs()
-    live_p = _get_active_daemon_port(SERVER_PORT)
-    if _is_server_alive(live_p):
-        _open_studio_client(f"http://127.0.0.1:{live_p}", log_fn=print)
+# =============================================================================
+# 7. HEADLESS / CLI FALLBACK & ENTRYPOINT
+# =============================================================================
+
+def run_cli_mode(argv: List[str]) -> int:
+    rt_v, rt_c = detect_runtime_version(), detect_runtime_codename()
+    print("=" * 68)
+    print(f"  AETHERVAULT STUDIO - {BOOTSTRAPPER_TAG} (CLI / Headless)")
+    print(f"  Runtime: v{rt_v} {rt_c} | {platform.system()} ({platform.machine()}) | Python {platform.python_version()}")
+    print("=" * 68)
+    boot_stock_check()
+    if "--headless" in argv or "--auto" in argv:
+        if not is_runtime_hydrated():
+            res = sync_from_github_ota(include_bootstrap=True)
+            if not res.get("ok"):
+                return 1
+            if res.get("manager_updated") and "--post-self-update" not in argv:
+                relaunch_self(argv)
+        ensure_venv_and_packages(prefer_vulkan=True)
+        start_studio_server()
+        wait_for_server_ready(40.0)
+        print(f"[READY] AetherVault Studio running at http://127.0.0.1:{SERVER_PORT} (LAN: http://{get_local_lan_ip()}:{SERVER_PORT})")
         return 0
-    if not ensure_runtime_hydrated(log_fn=print):
-        return 1
-    maybe_auto_update_before_launch(log_fn=print)
-    vpy = ensure_environment(log_fn=print, force_install=False)
-    _ensure_portable_chromium_if_needed(log_fn=print)
-    srv = ROOT_DIR / "assistant_server.py"
-    if not check_python_syntax(srv, log_fn=print):
-        return 1
-    active_port = find_available_port(SERVER_PORT)
-    start_server_detached_daemon(vpy, srv, active_port, log_fn=print)
-    _auto_open_browser_when_ready(active_port, timeout_sec=35.0, log_fn=print)
-    return 0
+
+    while True:
+        print("\n[1] Start Studio Server   [2] GitHub Update (Runtime + Bootstrapper)")
+        print("[3] Setup .venv (Vulkan)  [4] Setup .venv (Safe CPU)")
+        print("[5] Export Workspace ZIP  [6] Cache Offline Stock Wheels   [0] Exit")
+        try:
+            choice = input("Select option: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            return 0
+        if choice == "1":
+            if not is_runtime_hydrated():
+                sync_from_github_ota(include_bootstrap=True)
+            ensure_venv_and_packages(prefer_vulkan=True)
+            start_studio_server()
+            if wait_for_server_ready(35.0):
+                print(f"[OK] Online -> http://127.0.0.1:{SERVER_PORT}")
+        elif choice == "2":
+            chk = check_for_updates(include_bootstrap=True, force=True)
+            print(chk.get("summary") or "Update check finished.")
+            if chk.get("ok") and chk.get("update_available") and not chk.get("local_ahead"):
+                try:
+                    ans = input(f"Install v{chk.get('remote_version')} now? (y/N): ").strip().lower()
+                except (EOFError, KeyboardInterrupt):
+                    ans = "n"
+                if ans in ("y", "yes"):
+                    res = sync_from_github_ota(include_bootstrap=True)
+                    if res.get("manager_updated") and "--post-self-update" not in argv:
+                        relaunch_self(["--cli"])
+        elif choice == "3":
+            ensure_venv_and_packages(prefer_vulkan=True, force_reinstall=True)
+        elif choice == "4":
+            ensure_venv_and_packages(prefer_vulkan=False, force_reinstall=True)
+        elif choice == "5":
+            export_portable_workspace_zip()
+        elif choice == "6":
+            cache_offline_stock_wheels()
+        elif choice == "0":
+            return 0
 
 
-def _report_fatal_launcher_error(exc: Exception):
-    tb = traceback.format_exc()
-    log_p = STOCK_VAULT / "launcher_crash.log"
+def _can_use_tkinter(argv: List[str]) -> bool:
+    if any(a in argv for a in ("--cli", "--headless", "--no-gui", "--boot-check-only")):
+        return False
+    if os.environ.get("AVS_HEADLESS", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    if not IS_WINDOWS and not IS_MACOS and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
     try:
-        STOCK_VAULT.mkdir(parents=True, exist_ok=True)
-        log_p.write_text(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Fatal Launcher Error:\n{tb}\n", encoding="utf-8")
+        import tkinter  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_safe_stdio() -> None:
+    """Prevents print() crashes under pythonw.exe or Windows cp1252 cmd.exe consoles."""
+    try:
+        if sys.stdout is None:
+            sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
+        elif hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if sys.stderr is None:
+            sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
+        elif hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
-    if IS_WINDOWS and _RUNNING_WINDOWLESS and hasattr(ctypes, "windll"):
+
+
+def _scrub_bootstrap_text(raw_text: str) -> str:
+    """Scrubs API keys/tokens from bootstrap crash traces using avs.error_hub when hydrated, or stdlib regex fallback."""
+    txt = str(raw_text or "")
+    try:
+        from avs import error_hub as _eh_boot
+        return _eh_boot.scrub_secrets(txt)
+    except Exception:
+        pass
+    for pat in (
+        r"\bsk-(?:proj-|ant-|or-v\d+-)?[A-Za-z0-9_-]{16,}\b",
+        r"\bAIza[0-9A-Za-z_-]{20,}\b",
+        r"\bgsk_[0-9A-Za-z_-]{16,}\b",
+        r"\bhf_[0-9A-Za-z]{20,}\b",
+        r"\b\d{7,12}:[A-Za-z0-9_-]{25,}\b",
+        r"\bAVS-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}\b",
+    ):
+        txt = re.sub(pat, "[REDACTED:TOKEN]", txt, flags=re.IGNORECASE)
+    return txt
+
+
+def _report_bootstrap_crash(exc: BaseException) -> None:
+    """Logs scrubbed fatal bootstrapper errors with Ticket ID (AVS-TKT-*) to error_audit.log and alerts the user."""
+    import traceback
+    import uuid
+    raw_tb = traceback.format_exc()
+    safe_tb = _scrub_bootstrap_text(raw_tb)
+    safe_msg = _scrub_bootstrap_text(f"{type(exc).__name__}: {exc}")
+    cid = str(uuid.uuid4())
+    ymd = time.strftime("%Y%m%d")
+    tkt_id = f"AVS-TKT-{ymd}-{hashlib.sha256(f'{cid}|ERR-10|bootstrapper'.encode('utf-8')).hexdigest()[:6].upper()}"
+    support_email = "enzeeeru@proton.me"
+    try:
+        log_p = ROOT_DIR / "error_audit.log"
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(log_p, "a", encoding="utf-8") as fh:
+            fh.write(f"[{ts}] [ERR-10] [tkt={tkt_id}] [cid={cid}] [bootstrapper] Manager Launch Crash | {safe_msg}\n{safe_tb}\n")
+    except Exception:
+        pass
+    if IS_WINDOWS:
         try:
             ctypes.windll.user32.MessageBoxW(
                 0,
-                f"AetherVault Studio Launcher hit an error:\n\n{type(exc).__name__}: {exc}\n\nFull log saved to:\n{log_p}",
-                "AetherVault Studio — Launcher Error",
+                f"AetherVault Studio Bootstrapper hit an error:\n\n{safe_msg}\n\n"
+                f"Ticket ID: {tkt_id}\n"
+                f"Scrubbed details saved to error_audit.log.\n"
+                f"Need help? Send your scrubbed error_audit.log with Ticket ID {tkt_id} to {support_email}.",
+                f"AetherVault Studio - Launch Error ({tkt_id})",
                 0x10,
             )
+            return
         except Exception:
             pass
-    else:
-        try:
-            sys.stderr.write(tb + "\n")
-        except Exception:
-            pass
+    try:
+        sys.stderr.write(f"[BOOTSTRAPPER CRASH] [{tkt_id}] [cid={cid}] Send scrubbed error_audit.log to {support_email}\n{safe_tb}\n")
+    except Exception:
+        pass
 
 
-def main():
-    os.chdir(ROOT_DIR)
-    snap_info = boot_stock_check()
-    if "--boot-check-only" in sys.argv:
+def main(argv: Optional[List[str]] = None) -> int:
+    _ensure_safe_stdio()
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--boot-check-only" in args:
+        rt_v, rt_c = detect_runtime_version(), detect_runtime_codename()
+        boot_stock_check()
+        print(f"[BOOT CHECK OK] Runtime: v{rt_v} {rt_c} | Hydrated: {is_runtime_hydrated()} | Python {platform.python_version()}")
         return 0
-    if "--backup" in sys.argv:
-        z_out = export_workspace_zip(log_fn=print)
-        return 0 if (z_out and z_out.exists()) else 1
-    if "--direct" in sys.argv or "--app" in sys.argv:
-        return run_direct_steam_launch()
-    has_tty = (sys.stdin is not None) and hasattr(sys.stdin, "isatty") and bool(sys.stdin.isatty())
-    has_display = IS_WINDOWS or (sys.platform == "darwin") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-    force_cli = ("--cli" in sys.argv) or ((not has_display) and has_tty)
-    if not force_cli and has_display:
-        if launch_desktop_gui(snap_info):
-            return 0
-        # If Tkinter is unavailable while running without an interactive terminal (pythonw.exe or desktop double-click),
-        # launch directly into Steam-style daemon + app window instead of crashing on CLI input()!
-        if _RUNNING_WINDOWLESS or not has_tty:
-            return run_direct_steam_launch()
-    if not has_tty:
-        return run_direct_steam_launch()
-    return run_cli(snap_info)
+    if not _can_use_tkinter(args):
+        return run_cli_mode(args)
+    if any(a in args for a in ("--manager", "--control-center", "--cc")):
+        run_control_center_gui()
+        return 0
+    nxt = run_steam_splash(
+        skip_update=("--no-update" in args),
+        post_self_update=("--post-self-update" in args),
+    )
+    if nxt == "relaunch":
+        relaunch_self()
+    elif nxt == "control_center":
+        run_control_center_gui(auto_open_studio=False)
+    elif nxt == "control_center_bg":
+        if "--no-manager" in args:
+            open_studio_ui()
+        else:
+            run_control_center_gui(auto_open_studio=True)
+    return 0
 
 
 if __name__ == "__main__":
@@ -1738,6 +2381,6 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except SystemExit:
         raise
-    except Exception as _fatal_exc:
-        _report_fatal_launcher_error(_fatal_exc)
+    except BaseException as _boot_exc:
+        _report_bootstrap_crash(_boot_exc)
         raise SystemExit(1)

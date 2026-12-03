@@ -1,0 +1,97 @@
+/* 2. 🌐 2000s Web 2.0 Portal ("The 2000s called & want their website back") */
+  body[data-theme-fx="retro_2000s"] {
+    font-family: "Verdana", "Trebuchet MS", "Segoe UI", sans-serif;
+    background: linear-gradient(180deg, #dce8f5 0%, #eef4fa 45%, #e4edf7 100%);
+    color: #1b2a41;
+  }
+  body[data-theme-fx="retro_2000s"] #top-status {
+    background: linear-gradient(180deg, #548fd4 0%, #2e62a6 50%, #224c85 52%, #295998 100%) !important;
+    border-bottom: 2px solid #1a3b68 !important;
+    box-shadow: 0 2px 6px rgba(26, 59, 104, 0.28);
+    color: #ffffff !important;
+  }
+  body[data-theme-fx="retro_2000s"] #top-status .topbar-chip,
+  body[data-theme-fx="retro_2000s"] #top-status .topbar-select {
+    background: linear-gradient(180deg, #ffffff 0%, #e4eef9 100%) !important;
+    color: #1b2a41 !important;
+    border: 1px solid #1b4378 !important;
+    border-radius: 5px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  body[data-theme-fx="retro_2000s"] #history-sidebar,
+  body[data-theme-fx="retro_2000s"] #control-sidebar,
+  body[data-theme-fx="retro_2000s"] #steam-client-footer {
+    background: linear-gradient(180deg, #f5f9fd 0%, #e9f1fa 100%) !important;
+    color: #1b2a41 !important;
+    border-color: #b4c9e0 !important;
+  }
+  body[data-theme-fx="retro_2000s"] .card,
+  body[data-theme-fx="retro_2000s"] .msg.assistant,
+  body[data-theme-fx="retro_2000s"] #leo-composer,
+  body[data-theme-fx="retro_2000s"] .avs-at-popover,
+  body[data-theme-fx="retro_2000s"] .leo-popover,
+  body[data-theme-fx="retro_2000s"] #studio-modal .modal-content {
+    background: #ffffff !important;
+    color: #1b2a41 !important;
+    border: 1px solid #b4c9e0 !important;
+    border-radius: 7px !important;
+    box-shadow: 0 2px 6px rgba(43, 92, 158, 0.12), inset 0 1px 0 #ffffff !important;
+  }
+  body[data-theme-fx="retro_2000s"] .msg.user {
+    background: linear-gradient(180deg, #3c75be 0%, #2b5c9e 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid #1f467c !important;
+    border-radius: 7px !important;
+  }
+  body[data-theme-fx="retro_2000s"] #send-btn,
+  body[data-theme-fx="retro_2000s"] button:not(.secondary):not(.topbar-chip):not(.leo-icon-btn):not(.leo-pill-btn):not(.avs-at-mini-btn):not(.avs-at-submenu-toggle):not(.special-theme-btn):not(.p-toast-close) {
+    background: linear-gradient(180deg, #ff9d3b 0%, #f97316 50%, #e05d07 52%, #f06d14 100%) !important;
+    border: 1px solid #c2410c !important;
+    color: #ffffff !important;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.28);
+    border-radius: 6px !important;
+  }
+  body[data-theme-fx="retro_2000s"] button.secondary,
+  body[data-theme-fx="retro_2000s"] .leo-icon-btn,
+  body[data-theme-fx="retro_2000s"] .leo-pill-btn,
+  body[data-theme-fx="retro_2000s"] .avs-at-mini-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #e6eff9 100%) !important;
+    color: #1b2a41 !important;
+    border: 1px solid #a9c2de !important;
+    border-radius: 5px !important;
+  }
+  body[data-theme-fx="retro_2000s"] input,
+  body[data-theme-fx="retro_2000s"] textarea,
+  body[data-theme-fx="retro_2000s"] select {
+    background: #ffffff !important;
+    color: #1b2a41 !important;
+    border: 1px solid #9ab6d6 !important;
+    border-radius: 5px !important;
+  }
+  body[data-theme-fx="retro_2000s"] .avs-at-head {
+    background: linear-gradient(180deg, #4b83c7 0%, #2b5c9e 100%) !important;
+    color: #ffffff !important;
+  }
+  body[data-theme-fx="retro_2000s"] .avs-at-cmd,
+  body[data-theme-fx="retro_2000s"] .avs-at-submenu-toggle {
+    color: #1b2a41 !important;
+  }
+  body[data-theme-fx="retro_2000s"] .avs-at-submenu-wrap,
+  body[data-theme-fx="retro_2000s"] .avs-at-foot {
+    background: #eef4fb !important;
+    color: #334e6f !important;
+  }
+  body[data-theme-fx="retro_2000s"] .avs-at-desc,
+  body[data-theme-fx="retro_2000s"] .avs-at-cat {
+    color: #4b6584 !important;
+  }
+  body[data-theme-fx="retro_2000s"] .avs-at-badge {
+    background: #e3eefb !important;
+    border-color: #8cb2dc !important;
+    color: #1e477a !important;
+  }
+  body[data-theme-fx="retro_2000s"] .avs-at-badge-slash {
+    background: #fff1e6 !important;
+    border-color: #f97316 !important;
+    color: #c2410c !important;
+  }

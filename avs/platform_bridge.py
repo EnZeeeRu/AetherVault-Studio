@@ -269,9 +269,60 @@ def launch_native_webview_window(
         return False, f"Native pywebview launch failed: {type(e).__name__}: {e}"
 
 
-def find_portable_chromium(base_dir: Path) -> Tuple[Optional[str], str]:
-    """Locates an installed portable Ungoogled Chromium binary inside `stock_vault/ungoogled_chromium/`."""
+def find_portable_chromium(base_dir: Path, custom_browser_path: str = "") -> Tuple[Optional[str], str]:
+    """
+    Locates a portable Chromium-family browser (Helium, Ungoogled Chromium, Brave, Thorium, Chrome):
+      1. Explicit `portable_browser_path` (workspace_config.json, ${AVS_ROOT}-portable)
+      2. User-dropped `AVS_ROOT/portable_browser/` folder (no DLL injection; runs via --user-data-dir)
+      3. Managed `stock_vault/ungoogled_chromium/` or `stock_vault/chromium/`
+    """
     import json as _json
+    # 1. Explicit configured executable path
+    cand_cfg = str(custom_browser_path or "").strip()
+    if not cand_cfg:
+        try:
+            cfg_p = Path(base_dir) / "workspace_config.json"
+            if cfg_p.exists():
+                raw_cfg = _json.loads(cfg_p.read_text(encoding="utf-8"))
+                cand_cfg = str(raw_cfg.get("portable_browser_path") or "").strip()
+                if cand_cfg.startswith("${AVS_ROOT}"):
+                    rel_b = cand_cfg[len("${AVS_ROOT}"):].replace("\\", "/").lstrip("/")
+                    cand_cfg = str((Path(base_dir) / rel_b).resolve())
+        except Exception:
+            cand_cfg = ""
+    if cand_cfg:
+        cp = Path(cand_cfg).expanduser()
+        if cp.is_file():
+            return str(cp.resolve()), f"Custom Portable Browser ({cp.stem})"
+
+    # 2. User-dropped `AVS_ROOT/portable_browser/` (Cross-platform: Windows .exe, macOS .app, Linux .AppImage / bin)
+    drop_dir = Path(base_dir) / "portable_browser"
+    if drop_dir.exists() and drop_dir.is_dir():
+        if IS_WINDOWS:
+            for ename in ("helium.exe", "chrome.exe", "brave.exe", "thorium.exe", "chromium.exe", "msedge.exe"):
+                for hit in drop_dir.rglob(ename):
+                    if hit.is_file():
+                        return str(hit.resolve()), f"Portable {hit.stem.title()} (AVS_ROOT/portable_browser)"
+        elif IS_MAC:
+            for app_dir in sorted(drop_dir.rglob("*.app")):
+                macos_dir = app_dir / "Contents" / "MacOS"
+                if macos_dir.is_dir():
+                    for cand in sorted(macos_dir.iterdir()):
+                        if cand.is_file() and os.access(cand, os.X_OK):
+                            return str(cand.resolve()), f"Portable {app_dir.stem} (AVS_ROOT/portable_browser)"
+            for ename in ("helium", "chrome", "brave", "chromium", "thorium"):
+                for hit in drop_dir.rglob(ename):
+                    if hit.is_file():
+                        return str(hit.resolve()), f"Portable {hit.stem.title()} (AVS_ROOT/portable_browser)"
+        else:
+            # Linux: support executable .AppImage (Helium / Ungoogled Chromium) AND extracted portable tarballs
+            for ai in sorted(drop_dir.rglob("*.AppImage")):
+                if ai.is_file():
+                    return str(ai.resolve()), f"Portable {ai.stem} AppImage (AVS_ROOT/portable_browser)"
+            for ename in ("helium", "chrome", "brave", "chromium", "chromium-browser", "thorium"):
+                for hit in drop_dir.rglob(ename):
+                    if hit.is_file():
+                        return str(hit.resolve()), f"Portable {hit.stem.title()} (AVS_ROOT/portable_browser)"
     for sub in ("ungoogled_chromium", "chromium"):
         cdir = Path(base_dir) / "stock_vault" / sub
         meta_p = cdir / "current.json"

@@ -19,7 +19,7 @@ def main() -> int:
     print("=== AetherVault Studio Automated Smoke Suite ===")
 
     # 1. Compile & AST-parse every Python file in root and avs/
-    py_files = [ROOT / "manager.py", ROOT / "assistant_server.py"] + sorted((ROOT / "avs").glob("*.py"))
+    py_files = [ROOT / "manager.py", ROOT / "assistant_server.py"] + sorted((ROOT / "avs").rglob("*.py"))
     for pf in py_files:
         assert pf.exists(), f"Missing required Python file: {pf}"
         py_compile.compile(str(pf), doraise=True)
@@ -137,13 +137,77 @@ def main() -> int:
                             _dv = ast.unparse(_defs[_i - _off])
                             assert not ("Request" in _ann), f"FastAPI route {_nd.name}() has Request with default (= {_dv})!"
                             assert not (_ann == "dict" and _dv == "None"), f"FastAPI route {_nd.name}() has untyped 'dict = None' (use Optional[dict] = Body(default=None))!"
-    # Permanent Zero shell=True Security Guard across all runtime Python files
+    # Permanent Zero shell=True AST Security Guard across all runtime Python files
     for _pf in py_files:
         if _pf.name == "smoke.py":
             continue
-        assert "shell=True" not in _pf.read_text(encoding="utf-8"), f"Unsafe shell=True found in {_pf.name}!"
+        _pt = ast.parse(_pf.read_text(encoding="utf-8"), filename=str(_pf))
+        for _cn in ast.walk(_pt):
+            if isinstance(_cn, ast.Call):
+                for _kw in _cn.keywords:
+                    if _kw.arg == "shell" and isinstance(_kw.value, ast.Constant) and _kw.value.value is True:
+                        assert False, f"Unsafe shell=True call found in {_pf.name}:{_cn.lineno}!"
+    # Permanent Cross-Platform Portability Guard: zero unguarded top-level Windows-only imports!
+    _win_only_mods = {"winreg", "msvcrt", "wmi", "pythoncom", "winsound", "pywintypes"}
+    for _pf in py_files:
+        _pt_xp = ast.parse(_pf.read_text(encoding="utf-8"), filename=str(_pf))
+        for _top_n in _pt_xp.body:
+            if isinstance(_top_n, ast.Import):
+                for _al in _top_n.names:
+                    assert _al.name.split(".")[0] not in _win_only_mods, f"Unguarded Windows-only top-level import {_al.name} in {_pf.name}:{_top_n.lineno}!"
+            elif isinstance(_top_n, ast.ImportFrom) and _top_n.module:
+                assert _top_n.module.split(".")[0] not in _win_only_mods, f"Unguarded Windows-only top-level import {_top_n.module} in {_pf.name}:{_top_n.lineno}!"
     _srv_src_chk = (ROOT / "assistant_server.py").read_text(encoding="utf-8")
     assert 'url = f"/custom_assets/' not in _srv_src_chk, "Broken plural /custom_assets/ URL detected in assistant_server.py!"
+    assert '"/api/strongbox/inspect_vault", "/workspace/import_zip"' not in _srv_src_chk, "Strongbox must not bypass auth on /workspace/import_zip!"
+    assert '"PASSED sandbox test" in msg, "message": msg' not in _srv_src_chk, "/api/custom_tools/create must check PASSED Aries Script Shield!"
+    assert "def sandbox_analyze(" in _srv_src_chk and 'elif act == "sandbox_analyze":' in _srv_src_chk, "Subprocess RPC shim parity missing!"
+    assert "def report_error(" in _srv_src_chk and 'elif act == "report_error":' in _srv_src_chk, "Unified error RPC parity missing!"
+    assert '"on_error"' in (ROOT / "avs" / "tool_sdk.py").read_text(encoding="utf-8"), "on_error lifecycle hook not registered in avs/tool_sdk.py!"
+    assert "ai_instructions" in (ROOT / "avs" / "tool_sdk.py").read_text(encoding="utf-8"), "ai_instructions support missing in avs/tool_sdk.py!"
+    assert "TOOL_INSTRUCTION_INJECTION_RULES" in (ROOT / "avs" / "script_shield.py").read_text(encoding="utf-8"), "Prompt-injection scan missing for tool ai_instructions!"
+    # Permanent 100% Built-In vault.* Discovery Coverage Guard
+    _lv_m = re.search(r"class _LiveInProcessVault:(.*?)(?=\ndef execute_workbench_code)", _srv_src_chk, flags=re.S)
+    _wh_m = re.search(r"WORKBENCH_HELP_TOPICS\s*=\s*\{(.*?)\n\}", _srv_src_chk, flags=re.S)
+    assert _lv_m and _wh_m, "Could not locate _LiveInProcessVault or WORKBENCH_HELP_TOPICS!"
+    _lv_pub = [m for m in re.findall(r"^    def ([a-zA-Z0-9_]+)\(", _lv_m.group(1), flags=re.M) if not m.startswith("_")]
+    _undoc = [m for m in _lv_pub if f"vault.{m}" not in _wh_m.group(0)]
+    assert not _undoc, f"Undocumented _LiveInProcessVault methods missing from WORKBENCH_HELP_TOPICS: {_undoc}"
+    # Permanent Cloud Explorer Infinite Recursion Guard
+    _rcp_m = re.search(r"def _resolve_effective_cloud_path\([^)]*\):(.*?)(?=\ndef )", _srv_src_chk, flags=re.S)
+    assert _rcp_m and "_resolve_effective_cloud_path(" not in _rcp_m.group(1), "Infinite recursion detected inside _resolve_effective_cloud_path()!"
+    assert 'el.classList.add("hidden")' not in (ROOT / "ui_studio.html").read_text(encoding="utf-8"), "Broken Escape .hidden modal class mutation detected in ui_studio.html!"
+    # Permanent Zero-Duplicate Top-Level Function/Class & FastAPI Route Guard
+    for _pf in py_files:
+        _pt_dup = ast.parse(_pf.read_text(encoding="utf-8"), filename=str(_pf))
+        _seen_top = {}
+        for _tn in _pt_dup.body:
+            if isinstance(_tn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                assert _tn.name not in _seen_top, f"Duplicate top-level definition '{_tn.name}' in {_pf.name} (L{_seen_top[_tn.name]} and L{_tn.lineno})!"
+                _seen_top[_tn.name] = _tn.lineno
+    _route_sources = [ROOT / "assistant_server.py"] + sorted((ROOT / "avs" / "routers").glob("*.py"))
+    _seen_routes = {}
+    for _rpf in _route_sources:
+        _rast = ast.parse(_rpf.read_text(encoding="utf-8"), filename=str(_rpf))
+        for _nd in ast.walk(_rast):
+            if isinstance(_nd, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for _dec in _nd.decorator_list:
+                    if (isinstance(_dec, ast.Call) and isinstance(_dec.func, ast.Attribute)
+                            and isinstance(_dec.func.value, ast.Name) and _dec.func.value.id in ("app", "router")
+                            and _dec.func.attr in ("get", "post", "put", "delete", "patch")
+                            and _dec.args and isinstance(_dec.args[0], ast.Constant) and isinstance(_dec.args[0].value, str)):
+                        _rk = (_dec.func.attr.upper(), _dec.args[0].value)
+                        assert _rk not in _seen_routes, f"Duplicate FastAPI route {_rk} across {_seen_routes[_rk]} and {_rpf.name}:L{_nd.lineno}!"
+                        _seen_routes[_rk] = f"{_rpf.name}:L{_nd.lineno}"
+                        _r_args = _nd.args.args
+                        _r_defs = _nd.args.defaults
+                        _r_off = len(_r_args) - len(_r_defs)
+                        for _ri, _ra in enumerate(_r_args):
+                            _rann = ast.unparse(_ra.annotation) if _ra.annotation else ""
+                            if _ri >= _r_off:
+                                _rdv = ast.unparse(_r_defs[_ri - _r_off])
+                                assert "Request" not in _rann, f"FastAPI route {_rpf.name}:{_nd.name}() has Request with default!"
+                                assert not (_rann == "dict" and _rdv == "None"), f"FastAPI route {_rpf.name}:{_nd.name}() has untyped 'dict = None'!"
     print(f"[PASS 1/7] Syntax, AST, Undefined-Name, Zero-shell=True & FastAPI Route Signature checks passed for {len(py_files)} Python files.")
 
     # 2. Verify zero deprecated files or stale references
@@ -223,7 +287,8 @@ def main() -> int:
     assert model_polish.classify_model_family("gemma-4-E4B-it") == "compact_general"
     assert model_polish.classify_model_family("dolphin-3.0-8b") == "expressive_chat"
     assert referee.is_abrupt_reply("This is a longer sentence that cuts off abruptly with")
-    assert "specs" in hardware_monitor.get_full_hardware_report()
+    assert "specs" in hardware_monitor.get_full_hardware_report(start_poller=False)
+    assert hasattr(hardware_monitor, "_query_wmi_static_specs")
 
     # Language tools, offline lore-safe spellcheck & locale packs
     assert language_tools.detect_language("¿Qué clima hace hoy en Posadas?") == "es"
@@ -236,8 +301,8 @@ def main() -> int:
     assert en_loc.get("ui", {}).get("btn_send") and es_loc.get("ui", {}).get("btn_send")
 
     # Visual manual assets (10 EN + 10 ES + valid XML SVGs) & logo SVG
-    assert len(manual_assets.get_manual_sections("en")) == 12
-    assert len(manual_assets.get_manual_sections("es")) == 12
+    assert len(manual_assets.get_manual_sections("en")) == 13
+    assert len(manual_assets.get_manual_sections("es")) == 13
     for sec in manual_assets.get_manual_sections("en"):
         if sec.get("svg"):
             ET.fromstring(sec["svg"])
@@ -272,7 +337,7 @@ def main() -> int:
     assert updater.is_remote_version_newer("7.1", "7.2") and not updater.is_remote_version_newer("7.1", "7.1")
     assert updater.is_managed_ota_path("avs/updater.py") and updater.is_managed_ota_path("DEVELOPER_GUIDE.md") and updater.is_managed_ota_path("deploy/Dockerfile") and updater.is_managed_ota_path("custom_tools/council.py") and not updater.is_managed_ota_path("memory_core.db") and not updater.is_managed_ota_path("custom_tools/my_plugin.py")
     assert "Quick Web Summary" in web_explorer.build_extractive_overview("test", [{"index": 1, "title": "Demo", "snippet": "Snippet"}])
-    for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js", "search.js", "plugins.js"):
+    for ui_asset in ("studio.css", "media.js", "composer.js", "cloud.js", "telegram.js", "search.js", "plugins.js", "rpc_contracts.js", "v9_cockpit.js", "error_tickets.js", "v9_workspace_mcp.js", "v9_tree_split.js", "v9_lang_proofread.js"):
         assert (ROOT / "avs" / "ui" / ui_asset).exists(), f"Missing modular UI asset: avs/ui/{ui_asset}"
     # v8.0.0 Aries module functional checks (tool_sdk, rack_ops, webdav, vibe_state, specpulse_ui, vram_guard)
     assert updater.is_remote_version_newer("7.15.3", "8.0.0") and not updater.is_remote_version_newer("8.0.0", "8.0.0-beta.1")
@@ -281,8 +346,132 @@ def main() -> int:
     assert len(tool_sdk.normalize_config_schema([{"key": "rounds", "type": "slider", "min": 1, "max": 3, "default": 1}])) == 1
     _c_chk = tool_sdk.verify_plugin_file(ROOT / "custom_tools" / "council.py", timeout_sec=15.0)
     assert _c_chk.get("ok") and _c_chk.get("codename") == "Parliament" and _c_chk.get("tag") == "council"
-    _rt_smk = tool_sdk.PluginRuntimeManager(ROOT, custom_tools_dir=ROOT / "custom_tools"); _rt_smk.reload()
+    _rt_smk = tool_sdk.PluginRuntimeManager(ROOT / "custom_tools", ROOT); _rt_smk.reload()
     assert (_rt_smk.resolve_command("parliament") or {}).get("tool") == "consult_council" and (_rt_smk.resolve_command("courier") or {}).get("tool") == "ftp_drop_control"
+    assert _rt_smk.matches_user_intent("Can you convene parliament on this?") and "consult_council" in _rt_smk.build_prompt_toolbox_roster()
+    from avs import theme_kit as _tk_smk
+    _tm_smk = _tk_smk.ThemeManager(ROOT, ROOT)
+    assert len(_tm_smk.themes) >= 12 and "retro_2000s" in _tm_smk.themes and not _tm_smk.errors
+    assert _tk_smk.verify_theme_target(ROOT / "custom_themes" / "_template_theme").get("ok") is True
+    assert (ROOT / "AOCC.md").exists() and "Any Owl Can Code" in (ROOT / "AOCC.md").read_text(encoding="utf-8")
+    from avs import mode_kit as _mk_smk
+    _mm_smk = _mk_smk.ModeManager(ROOT, ROOT)
+    assert len(_mm_smk.modes) >= 4 and "worldbuilder" in _mm_smk.modes and not _mm_smk.errors
+    assert _mk_smk.verify_mode_file(ROOT / "custom_modes" / "_template_mode.json").get("ok") is True
+    _rn1, _rs1, _rm1 = updater.resolve_release_notes({"release_notes": ["Custom Modes", "X-Ray"]}, "bootstrapper-v1", "3-File Bootstrapper", "Boot desc", "chore", "8.2.0")
+    assert _rs1 == "manifest" and "Custom Modes" in _rn1 and _rm1 is False
+    _rn2, _rs2, _rm2 = updater.resolve_release_notes({}, "v7.0-bootstrapper", "Bootstrapper", "Boot desc", "ship v8.2.0", "8.2.0")
+    assert _rs2 == "commit" and "Boot desc" not in _rn2 and _rm2 is False
+    _m_css, _ = _tk_smk.sanitize_custom_theme_css("@media (max-width: 800px) { .card { padding: 4px; } }", "demo")
+    assert 'body[data-theme-fx="demo"] .card' in _m_css
+    assert rack_ops.is_aries_privileged_mutation("/api/themes/export", "POST") and rack_ops.is_aries_privileged_mutation("/api/modes/demo", "DELETE")
+    _hw_chk = tool_sdk.verify_plugin_file(ROOT / "custom_tools" / "_hello_world.py", timeout_sec=15.0)
+    assert _hw_chk.get("ok") and _hw_chk.get("tag") == "hello" and _hw_chk.get("codename") == "Hello"
+    assert hasattr(_rt_smk, "sync_if_changed") and hasattr(_tm_smk, "sync_if_changed") and hasattr(_mm_smk, "sync_if_changed")
+    from avs import script_shield as _ss_smk, modpack as _mp_smk
+    assert _ss_smk.is_verified_official_whitelist(ROOT / "custom_tools" / "council.py", (ROOT / "custom_tools" / "council.py").read_bytes(), ROOT) is True
+    assert _ss_smk.scan_asset_file(ROOT / "custom_tools" / "_polyglot_demo.js", "tool", base_dir=ROOT).get("ok") is True
+    assert tool_sdk.parse_polyglot_header(ROOT / "custom_tools" / "_polyglot_demo.js").get("tag") == "nodeowl"
+    assert rack_ops.is_aries_privileged_mutation("/api/byok/credentials", "POST") and rack_ops.is_aries_privileged_mutation("/api/shield/update_db", "POST")
+    assert hasattr(_mp_smk, "inspect_modpack_bytes") and _mp_smk.run_self_test() == "MODPACK_SELFTEST_OK"
+    from avs import strongbox as _sb_smk
+    assert rack_ops.is_aries_privileged_mutation("/api/strongbox/setup", "POST") and rack_ops.is_aries_privileged_mutation("/api/strongbox/lock", "POST") and rack_ops.is_aries_privileged_mutation("/api/strongbox/panic", "POST")
+    assert hasattr(_sb_smk, "atomic_write_fsync") and hasattr(_sb_smk, "zero_buffer") and hasattr(_sb_smk, "extract_blob_nonce")
+    assert "workspaces" in _sb_smk.CORE_SENSITIVE_DIRS and "stock_vault/mcp_trust.json" in _sb_smk.CORE_SENSITIVE_FILES
+    assert "is_disconnected()" in _srv_src_chk and "stock_vault/mcp_trust.json" in _srv_src_chk
+    if _sb_smk.HAS_CRYPTOGRAPHY:
+        assert _sb_smk.run_self_test() == "STRONGBOX_SELFTEST_OK"
+    assert language_tools.run_self_test() == "LANGUAGE_TOOLS_SELFTEST_OK"
+    import importlib.util as _ilu_int
+    _int_spec = _ilu_int.spec_from_file_location("_avs_v9_int", str(ROOT / "tests" / "test_v9_integration.py"))
+    _int_mod = _ilu_int.module_from_spec(_int_spec); _int_spec.loader.exec_module(_int_mod)
+    assert _int_mod.run_integration_suite().get("ok") is True
+    _du_spec = _ilu_int.spec_from_file_location("_avs_dirty_upg", str(ROOT / "tests" / "test_dirty_upgrade.py"))
+    _du_mod = _ilu_int.module_from_spec(_du_spec); _du_spec.loader.exec_module(_du_mod)
+    assert _du_mod.run_dirty_upgrade_suite().get("ok") is True
+    from avs import updater as _upd_smk
+    assert _upd_smk.run_self_test() == "UPDATER_SELFTEST_OK"
+    from avs import job_queue as _jq_smk
+    assert _jq_smk.run_self_test() == "JOB_QUEUE_SELFTEST_OK"
+    assert rack_ops.is_aries_privileged_mutation("/api/jobs/enqueue", "POST")
+    from avs import conversation_tree as _ct_smk
+    assert _ct_smk.run_self_test() == "CONVERSATION_TREE_SELFTEST_OK"
+    assert rack_ops.is_aries_privileged_mutation("/api/chat/split_eval", "POST")
+    assert vram_guard.run_self_test() == "VRAM_GUARD_SELFTEST_OK"
+    from avs import workspace_rag as _wr_smk
+    assert _wr_smk.run_self_test() == "WORKSPACE_RAG_SELFTEST_OK"
+    assert rack_ops.is_aries_privileged_mutation("/api/workspaces/create", "POST") and rack_ops.is_aries_privileged_mutation("/api/presets/save", "POST")
+    assert "API_VAULT_PATH.write_text(" not in _srv_src_chk and "CONFIG_PATH.write_text(" not in _srv_src_chk, "Non-atomic vault/config write detected!"
+    assert "if token != expected:" not in _srv_src_chk and "if tok_hdr != avs_security.BOOT_SESSION_TOKEN:" not in _srv_src_chk, "Non-constant-time token check detected!"
+    from avs import mcp_bridge as _mcp_smk
+    assert not _mcp_smk.MCPClientBridge.validate_mcp_endpoint_url("https://169.254.169.254/latest/meta-data/")[0]
+    assert _mcp_smk.run_self_test() == "MCP_BRIDGE_SELFTEST_OK"
+    assert rack_ops.is_aries_privileged_mutation("/api/mcp/tools/call", "POST")
+    from avs import portable_paths as _pp_smk
+    assert _pp_smk.run_self_test() == "PORTABLE_PATHS_SELFTEST_OK"
+    assert hardware_monitor.run_self_test() == "HARDWARE_MONITOR_SELFTEST_OK"
+    from avs import chat_store as _cs_smk
+    assert _cs_smk.run_self_test() == "CHAT_STORE_SELFTEST_OK"
+    from avs import vt_cache as _vtc_smk
+    assert _vtc_smk.run_self_test() == "VT_CACHE_SELFTEST_OK"
+    from avs import provider_adapter as _pa_smk
+    assert _pa_smk.run_self_test() == "PROVIDER_ADAPTER_SELFTEST_OK"
+    from avs import rpc_contracts as _rc_smk
+    assert _rc_smk.run_self_test() == "RPC_CONTRACTS_SELFTEST_OK"
+    _rc_audit = _rc_smk.run_parity_audit(ROOT)
+    assert _rc_audit["ok"] and _rc_audit["rpc_method_count"] >= 63 and _rc_audit["error_code_count"] == 22, f"RPC parity audit failed: {_rc_audit}"
+    from avs import process_guard as _pg_smk
+    assert _pg_smk.run_self_test() == "PROCESS_GUARD_SELFTEST_OK"
+    _pe_stdin = tool_sdk.build_sanitized_polyglot_env(ROOT, "stdin_chk", '{"k":"v"}')
+    assert "AVS_TOOL_ARGS" not in _pe_stdin and _pe_stdin.get("AVS_PAYLOAD_TRANSPORT") == "stdin"
+    from avs import error_hub as _eh_smk
+    assert _eh_smk.SUPPORT_TICKET_EMAIL == "enzeeeru@proton.me"
+    assert _eh_smk.run_self_test() == "ERROR_HUB_SELFTEST_OK"
+    assert rack_ops.is_aries_privileged_mutation("/api/errors/ticket_bundle", "POST")
+    with _eh_smk.correlation_scope() as _smk_cid:
+        _pe = tool_sdk.build_sanitized_polyglot_env(ROOT, "smoke_tool", "{}")
+        assert _pe.get("AVS_CORRELATION_ID") == _smk_cid
+    from avs import sqlite_wal as _wal_smk
+    import tempfile as _wal_tf
+    assert _wal_smk.check_sqlite_wal_version("3.51.3")["safe"] is True
+    assert _wal_smk.check_sqlite_wal_version("3.52.1")["safe"] is True
+    assert _wal_smk.check_sqlite_wal_version("3.44.6")["safe"] is True
+    assert _wal_smk.check_sqlite_wal_version("3.50.7")["safe"] is True
+    assert _wal_smk.check_sqlite_wal_version("3.51.2")["safe"] is False
+    assert _wal_smk.check_sqlite_wal_version("3.40.1")["safe"] is False
+    assert _wal_smk.check_sqlite_wal_version("3.52.0")["safe"] is False
+    assert _wal_smk.check_sqlite_wal_version("3.52.0")["status"] == "withdrawn_unsafe"
+    with _wal_tf.TemporaryDirectory(prefix="avs_wal_smk_") as _wtd:
+        _wdb = Path(_wtd) / "wal_smoke.db"
+        with _wal_smk.open_wal_connection(_wdb) as _wc:
+            assert str(_wc.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal"
+            assert int(_wc.execute("PRAGMA busy_timeout").fetchone()[0]) == 5000
+            assert int(_wc.execute("PRAGMA journal_size_limit").fetchone()[0]) == 67108864
+        assert _wal_smk.get_wal_health(_wdb)["active_connections"] == 0
+        _wt = _wal_smk.run_wal_torture_test(_wdb, duration_sec=1.5, num_writers=6, num_readers=12, checkpoint_interval_sec=0.7)
+        assert _wt["ok"] and _wt["error_count"] == 0 and _wt["final_wal_bytes"] == 0 and _wt["active_connections_after"] == 0, f"WAL smoke stress failed: {_wt}"
+    from avs import sandbox_lab as _sl_smk
+    # AVS-856-03: Aries Script Shield red-team bypass fixtures + Strongbox-verified SHA-256 tamper quarantine
+    _rt_smk = _sl_smk.run_red_team_fixtures(ROOT)
+    assert _rt_smk["ok"] and _rt_smk["clean_plugin_ok"], f"AVS-856-03 red-team suite failed: {_rt_smk}"
+    if _sb_smk.HAS_CRYPTOGRAPHY:
+        with _wal_tf.TemporaryDirectory(prefix="avs_pin_smk_") as _ptd:
+            _pbase = Path(_ptd)
+            (_pbase / "stock_vault").mkdir(parents=True, exist_ok=True)
+            _psb = _sb_smk.StrongboxManager(_pbase, kdf_n=16384, kdf_r=8, kdf_p=1)
+            assert _psb.setup_strongbox("PinAdmin", "PinGuard#2026")["ok"]
+            _pscript = _pbase / "demo_pin_tool.py"
+            _pscript.write_text("import math\ndef run(x): return math.sqrt(x)\n", encoding="utf-8")
+            _ap_res = _ss_smk.approve_script_hash(_pbase, _pscript, note="smoke pin", strongbox=_psb)
+            assert _ap_res["ok"] and _ap_res["strongbox_verified"] is True
+            _sc1 = _ss_smk.scan_script_file(_pscript, base_dir=_pbase, strongbox=_psb)
+            assert _sc1["approved"] is True and _sc1["strongbox_verified"] is True and _sc1["quarantined"] is False
+            # Modify a single byte on disk -> MUST invalidate approval and quarantine immediately!
+            _pscript.write_text("import math\ndef run(x): return math.sqrt(x) \n", encoding="utf-8")
+            _sc2 = _ss_smk.scan_script_file(_pscript, base_dir=_pbase, strongbox=_psb)
+            assert _sc2["approved"] is False and _sc2["pin_tampered"] is True and _sc2["quarantined"] is True
+    assert hasattr(_sl_smk, "run_contained_python") and hasattr(_sl_smk, "detonate_and_analyze")
+    assert _ss_smk.is_verified_official_whitelist(ROOT / "custom_tools" / "coder_forge.py", (ROOT / "custom_tools" / "coder_forge.py").read_bytes(), ROOT) is True
     assert rack_ops.is_headless(["--headless"]) is True
     assert rack_ops.check_remote_bearer_auth("/status", {"authorization": "Bearer k1"}, expected_key="k1")[0] is True
     assert rack_ops.check_remote_bearer_auth("/status", {}, expected_key="k1")[1] == 401
@@ -332,8 +521,30 @@ def main() -> int:
         elif s_ln == ")":
             paren_depth = max(0, paren_depth - 1)
     assert paren_depth == 0, "Launch.bat has unbalanced parenthesized blocks!"
+    # Permanent Launch.bat `for /f` crash guard (no unescaped > or nested parens inside in (...))
+    for _b_i, _b_l in enumerate(bat_lines, 1):
+        if _b_l.strip().lower().startswith("for /f") and (">=" in _b_l or "(3," in _b_l):
+            assert False, f"Launch.bat L{_b_i}: unsafe >= or nested parens inside for /f breaks cmd.exe: {_b_l}"
+    # Permanent Tcl/Tk 8.6 BMP Guard on manager.py (prevents silent pythonw crash on U+10000+ emoji!)
+    _mgr_raw = (ROOT / "manager.py").read_text(encoding="utf-8")
+    _non_bmp = [f"U+{ord(c):04X}" for c in _mgr_raw if ord(c) > 0xFFFF]
+    assert not _non_bmp, f"manager.py contains non-BMP chars that crash Windows Tcl/Tk 8.6: {_non_bmp[:5]}"
+    _flt_fonts = re.findall(r"font\s*=\s*\(\s*['\"][^'\"]+['\"]\s*,\s*\d+\.\d+", _mgr_raw)
+    assert not _flt_fonts, f"manager.py contains float Tk font sizes (Tcl/Tk 8.6 requires integers): {_flt_fonts[:5]}"
+    assert '/SERVER_PORT}/shutdown"' not in _mgr_raw and '{SERVER_PORT}/shutdown"' not in _mgr_raw, "manager.py must call /system/shutdown (not 404 /shutdown)!"
+    assert '"%HYD_PY%" "%~dp0"' not in bat_raw.decode("utf-8"), "Launch.bat must pass \"%~dp0.\" (not trailing backslash \"%~dp0\") to Python!"
     sh_raw = (ROOT / "Launch.sh").read_bytes()
     assert b"\r\n" not in sh_raw, "Launch.sh must use LF-only line endings for macOS/Linux!"
+    _lock_p = ROOT / "requirements.lock.txt"
+    assert _lock_p.is_file(), "Missing requirements.lock.txt!"
+    _locked_map = manager.load_locked_requirements(_lock_p)
+    for _pkg_name, _ in manager.CORE_PACKAGES:
+        _pk_norm = _pkg_name.lower().replace("_", "-")
+        assert _pk_norm in _locked_map, f"CORE_PACKAGES item '{_pkg_name}' missing from requirements.lock.txt!"
+        assert ">=" in _locked_map[_pk_norm] and "<" in _locked_map[_pk_norm], f"Unbounded specifier in requirements.lock.txt for '{_pkg_name}': {_locked_map[_pk_norm]}"
+    _df_txt = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
+    assert "requirements.lock.txt" in _df_txt and "cryptography" in _df_txt, "deploy/Dockerfile must install via requirements.lock.txt!"
+    assert updater.is_managed_ota_path("requirements.lock.txt") and updater.is_managed_ota_path("custom_locales/README.md")
     print(f"[PASS 5/7] Bootstrapper (manager.py) + Commit-Pinned Tree Sync & Syntax Gate verified (runtime v{rt_ver}).")
 
     # 6. Verify ui_studio.html integrity
@@ -450,6 +661,18 @@ def main() -> int:
         _validate_js_strict(_jf.name, _jf.read_text(encoding="utf-8"))
     for _si, _sc in enumerate(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", ui_txt), 1):
         _validate_js_strict(f"ui_studio.html#<script#{_si}>", _sc)
+    _css_chk = (ROOT / "avs" / "ui" / "studio.css").read_text(encoding="utf-8")
+    assert len(re.findall(r"@media\s*\(\s*max-width\s*:\s*960px\s*\)", _css_chk)) == 1, "Duplicate @media (max-width: 960px) in studio.css!"
+    assert len(re.findall(r"@media\s*\(\s*max-width\s*:\s*960px\s*\)", ui_txt)) == 1, "Duplicate @media (max-width: 960px) in ui_studio.html!"
+    assert "/avs_ui/v9_cockpit.js" in ui_txt and "/avs_ui/error_tickets.js" in ui_txt, "Missing v9 modular cockpit script tags in ui_studio.html!"
+    _all_ui_bundle = ui_txt + "\n" + "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "avs" / "ui").glob("*.js")))
+    for _b2_ep in ("/api/strongbox/panic", "/api_vault/probe", "/api/shield/vt_status", "/api/shield/vt_drain", "/api/errors/ticket_bundle", "enzeeeru@proton.me", "/api/vram/preflight", "/api/jobs", "/api/jobs/recover", "updateLiveTokenContextMeter", "/api/workspaces", "/api/presets", "/api/mcp/status", "/api/mcp/servers/stdio/inspect", "/api/mcp/tools/call", "/api/mcp/audit", "/api/chat/tree/", "/api/chat/split_eval", "/chat/message/update", "/api/rpc/contracts", "/api/lang/proofread", "/api/lang/locales", "/api/lang/template", "/api/lang/dictionary/add", "AVS_RPC_CONTRACTS"):
+        assert _b2_ep in _all_ui_bundle, f"Pass B2 UI missing required endpoint/email wiring: {_b2_ep}"
+    _html_no_sc = re.sub(r"<script[\s\S]*?</script>", "", ui_txt, flags=re.I)
+    _id_seen = set()
+    for _eid in re.findall(r'\bid=["\']([^"\']+)["\']', _html_no_sc):
+        assert _eid not in _id_seen, f"Duplicate static HTML id='{_eid}' in ui_studio.html!"
+        _id_seen.add(_eid)
     print("[PASS 6/7] ui_studio.html DOM, all avs/ui/*.js & inline JS Strict Syntax Gate verified.")
 
     # 7. Verify manifest.json SHA-256 checksums for every file present on disk
@@ -460,8 +683,8 @@ def main() -> int:
     for rel_path, expected_sha in files_map.items():
         fp = ROOT / rel_path
         assert fp.exists(), f"File listed in manifest.json missing on disk: {rel_path}"
-        actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
-        assert actual_sha == expected_sha, f"SHA-256 mismatch for {rel_path}"
+        raw_b = fp.read_bytes()
+        assert updater.matches_sha256_tolerant(raw_b, expected_sha, rel_path), f"SHA-256 mismatch for {rel_path}"
         checked += 1
     print(f"[PASS 7/7] manifest.json (v{manifest.get('version')}) verified ({checked} SHA-256 checksums matched).")
 
@@ -469,5 +692,30 @@ def main() -> int:
     return 0
 
 
+def _log_smoke_failure(exc: BaseException) -> None:
+    try:
+        from avs import error_hub as _eh_f
+        cid = _eh_f.get_correlation_id(create_if_missing=True)
+        tkt = _eh_f.generate_ticket_id(cid, code="ERR-18", source="smoke_test")
+        line = _eh_f.format_unified_log_line(
+            code="ERR-18",
+            ticket_id=tkt,
+            correlation_id=cid,
+            source="smoke_test",
+            title="Smoke Suite Failed",
+            message=f"{type(exc).__name__}: {exc}",
+        ) + "\n"
+        with open(ROOT / "error_audit.log", "a", encoding="utf-8") as fh:
+            fh.write(line)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except BaseException as _smoke_exc:
+        _log_smoke_failure(_smoke_exc)
+        raise

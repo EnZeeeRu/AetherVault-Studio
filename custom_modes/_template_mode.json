@@ -1,0 +1,17 @@
+{
+  "id": "tabletop_dm",
+  "name": "Tabletop DM (Template)",
+  "icon": "🎲",
+  "tagline": "Copy & remove leading _ to hot-load your own workspace mode!",
+  "author": "Your Handle",
+  "version": "1.0.0",
+  "base_engine": "roleplay",
+  "enable_workbench": true,
+  "enable_lore": true,
+  "enable_vibe": true,
+  "temperature": 0.88,
+  "system_prompt": "MODE DIRECTIVE (TABLETOP DM): Narrate vivid scenes in 2nd person, track inventory and HP consistently, and call custom dice tools whenever rolls are needed.",
+  "allowed_tools": [],
+  "model_pin": "",
+  "theme_override": ""
+}

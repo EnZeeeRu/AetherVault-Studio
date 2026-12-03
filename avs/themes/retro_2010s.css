@@ -1,0 +1,211 @@
+/* 3. 🌀 2010s Flat / Holo Era (2013–2017 Material Cards, Flat UI & OG Blurple/Cyan) */
+  body[data-theme-fx="retro_2010s"] {
+    font-family: "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+    background: #23272a;
+    color: #eceff4;
+  }
+  body[data-theme-fx="retro_2010s"] #top-status {
+    background: #1e2124 !important;
+    border-bottom: 2px solid #00bcd4 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+  body[data-theme-fx="retro_2010s"] .card,
+  body[data-theme-fx="retro_2010s"] .msg.assistant,
+  body[data-theme-fx="retro_2010s"] #leo-composer,
+  body[data-theme-fx="retro_2010s"] .avs-at-popover {
+    background: #2c2f33 !important;
+    border: 1px solid #3a3f47 !important;
+    border-radius: 4px !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34) !important;
+  }
+  body[data-theme-fx="retro_2010s"] .msg.user {
+    background: #7289da !important;
+    color: #ffffff !important;
+    border-radius: 4px !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+  }
+  body[data-theme-fx="retro_2010s"] button,
+  body[data-theme-fx="retro_2010s"] .topbar-chip,
+  body[data-theme-fx="retro_2010s"] .leo-pill-btn {
+    border-radius: 4px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  }
+  body[data-theme-fx="retro_2010s"] .avs-at-head {
+    background: #1e2124 !important;
+    border-bottom: 2px solid #00bcd4 !important;
+  }
+  body[data-theme-fx="retro_2010s"] .avs-at-badge {
+    background: rgba(114, 137, 218, 0.2) !important;
+    border-color: #7289da !important;
+    color: #dbe4ff !important;
+    border-radius: 3px !important;
+  }
+  body[data-theme-fx="retro_2010s"] .avs-at-badge-slash {
+    background: rgba(0, 188, 212, 0.18) !important;
+    border-color: #00bcd4 !important;
+    color: #b2ebf2 !important;
+  }
+  .p-toast-close {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border);
+    color: #e5e7eb;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .p-toast-close:hover {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #fff;
+  }
+  @keyframes toastSlideIn {
+    from { transform: translateY(12px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .hb-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    display: inline-block;
+    margin-right: 4px;
+    box-shadow: 0 0 8px #10b981;
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+  .hb-dot.hb-pulse {
+    transform: scale(1.45);
+  }
+  .hb-dot.hb-busy {
+    background: #f59e0b;
+    box-shadow: 0 0 8px #f59e0b;
+  }
+  @media (max-width: 960px) {
+    #persistent-toast-stack {
+      right: 10px;
+      left: 10px;
+      bottom: 62px;
+      max-width: none;
+      width: auto;
+    }
+  }
+
+
+  /* v4.13 Prominent User Profile Card & Interactive OpenStreetMap / Leaflet Map */
+  .user-profile-sidebar-card {
+    background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 18%, var(--panel)), var(--panel));
+    border: 1.5px solid color-mix(in srgb, var(--accent) 70%, var(--border));
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  }
+  .uc-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .uc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    background: color-mix(in srgb, var(--bg) 88%, var(--panel));
+    border: 1px solid var(--border);
+    color: var(--text);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .uc-pill.uc-pin-ok {
+    border-color: #10b981;
+    color: #a7f3d0;
+  }
+  .uc-pill.uc-field {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+    color: var(--accent-soft);
+  }
+  .uc-pinned-box {
+    margin-top: 7px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--bg) 88%, var(--panel));
+    border: 1px solid var(--border);
+  }
+  .uc-pinned-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--accent-soft);
+    margin-bottom: 3px;
+  }
+  .uc-pinned-cycle-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: #9ca3af;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .uc-pinned-cycle-btn:hover {
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .uc-pinned-text {
+    font-size: 0.72rem;
+    color: #d1d5db;
+    line-height: 1.35;
+    word-break: break-word;
+    transition: opacity 0.2s ease;
+  }
+  #user-card-map {
+    width: 100%;
+    height: 235px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: #0a0c12;
+    margin-top: 8px;
+    z-index: 1;
+  }
+  .map-search-results {
+    display: none;
+    margin-top: 6px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 110px;
+    overflow-y: auto;
+  }
+  .map-search-item {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .map-search-item:hover {
+    background: color-mix(in srgb, var(--accent) 24%, var(--panel));
+  }
+  .kv-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 5px;
+  }
+  .kv-row input {
+    padding: 5px 8px;
+    font-size: 0.76rem;
+  }

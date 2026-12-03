@@ -1,0 +1,21 @@
+{
+  "id": "synth_sunset",
+  "name": "Retro Synth",
+  "icon": "🌆",
+  "category": "classic",
+  "featured": false,
+  "order": 5,
+  "tagline": "Outrun dusk magenta & violet",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#140b24,#db2777)",
+  "preview_text_color": "#fae8ff",
+  "colors": {
+    "bg": "#140b24",
+    "sidebar": "#1f1135",
+    "panel": "#2b1847",
+    "accent": "#db2777",
+    "accent_soft": "#f472b6",
+    "text": "#fae8ff",
+    "border": "#4a2574"
+  }
+}

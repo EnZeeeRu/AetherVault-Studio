@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# AetherVault Studio — Permanent Cross-Platform Bootstrapper (macOS / Linux)
+# AetherVault Studio - Evergreen Cross-Platform Bootstrapper (macOS / Linux)
 set -u
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
+export AVS_ROOT="$ROOT_DIR"
 
 find_python() {
-    if [ -x "$ROOT_DIR/.venv/bin/python" ]; then
+    if [ -x "$ROOT_DIR/.venv/bin/python" ] && "$ROOT_DIR/.venv/bin/python" -c "import sys; assert sys.version_info >= (3, 10)" >/dev/null 2>&1; then
         PY_CMD="$ROOT_DIR/.venv/bin/python"
         return 0
     fi
@@ -20,37 +23,163 @@ find_python() {
     return 1
 }
 
+has_gui() {
+    for arg in "$@"; do
+        case "$arg" in
+            --cli|--headless) return 1 ;;
+        esac
+    done
+    if [ "$(uname -s)" = "Darwin" ]; then
+        return 0
+    fi
+    [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]
+}
+
+detect_install_cmd() {
+    if command -v brew >/dev/null 2>&1; then
+        echo "brew install python@3.11 python-tk@3.11"
+    elif command -v apt-get >/dev/null 2>&1; then
+        echo "sudo apt-get update && sudo apt-get install -y python3 python3-venv python3-pip python3-tk"
+    elif command -v dnf >/dev/null 2>&1; then
+        echo "sudo dnf install -y python3 python3-pip python3-tkinter"
+    elif command -v pacman >/dev/null 2>&1; then
+        echo "sudo pacman -Sy --noconfirm python python-pip tk"
+    elif command -v zypper >/dev/null 2>&1; then
+        echo "sudo zypper install -y python3 python3-pip python3-tk"
+    else
+        echo ""
+    fi
+}
+
+install_python_gui() {
+    local cmd="$1"
+    if [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; then
+        osascript -e 'display dialog "Python 3.10+ is required to run AetherVault Studio.
+
+Install Python 3.11 automatically now?" with title "AetherVault Studio Setup" buttons {"Cancel", "Install Python"} default button "Install Python"' >/dev/null 2>&1 || return 1
+        osascript -e 'display notification "Installing Python 3.11 — Studio will launch automatically when finished." with title "AetherVault Studio"' >/dev/null 2>&1 || true
+        sh -c "$cmd"
+        return $?
+    elif command -v zenity >/dev/null 2>&1; then
+        zenity --question --title="AetherVault Studio Setup" --width=420 --text="Python 3.10+ was not found.
+
+Install Python 3 + Tk automatically now?" || return 1
+        (
+            echo "# Installing Python 3.10+ and GUI runtime..."
+            if command -v pkexec >/dev/null 2>&1 && echo "$cmd" | grep -q "^sudo "; then
+                pkexec sh -c "$(echo "$cmd" | sed 's/sudo //g')"
+            else
+                sh -c "$cmd"
+            fi
+        ) | zenity --progress --pulsate --auto-close --no-cancel --width=420 --title="AetherVault Studio - Installing Python" --text="Setting up Python environment..."
+        return "${PIPESTATUS[0]}"
+    elif command -v kdialog >/dev/null 2>&1; then
+        kdialog --yesno "Python 3.10+ was not found.
+
+Install Python 3 + Tk automatically now?" --title "AetherVault Studio Setup" || return 1
+        local dbus_ref
+        dbus_ref="$(kdialog --progressbar "Installing Python 3.10+ for AetherVault Studio..." 0 --title "AetherVault Studio Setup" 2>/dev/null || true)"
+        if command -v pkexec >/dev/null 2>&1 && echo "$cmd" | grep -q "^sudo "; then
+            pkexec sh -c "$(echo "$cmd" | sed 's/sudo //g')"
+        else
+            sh -c "$cmd"
+        fi
+        local rc=$?
+        [ -n "$dbus_ref" ] && qdbus $dbus_ref close >/dev/null 2>&1 || true
+        return $rc
+    fi
+    return 2
+}
+
 PY_CMD=""
 if ! find_python; then
     echo "======================================================================="
     echo " [AETHERVAULT STUDIO BOOTSTRAPPER] Python 3.10+ was not found."
     echo "======================================================================="
-    INSTALL_CMD=""
-    if command -v brew >/dev/null 2>&1; then
-        INSTALL_CMD="brew install python@3.11"
-    elif command -v apt-get >/dev/null 2>&1; then
-        INSTALL_CMD="sudo apt-get update && sudo apt-get install -y python3 python3-venv python3-pip"
-    elif command -v dnf >/dev/null 2>&1; then
-        INSTALL_CMD="sudo dnf install -y python3 python3-pip"
-    elif command -v pacman >/dev/null 2>&1; then
-        INSTALL_CMD="sudo pacman -Sy --noconfirm python python-pip"
-    elif command -v zypper >/dev/null 2>&1; then
-        INSTALL_CMD="sudo zypper install -y python3 python3-pip"
-    fi
-
-    if [ -n "$INSTALL_CMD" ] && [ -t 0 ]; then
-        printf "Install Python now via '%s'? (y/N): " "$INSTALL_CMD"
-        read -r ans
-        if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
-            sh -c "$INSTALL_CMD"
-            find_python
+    INSTALL_CMD="$(detect_install_cmd)"
+    if [ -n "$INSTALL_CMD" ]; then
+        GUI_RC=2
+        if has_gui "$@"; then
+            install_python_gui "$INSTALL_CMD"
+            GUI_RC=$?
         fi
-    elif [ -n "$INSTALL_CMD" ]; then
-        echo "[HINT] Install Python 3.10+ using: $INSTALL_CMD"
+        if [ "$GUI_RC" -eq 0 ]; then
+            find_python
+        elif [ "$GUI_RC" -eq 2 ] && [ -t 0 ]; then
+            printf "Install Python now via '%s'? (y/N): " "$INSTALL_CMD"
+            read -r ans
+            if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
+                sh -c "$INSTALL_CMD"
+                find_python
+            fi
+        elif [ "$GUI_RC" -eq 2 ]; then
+            echo "[HINT] Install Python 3.10+ using: $INSTALL_CMD"
+        fi
     fi
 
     if [ -z "$PY_CMD" ]; then
         echo "[ERROR] Python 3.10+ is required. Please install it and re-run ./Launch.sh"
+        exit 1
+    fi
+fi
+
+if [ ! -f "$ROOT_DIR/manager.py" ]; then
+    echo "======================================================================="
+    echo " [AETHERVAULT STUDIO] manager.py not found in this folder."
+    echo " Downloading latest full AetherVault Studio release from GitHub..."
+    echo "======================================================================="
+    "$PY_CMD" - "$ROOT_DIR" <<'PYEOF'
+import io, os, pathlib, sys, urllib.request, zipfile
+
+root = pathlib.Path(sys.argv[1]).resolve()
+repo = os.environ.get("AVS_GITHUB_REPO", "EnZeeeRu/AetherVault-Studio").strip().strip("/")
+urls = [
+    f"https://api.github.com/repos/{repo}/zipball/main",
+    f"https://codeload.github.com/{repo}/zip/refs/heads/main",
+]
+raw = b""
+for u in urls:
+    try:
+        req = urllib.request.Request(u, headers={"User-Agent": "AetherVaultBootstrapper/1.0"})
+        with urllib.request.urlopen(req, timeout=45) as r:
+            raw = r.read()
+        if raw:
+            break
+    except Exception as exc:
+        print(f"[BOOTSTRAP WARN] {u}: {exc}")
+if not raw:
+    print("[BOOTSTRAP ERROR] Could not download release archive from GitHub.")
+    sys.exit(1)
+
+keep_user = {"memory_core.db", "workspace_config.json", "api_keys_vault.json", "user_profile_card.json", "error_audit.log"}
+count = 0
+with zipfile.ZipFile(io.BytesIO(raw), "r") as zf:
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        parts = info.filename.replace("\\", "/").split("/", 1)
+        if len(parts) != 2 or not parts[1]:
+            continue
+        rel = parts[1].strip("/")
+        if ".." in rel.split("/") or rel in keep_user:
+            continue
+        dest = (root / rel).resolve()
+        if root not in dest.parents and dest != root:
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        data = zf.read(info.filename)
+        if rel == "Launch.sh":
+            data = data.replace(b"\r\n", b"\n")
+        tmp = dest.parent / f".hyd_{dest.name}.tmp"
+        tmp.write_bytes(data)
+        os.replace(str(tmp), str(dest))
+        count += 1
+print(f"[BOOTSTRAP OK] Downloaded and installed {count} release files from {repo}!")
+PYEOF
+    HYD_RC=$?
+    [ -f "$ROOT_DIR/Launch.sh" ] && chmod +x "$ROOT_DIR/Launch.sh" 2>/dev/null || true
+    if [ "$HYD_RC" -ne 0 ] || [ ! -f "$ROOT_DIR/manager.py" ]; then
+        echo "[ERROR] Could not download manager.py from GitHub. Check your internet connection."
         exit 1
     fi
 fi

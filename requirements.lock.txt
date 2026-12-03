@@ -1,0 +1,32 @@
+# AetherVault Studio v9.1.0 Compass — Reproducible Cross-Platform Dependency Lockfile (AVS-910-C3)
+# Compatible with Python 3.10+ across Windows (x64/ARM64), macOS (Apple Silicon/Intel), and Linux (x86_64/ARM64).
+# Used by `manager.py` (automatic .venv installer + offline wheel cache) and `deploy/Dockerfile` (`pip install -c requirements.lock.txt`).
+
+# Core Web Server & ASGI Runtime
+fastapi>=0.115.0,<0.130.0
+uvicorn>=0.32.0,<0.42.0
+python-multipart>=0.0.12,<0.1.0
+starlette>=0.40.0,<0.52.0
+pydantic>=2.9.0,<3.0.0
+
+# Strongbox AES-256-GCM, Ed25519 Manifest Signing & Networking
+cryptography>=43.0.0,<48.0.0
+requests>=2.32.0,<3.0.0
+urllib3>=2.2.0,<3.0.0
+
+# Knowledge Vault, PDFs, Search, Media & Hardware Telemetry
+pymupdf>=1.24.0,<1.28.0
+huggingface_hub>=0.25.0,<1.5.0
+ddgs>=7.0.0,<10.0.0
+spotipy>=2.24.0,<3.0.0
+pillow>=10.4.0,<13.0.0
+psutil>=6.0.0,<8.0.0
+beautifulsoup4>=4.12.0,<5.0.0
+reportlab>=4.2.0,<5.0.0
+
+# Optional Desktop GUI Automation (skipped automatically in headless Docker / server-rack installs)
+pyautogui>=0.9.54,<1.0.0
+
+# Optional Dev / Real FastAPI TestClient Integration Testing (`python tests/test_v9_integration.py`)
+# httpx>=0.27.0,<1.0.0
+# pytest>=8.0.0,<10.0.0

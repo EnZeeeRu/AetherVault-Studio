@@ -1,0 +1,21 @@
+{
+  "id": "emerald_matrix",
+  "name": "Emerald Matrix",
+  "icon": "🟢",
+  "category": "classic",
+  "featured": false,
+  "order": 3,
+  "tagline": "Deep phosphor terminal green",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#06100b,#059669)",
+  "preview_text_color": "#ecfdf5",
+  "colors": {
+    "bg": "#06100b",
+    "sidebar": "#0a1912",
+    "panel": "#11261b",
+    "accent": "#059669",
+    "accent_soft": "#34d399",
+    "text": "#ecfdf5",
+    "border": "#1b4332"
+  }
+}

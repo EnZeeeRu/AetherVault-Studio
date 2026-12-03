@@ -1,0 +1,22 @@
+{
+  "id": "crystal_glass",
+  "name": "Crystal Glass",
+  "icon": "🧊",
+  "category": "special",
+  "featured": true,
+  "has_fx": true,
+  "order": 12,
+  "tagline": "Frosted smoked glass for transparent mode",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,rgba(15,23,42,0.9),rgba(56,189,248,0.35))",
+  "preview_text_color": "#f1f5f9",
+  "colors": {
+    "bg": "#080b12",
+    "sidebar": "#0d121d",
+    "panel": "#131a29",
+    "accent": "#38bdf8",
+    "accent_soft": "#818cf8",
+    "text": "#f1f5f9",
+    "border": "#334155"
+  }
+}

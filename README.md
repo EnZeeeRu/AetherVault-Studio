@@ -1,17 +1,17 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v8.0.0 Aries Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v8.5.6 Aries Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v8.0.0 — Aries</h1>
+  <h1>AetherVault Studio v9.1.0 — Compass</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v8.0.0%20Aries-f59e0b?style=for-the-badge&logo=github" alt="Release v8.0.0 Aries" />
+      <img src="https://img.shields.io/badge/Release-v9.1.0%20Compass-38bdf8?style=for-the-badge&logo=github" alt="Release v8.5.6 Aries" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
     <img src="https://img.shields.io/badge/Code%20License-MIT-10b981?style=for-the-badge" alt="MIT License" />
-    <img src="https://img.shields.io/badge/Assets%20%26%20Docs-CC%20BY--NC%204.0-f59e0b?style=for-the-badge" alt="CC BY-NC 4.0" />
+    <img src="https://img.shields.io/badge/Assets%20%26%20Docs-CC%20BY%204.0-f59e0b?style=for-the-badge" alt="CC BY 4.0" />
   </p>
 
   <p>
@@ -21,6 +21,10 @@
     &nbsp;
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/raw/main/AetherVault_Studio_Manual.pdf">
       <img src="https://img.shields.io/badge/%F0%9F%93%96%20Download%20Manual%20(PDF)-0284c7?style=for-the-badge" alt="Download Manual PDF" />
+    </a>
+    &nbsp;
+    <a href="AOCC.md">
+      <img src="https://img.shields.io/badge/%F0%9F%A6%89%20AOCC%20Modding%20Bible%20(MIT)-10b981?style=for-the-badge" alt="AOCC Any Owl Can Code (MIT)" />
     </a>
     &nbsp;
     <a href="DEVELOPER_GUIDE.md">
@@ -54,10 +58,13 @@
 ---
 
 <a id="features"></a>
-## ✨ Key Features (`v8.0.0 Aries`)
+## ✨ Key Features (`v9.1.0 Compass`)
 
 | Module | What It Does |
 | :--- | :--- |
+| **🧭 Modular Cockpit, MCP `2026-07-28` &amp; Isolated Workspaces** | Connects external HTTP/stdio MCP servers through **Aries Script Shield** (canonical SHA-256 anti-poisoning pins, strict `server_id::tool` namespaces, SSRF guard, OAuth 2.1/PKCE, zero LLM key passthrough). Physically isolated per-workspace SQLite WAL/FTS5 + sparse vector RAG (`workspaces/<id>/rag_index.db`) and secret-stripped exportable **Model Presets** (`presets/`). |
+| **🚦 VRAM Pre-Flight, ⑂ Branching Trees &amp; ⚖️ Split-Chat Diff** | Pure-Python GGUF v2/v3 header parser + live `🟢/🟡/🔴` VRAM/KV-cache fit advisor (`Q4_0`/`Q8_0`/`FP16`); parent-linked SQLite conversation forks (`⑂ Fork`, `◀ 1/2 ▶` sibling switcher, `< 15 ms` inline single-row edits) and concurrent side-by-side two-provider Split-Chat evaluation (`tok/s`, TTFT, latency &amp; tool-call diff). |
+| **✍️ Proofreader, 🌐 Drop-In Locales &amp; 🎫 Ticketed Error Hub** | LanguageTool-style multi-language proofreader (offline EN/ES/PT/FR/DE + Lore dictionary + optional local LanguageTool server), pluggable drop-in `custom_locales/*.json` i18n, crash-resilient SQLite background job queue (`avs/job_queue.py`), and 100% secret-scrubbed **`AVS-TKT-*`** support ticket bundles (opt-in email to `enzeeeru@proton.me`, zero background telemetry). |
 | **🧩 Aries Plugin SDK &amp; 🏛️ 5-Agent Council** | Drop any `.py` plugin with `@avs_tool` and declarative `CONFIG_SCHEMA` into [`custom_tools/`](custom_tools/README.md) to get auto-generated **⚙️ Configure** popups, lazy 4B discovery, lock-safe `vault.complete()`, and a 1-command CLI sandbox verifier. Ships with the 5-agent [`council.py`](custom_tools/council.py) debate plugin, [`_template_tool.py`](custom_tools/_template_tool.py), and the full [**Developer Guide**](DEVELOPER_GUIDE.md). |
 | **🖥️ Headless Rack, 📊 SpecPulse 2.0 &amp; 🛡️ 3-Tier VRAM Guard** | Run headless via `AVS_HEADLESS=1` with Bearer/Basic keyfile auth, `/health/live` &amp; `/health/ready`, dedicated `dlna_media/` Drop Folder (+ Roku `.srt` XML), and toggleable `/webdav/` drive mounting. Features **SpecPulse 2.0** living SVG hardware telemetry (spinning fans &amp; animated CPU data buses), AMD Vulkan VRAM-first protection (`avs/vram_guard.py`), Stepped Partial Offload, and throttled SSD→OS Cache Warm Standby. |
 | **✨ Modern Leo × Claude/Gemini UI (`avs/ui/`)** | Modular zero-build vanilla JS/CSS interface featuring a floating glassmorphic composer over your custom wallpaper, `/` Quick Actions &amp; custom `/skills` (`+ New`), unified `📎` media popover, inline multi-file thumbnail staging, full-window drag-and-drop + `Ctrl+V` paste, collapsible right controls drawer, and interactive zero-manual walkthroughs. |
@@ -74,10 +81,38 @@
 <a id="architecture"></a>
 ## 🧱 Modular Architecture (`avs/`)
 
-AetherVault Studio `v8.0.0 Aries` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
+```mermaid
+flowchart LR
+  subgraph B["1. Frozen 3-File Bootstrapper (Zero Setup)"]
+    L1["Launch.bat / Launch.sh"] --> M["manager.py (GUI + CLI)"]
+    M --> LOCK["requirements.lock.txt + .venv"]
+  end
+  subgraph R["2. Modular v9.1.0 Compass Runtime"]
+    SRV["assistant_server.py (lan_guard + Strongbox 423)"]
+    RTR["avs/routers/ (7 APIRouters · 52 Routes)"]
+    ENG["avs/ (MCP 2026-07-28 · Workspaces · VRAM · Trees · Jobs · Proofread · Error Tickets)"]
+    CNT["rpc_contracts.json (70 RPCs · 110 Tools · 22 ERRs)"]
+    SRV --> RTR --> ENG --> CNT
+  end
+  subgraph U["3. Zero-Build Cockpit UI & Local Vaults"]
+    UI["ui_studio.html + avs/ui/ (13 Modules)"]
+    VLT["memory_core.db · workspaces/*/rag_index.db · presets/ · Strongbox v2"]
+    MOD["custom_tools/ · custom_themes/ · custom_modes/ · custom_locales/"]
+  end
+  M -->|"SHA-256 + optional Ed25519 manifest.sig"| SRV
+  UI <-->|"X-AVS-Token + X-AVS-Correlation-ID"| SRV
+  ENG <--> VLT
+  ENG <--> MOD
+```
+
+
+AetherVault Studio `v9.1.0 Compass` cleanly separates its **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from its **Live Runtime** (`assistant_server.py`, `ui_studio.html`, `avs/ui/*`, and the modular `avs/` Python engines):
 
 * **[`custom_tools/`](custom_tools/README.md) &amp; [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md)** — Hot-reload Aries Plugin SDK (`avs/tool_sdk.py`), starter template ([`_template_tool.py`](custom_tools/_template_tool.py)), 5-agent Council ([`council.py`](custom_tools/council.py)), and optional LAN FTP drop ([`ftp_drop.py`](custom_tools/ftp_drop.py)).
 * **`avs/rack_ops.py` / `webdav.py` / `specpulse_ui.py` / `vram_guard.py` / `vibe_state.py`** — Headless Server-Rack hardening (`deploy/` templates), toggleable WebDAV Level 1 drive mount, SpecPulse 2.0 living SVG hardware architecture, 3-Tier VRAM failsafe &amp; Warm Standby preloader, and opt-in Roleplay Vibe state.
+* **`avs/routers/` &amp; `avs/schemas/`** — Modular FastAPI `APIRouter` domain slices (`strongbox_routes.py`, `mcp_routes.py`, `workspace_routes.py`, `vram_routes.py`, `tree_routes.py`, `jobs_routes.py`, `error_ticket_routes.py`) backed by single-source JSON/JS/TS RPC contracts (`rpc_contracts.json`, `70` RPC actions, `22` error codes).
+* **`avs/mcp_bridge.py` / `workspace_rag.py` / `conversation_tree.py` / `job_queue.py` / `provider_adapter.py` / `chat_store.py` / `vt_cache.py` / `sqlite_wal.py` / `portable_paths.py` / `process_guard.py` / `error_hub.py`** — Hardened MCP `2026-07-28` client, isolated RAG + presets, branching trees + split-chat diff, crash-resilient SQLite jobs, 6-provider BYOK adapter, WAL-hardened storage, `${AVS_ROOT}` portability, orphan-free process guard, and scrubbed `AVS-TKT-*` support ticketing.
+* **`requirements.lock.txt`, `custom_locales/`, &amp; `tests/`** — Cross-platform pinned dependency lockfile (Windows/macOS/Linux), community drop-in translation packs, plus `tests/smoke.py`, `tests/test_v9_integration.py`, and `tests/test_dirty_upgrade.py`.
 * **`avs/ui/`** — Zero-build browser ES/vanilla modules (`studio.css`, `media.js`, `composer.js`, `cloud.js`, `telegram.js`, `search.js`, `plugins.js`) served from `/avs_ui/` and synced automatically via OTA.
 * **`avs/cloud_files.py` &amp; `avs/dlna_server.py`** — Nextcloud-style LAN drive with HTTP `206` byte-range streaming, `.m3u` playlist generator, and toggleable SSDP/UPnP `ContentDirectory:1` DLNA server for Roku TV &amp; VLC.
 * **`avs/fs_ops.py` &amp; `avs/introspect.py`** — Native `robocopy`/`rsync` file operations, Recycle Bin trash, NTFS `mklink /J` app relocation, PowerShell `.lnk` shortcut engine, live Python/OpenAPI introspection, and automatic error signature hinting.
@@ -101,7 +136,7 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_Studio_v8.0.0_Aries_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download **`AetherVault_v9.1.0_Compass_Gold_3File_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -127,6 +162,8 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 | `/status` / `/specs` / `/gpu` | Live model, GPU/CPU, RAM, LAN URL, SpecPulse specs, Vulkan DLL &amp; 3-Tier VRAM status |
 | `/wings [active\|plugins\|smoke]` | Full-spectrum surgical self-check (17/21 tools, all `custom_tools/`, `/v1` API, Vulkan `Perch` &amp; `tests/smoke.py`) |
 | `@<tag>` / `/<codename>` / `/tool <name>` | Invoke built-in commands (`@council`, `@web`, `@pc`, `@py`) or any enabled `custom_tools/` script via its developer `@tag` or `/codename` (e.g. `/parliament <topic>`, `/courier status`) |
+| `/modes [reload]` | List or hot-rescan stock (`avs/modes/`) and custom (`custom_modes/`) workspace modes |
+| `/themes [reload]` | List or hot-rescan stock (`avs/themes/`) and custom (`custom_themes/`) Theme Engine packs |
 | `/plugins [reload]` / `/rack` | Manage Aries [`custom_tools/`](custom_tools/README.md) plugins (showing `@tag` &amp; `/codename`) or check Headless Rack `/health` probes |
 | `/dlna on\|off\|drop` / `/webdav on\|off` | Toggle Roku/VLC DLNA (`dlna_media/` Drop-Only) or mountable `/webdav/` drive |
 | `/unload` / `/wake` / `/sleep N` / `/cooldown on\|off` | Explicitly `llama.close()` VRAM, wake GGUF, set idle timer, or unload after every turn |
@@ -140,8 +177,98 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 
 ---
 
+<a id="hack-and-mod"></a>
+## 🛠️ Hack It, Mod It, Make It Yours
+
+**AetherVault Studio is built to be torn open, customized, modularized, and remixed.**  
+Want a brand-new AI tool, a custom theme from the 90s/2000s/2010s, or a lifecycle hook that intercepts prompts and replies? You never need to fork core engine code to start modding:
+
+* **🧰 Aries Toolbox (`custom_tools/`):** Drop any `.py` file with `@avs_tool(...)`, optional `PLUGIN_META["tag"]` &amp; `codename`, `CONFIG_SCHEMA` auto-popups, and v8.1 **`HOOKS`** (`before_prompt_build`, `after_model_reply`, `on_tool_result`). Test offline with `python -m avs.tool_sdk test custom_tools/<your_tool>.py`.
+* **🎨 Modular Theme Engine &amp; Theme Making Kit (`avs/themes/` &amp; `custom_themes/`):** All stock palettes and era styles live as clean JSON + CSS data packs. Drop `<my_theme>/theme.json` (+ optional `theme.css`) into [`custom_themes/`](custom_themes/README.md), validate contrast &amp; Zero-Telemetry CSS safety via `python -m avs.theme_kit test custom_themes/<my_theme>`, or click **💾 Export Look as Theme** right inside Settings!
+* **🛡️ Sacred User Territory &amp; Safe-Hacking Net:** OTA updates (`manifest.json`) strictly track core engine files and **never** overwrite your `custom_tools/`, `custom_themes/`, memory DB, or vaults—plus `stock_vault/*.good` Golden Rollbacks and `/wings` keep experiments reversible.
+* **🎛️ Custom Modes &amp; 🩻 Live X-Ray Inspector (`avs/mode_kit.py`, `custom_modes/`):** Break out of the 2-mode binary with drop-in JSON workspace modes (**Assistant**, **Roleplay &amp; Lore**, **Worldbuilder**, **Code &amp; Modder**, plus unlimited user modes via **Mode Studio**), and pop open **`🩻 X-Ray`** in the top bar to inspect assembled prompts, fired hooks, and tool RPC payloads live.
+* **🎨 Theme Studio &amp; 🛠️ Toolset Forge (No Coding Required!):** Create, preview, test, and edit real `custom_themes/` packs and `custom_tools/` plugins visually right inside Settings — every file saved is plain JSON/CSS/Python you can remix further anytime.
+* **🦉 `AOCC.md` (*Any Owl Can Code* — MIT License):** Feed [`AOCC.md`](AOCC.md) into AVS (or any AI model) — or follow it yourself — to generate custom tools, lifecycle hooks, and themes on the first try. Unlike the User Manual (**CC BY 4.0**), **AOCC is MIT-licensed source code**, so anyone and any AI can freely copy, remix, and build magic with it! Also see [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md), [`custom_tools/README.md`](custom_tools/README.md), and [`custom_themes/README.md`](custom_themes/README.md).
+
+---
+
 <a id="changelog"></a>
 ## 📜 Changelog
+
+### 🧭 `v9.1.0 — Compass` (Full-Stack Wiring, Modular Routers & Cockpit UI, Proofreader, Drop-In i18n, Ticketed Error Hub & Cross-Platform Lockfile)
+* **🧱 Modular Backend & Frontend Split (`avs/routers/*.py`, `avs/ui/v9_*.js`, `avs/ui/error_tickets.js`):** Extracted 52 FastAPI routes into 7 focused `APIRouter` modules with zero route changes, extracted `AvsTokenEstimator` & new v9 panels into zero-build vanilla JS IIFEs, collapsed duplicate `@media (max-width: 960px)` CSS rules, and suspended background timers on hidden tabs (`AvsVisibilityPoller`).
+* **🎫 Unified Error Log & Support Ticket Center (`avs/error_hub.py`, `manager.py`, `avs/ui/error_tickets.js`):** Every error across runtime, bootstrapper, and smoke tests stamps a deterministic **`AVS-TKT-YYYYMMDD-XXXXXX`** Ticket ID linked to its UUID `correlation_id`. Generates 100% secret-scrubbed support bundles (zero keys, zero chat logs, zero workspace files) for opt-in manual reporting to **`enzeeeru@proton.me`**.
+* **🛡️ Security, Atomic Writes, Backup & Disconnect Hardening (`assistant_server.py`, `avs/strongbox.py`, `avs/mcp_bridge.py`, `avs/updater.py`, `manager.py`):** Upgraded all config/vault writes to `fsync` atomic swaps; switched auth comparisons to constant-time `secrets.compare_digest()`; added `avs.security.is_safe_public_url()` SSRF guard to MCP HTTP; extended Strongbox & `/workspace/export_zip` to cover `workspaces/`, `presets/`, and `stock_vault/{mcp_trust.json,script_trust.json,job_queue.db,vt_cache.db}`; added `/chat_stream` `request.is_disconnected()` abort cleanup (`< 50 ms`); upgraded `manager.py`'s `is_runtime_hydrated()` to verify every manifest-tracked file; added optional Ed25519 detached `manifest.sig` verification in `avs/updater.py`.
+* **🎛️ Full Live Chat & Cockpit UI Wiring (`assistant_server.py`, `ui_studio.html`, `avs/ui/v9_*.js`):** Wired native branching trees, isolated `WORKSPACE_RAG`, preset `allowed_tools_scope` + `active_samplers`, and approved `MCP_BRIDGE` tools into `/chat_stream` & `_LiveInProcessVault` (`70` RPC contracts, `110` built-in `vault.*` tools); added UI controls for Panic Lock (`Ctrl+Shift+L`), BYOK Pre-Flight Probe, VT Queue Drain, VRAM + KV Traffic Light, Live Async `AvsTokenEstimator` Context Meter, Background Jobs Pill, Workspaces/Presets/MCP Bridge, and Branch Fork / Inline Edit / Split-Chat Compare.
+* **✍️ LanguageTool-Style Proofreader, Drop-In Locales & Cross-Platform Portability (`avs/language_tools.py`, `custom_locales/`, `requirements.lock.txt`, `tests/test_v9_integration.py`, `tests/test_dirty_upgrade.py`):** Added offline EN/ES/PT/FR/DE spelling/grammar/style proofreader (+ Lore dictionary + optional local LanguageTool server), drop-in `custom_locales/*.json` auto-discovery & template export, optional Windows/macOS/Linux `AVS_ROOT/portable_browser/` detection (Helium / Ungoogled Chromium / Brave via `--user-data-dir`, zero DLL injection), pinned `requirements.lock.txt`, dual-mode FastAPI/ASGI integration suite, and dirty `v8.0/v8.5.5 -> v9.1.0` migration tests.
+
+### 🧭 `v9.0.0 — Compass` (Ecosystem Leap: MCP `2026-07-28`, Isolated Workspaces, VRAM Pre-Flight, Branching Trees & Crash-Resilient Jobs)
+* **🛡️ Hardened MCP `2026-07-28` Client Bridge (`avs/mcp_bridge.py`):** Stateless HTTP + sandboxed stdio MCP client routed through Aries Script Shield with canonical SHA-256 anti-poisoning tool pinning, strict `server_id::tool` namespaces, OAuth 2.1/PKCE S256 + RFC 8707/RFC 9207/CIMD, zero LLM key passthrough, and un-truncated stdio launch gate.
+* **🗂️ Isolated Per-Workspace RAG & Bundled Model Presets (`avs/workspace_rag.py`):** Physically separate SQLite WAL/FTS5 + sparse vector RAG DB per workspace (`0` cross-workspace leakage) and secret-stripped exportable Model Presets.
+* **🚦 Hardware Monitor -> VRAM + KV-Cache Pre-Flight Advisor (`avs/vram_guard.py`):** Pure-stdlib GGUF v2/v3 header parser + exact `Q4_0`/`Q8_0`/`FP16` KV-cache math against live free VRAM with green/amber/red fit badges.
+* **⑂ Branching Conversation Trees & Split-Chat Diff (`avs/conversation_tree.py`) + ⚙️ Crash-Resilient Job Queue (`avs/job_queue.py`):** Parent-linked SQLite forks with foreign-key enforcement, concurrent side-by-side two-provider evaluation, and per-item checkpointed SQLite jobs that survive `SIGKILL` crashes with `0` duplicate chunks.
+
+### 🔧 `v8.6.0 — Foundation & Stability` (Process Guard, Single-Source Contracts, 6-Provider Adapter, VT Cache, Delta Chat & Portability)
+* **⚙️ Zero-Orphan Process Guard (`avs/process_guard.py`) & Single-Source RPC Contracts (`avs/rpc_contracts.py`):** OS process-group/Job-Object worker reaping, 64 MB ring-buffered stdout/stderr, stdin-only polyglot runner, and generated `rpc_contracts.json` / `.js` / `.d.ts`.
+* **🔌 6-Provider BYOK Adapter (`avs/provider_adapter.py`), 🗄️ 48h SQLite VT Cache (`avs/vt_cache.py`), ⚡ O(1) Delta Chat (`avs/chat_store.py`) & 🧭 `${AVS_ROOT}` Portability (`avs/portable_paths.py`):** Unified OpenAI/Anthropic/Gemini/Ollama/LM Studio/KoboldCpp streaming + `< 12 ms` socket abort, Host/CORS pre-flight probe, offline VT queue + `429` jitter backoff, `< 15 ms` single-row chat saves, hardware monitor circuit breaker, and offline folder-relocation portability.
+
+### ♈ `v8.5.6 — Aries` (Explorer Multimedia Fix, Aries Command Deck Manager, Default Browser Launch, Narrow-Window UI Polish & Stdlib Smoke Fix)
+* **🖼️ Critical Fix — Explorer Multimedia Thumbnails & Streaming (`assistant_server.py`):** Fixed an infinite recursion bug in `_resolve_effective_cloud_path()` that caused `RecursionError` on `/cloud/stream/{root_id}/{rel_path}` (restoring all Explorer image thumbnails, video/audio playback, uploads, renames, and `to_lore`) and added a permanent recursion guard to `tests/smoke.py`.
+* **🧰 Remade Aries Command Deck Manager + Summon From Anywhere (`manager.py`, `assistant_server.py`, `ui_studio.html`):** Rebuilt `manager.py --manager` into a grouped Swiss-Army Command Deck (live Online/Standby status strip, Browser/LAN/App launchers, 1-click `tests/smoke.py` runner, live `error_audit.log` viewer, Vulkan/CPU `.venv` repair, GGUF downloader, Workspace Folder & `.ZIP` backup tools, and optional **Open Manager on Startup** toggle) — summonable anytime from the Studio bottom bar (**`🧰 Manager`** → `POST /api/system/launch_manager`) or the launch splash.
+* **🌐 Default Browser Launch + Narrow-Window UI Fixes (`manager.py`, `assistant_server.py`, `ui_studio.html`):** Switched default launch mode to your **Default Web Browser** (keeping Standalone App Window optional), enforced single-line `nowrap`/ellipsis on `#top-status` chips, replaced the duplicate side-by-side mode badge with a compact **`🎛️ Modes`** button, and moved floating loading toasts off the right Control Sidebar so narrow/unmaximized windows stay crisp.
+* **🧪 Stdlib-Safe `tests/smoke.py` (`avs/webdav.py`):** Guarded top-level `fastapi` imports in `avs/webdav.py` so `python tests/smoke.py` passes cleanly on both system Python and `.venv`.
+
+### ♈ `v8.5.5 — Aries` (100% Built-In Tool Awareness, Safe On-Demand Plugin `ai_instructions`, Live Error Viewer & Shield Fix)
+* **🧭 100% Built-In `vault.*` Capability Discovery (`assistant_server.py`):** Expanded `WORKBENCH_HELP_TOPICS` to 20 categories covering **100% of all 103 public `_LiveInProcessVault` methods**, added a compact 1-line Topic Index to the Operator system prompt + modernized `UNIVERSAL_CAPABILITY_LOCK`, and added `GET /api/capabilities/summary`.
+* **📘 Safe On-Demand Custom Script Instructions (`avs/tool_sdk.py`, `avs/script_shield.py`, `custom_tools/`, `avs/ui/plugins.js`, `ui_studio.html`):** Added optional `ai_instructions` (`<= 600` chars) and `examples` to `@avs_tool`, `PLUGIN_META`, Polyglot `AVS_TOOL_START` headers, and Toolset Forge — loaded on demand via `vault.toolbox.schema('name')` (`[+guide]`) and `@tag`/`/codename` turns (zero base-prompt bloat), and scanned by **Aries Script Shield** against prompt-injection overrides.
+* **🩹 Bug Fixes & Bugfixing Tab QoL (`assistant_server.py`, `avs/ui/plugins.js`, `ui_studio.html`):** Wired `ERR-20` logging into all 5 plugin execution paths, fixed the Toolset Forge Secret-Backed blueprint label that previously triggered Script Shield on first save, updated the Bugfixing Registry heading to `ERR-01 to ERR-22`, and added **📋 View Live Error Log** + **📎 Copy Bug Report** buttons wired to `GET /api/errors/recent`.
+
+### ♈ `v8.5.4 — Aries` (Unified Error Audit Hub, `on_error` Plugin Hook, Atomic Export Staging & UI Accessibility Polish)
+* **🚨 Unified Error Reporting Hub (`assistant_server.py`, `avs/tool_sdk.py`, `tests/smoke.py`):** Added `record_unified_error()` as the single hub for `error_audit.log`, `STATE["error_history"]`, and the newly activated **`on_error`** plugin lifecycle hook. Unified the full **`ERR-01`..`ERR-22`** diagnostic catalog (`ERR-15` Gauntlet, `ERR-16` Self-Heal Verify, `ERR-17` Export/Import, `ERR-18` Smoke Suite, `ERR-19` Workbench, `ERR-20` Plugin Runtime, `ERR-21` Script Shield, `ERR-22` Strongbox) plus `GET /api/errors/recent`, automatic 2 MB log rotation, `format_predetermined_error()`, global HTTP exception paths, and `vault.report_error(...)` into one thread-safe log without double-logging — and eliminated all duplicate top-level functions across the codebase.
+* **🛡️ Atomic Export Staging & Write Helpers (`assistant_server.py`):** Added top-level `_atomic_write_bytes` / `_atomic_write_text` helpers and updated `export_workspace_zip()` to build into a `.zip.tmp` archive first, swap atomically via `os.replace`, and clean up temp files automatically if an export fails.
+* **⌨️ UI Keyboard & ARIA Polish (`ui_studio.html`):** Extended the global `Escape` modal dismissal handler cleanly to cover `cloud-preview-modal` and `avs-asset-crop-modal` alongside existing modals/drawers, and added automatic `aria-label` hydration for icon/action buttons.
+
+### ♈ `v8.5.2 — Aries` (Cross-Module Hardening, Full Polyglot Forge, Subprocess RPC Parity & Polished Docs)
+* **🔒 Strongbox Lock Screen Hardening (`assistant_server.py`):** Removed `/workspace/import_zip` from unauthenticated lock-screen bypasses when Strongbox is active (preventing locked-vault overwrites over LAN; fresh installs with Strongbox disabled still import `.avsvault` directly) and opened `/manifest.webmanifest` for clean PWA loading.
+* **🌐 Full Polyglot Support in Toolset Forge + Script Shield Save Gate (`assistant_server.py`, `avs/ui/plugins.js`):** `/test`, `/source`, `/save`, and `DELETE /api/custom_tools/{name}` now resolve actual Python **and** Polyglot (`.js`, `.sh`, `.ps1`, `.bat`, `.rb`, `.lua`) filenames via `PluginRuntimeManager` — and `POST /api/custom_tools/save` enforces **Aries Script Shield** before writing any file. Fixed `POST /api/custom_tools/create` return flag (`"ok": True` on shield+sandbox pass).
+* **⚡ Zero-Click `custom_tools/` Auto-Watch Everywhere:** Wired `PluginRuntimeManager.sync_if_changed()` into `classify_task_gear()` and Gear 1 / Gear 2 hooks so dropping any new script into `custom_tools/` activates `@tag`, `/codename`, `HOOKS`, and natural-language routing on the very next turn.
+* **🤝 100% In-Process ↔ Subprocess Workbench RPC Parity + Full `on_tool_result` Hooks:** Mirrored all 15 `v8.5.1` AI-parity methods (`aocc`, `sandbox_run`, `sandbox_analyze`, `shield_scan`, `themes`, `create_theme`, `modes`, `create_mode`, `modpack_export`, `strongbox_status`, `strongbox_lock`, `transparency`, `xray`, `create_tool`, `reload_tools`) into both `execute_workbench_rpc_action` and `_ARIES_SHIM_APPENDIX`, fired `on_tool_result` hooks after Workbench/JSON tool calls, and preserved active custom mode temperature across Uncapped Auto-Continue passes.
+
+### ♈ `v8.5.1 — Aries` (Contained Behavioral Detonation Sandbox, Official `Forge` Coder Plugin, Full AI Workbench Parity &amp; Retro-Compat Legacy Upgrader)
+* **🧪 Contained Behavioral Detonation Sandbox (`avs/sandbox_lab.py` + `POST /api/shield/detonate` + `🧪 Detonate` Button):** Executes scripts inside a disposable `.temp_cache/sandbox_<id>/` process with a **secret-stripped environment** and an active `sys.addaudithook` trap that intercepts, logs, and blocks outbound sockets/DNS, shell/process spawns, registry persistence, external file writes/deletes, and credential file reads—combining Static Script Shield + Behavioral Detonation + optional BYOK VirusTotal hash-only lookup into a unified verdict.
+* **⚒️ Official Shipped `Forge` Coder &amp; Sandbox Plugin (`custom_tools/coder_forge.py` — `@coder` / `/forge`, `@maketool`, `@detonate`):** Gives both users and the AI agent direct access to run code in the contained sandbox, build &amp; self-verify new `custom_tools/` plugins via `AOCC.md`, and detonate/audit untrusted scripts. Cryptographically SHA-256 whitelisted against `manifest.json`.
+* **🧠 Full AI Agent Workbench Parity (`_LiveInProcessVault`):** Added `vault.aocc()`, `vault.sandbox_run()`, `vault.sandbox_analyze()`, `vault.shield_scan()`, `vault.themes()`, `vault.create_theme()`, `vault.modes()`, `vault.create_mode()`, `vault.modpack_export()`, `vault.strongbox_status()`, `vault.strongbox_lock()`, `vault.transparency()`, and `vault.xray()` — plus upgraded `vault.create_tool()` with pre-flight Aries Script Shield + contained sandbox verification.
+* **♻️ Retro-Compatible Legacy Workspace &amp; Export Upgrader (`v1.0 → v8.5.6`):** Upgraded `/workspace/import_zip` and `/workspace/import_folder` to unwrap legacy single-root `.zip` exports, reject symlinks, import all modern + legacy workspace files (`custom_tools/`, `custom_themes/`, `custom_modes/`, `vault_files/`, `downloaded_media/`, `coded_projects/`, stickers, skills, Strongbox files), migrate legacy plaintext secrets into `api_keys_vault.json`, normalize `127.0.0.1` Spotify URIs &amp; `/custom_asset/` paths, and reload everything live.
+
+### ♈ `v8.5.0 — Aries` (Encrypted Local Strongbox, Offline Recovery Codes, RFC 6238 2FA Authenticator &amp; `.avsvault` Encrypted Backups)
+* **🔐 Local Encrypted Strongbox (`avs/strongbox.py`):** Optional zero-backdoor envelope encryption using **OWASP `scrypt` (`N=2^16, r=8, p=2`) + `AES-256-GCM`** (`cryptography` added to `manager.py` `CORE_PACKAGES`). Seals `api_keys_vault.json` → `strongbox_keys.enc` and `memory_core.db`, `user_profile_card.json`, `.spotify_token_cache` (plus optional `priority_pdfs/` &amp; `vault_files/`) → `strongbox_data.enc` on Lock, idle auto-lock, or safe shutdown, keeping the 256-bit Master Vault Key strictly in RAM while unlocked.
+* **🧾 8 Single-Use Offline Recovery Codes &amp; RFC 6238 2FA Authenticator:** Generates 8 high-entropy offline recovery codes (`AVS-XXXX-XXXX-XXXX`, each permanently burned on use) and supports **Google Authenticator, Authy, Aegis, 1Password &amp; Microsoft Authenticator** with a **100% offline SVG QR code** (zero cloud QR calls) and 5-attempt progressive brute-force cooldown.
+* **🌐 Unified PC, Mobile LAN &amp; Telegram Login + Encrypted `.avsvault` Exports:** Enforces HTTP `423 Locked` across private APIs until authenticated via `HttpOnly` `SameSite=Strict` session cookie (or Telegram `/unlock <user> <pass> [2FA]` with instant `deleteMessage` scrubbing &amp; `/lock`). Workspace exports automatically wrap into **AES-256-GCM `.avsvault` archives** that require your exact Username + Password (or Recovery Code) even when imported onto a brand-new, free AVS installation.
+
+### ♈ `v8.4.0 — Aries` (Aries Script Shield, Live Mini SpecPulse HUD, Unified BYOK Vault, Polyglot Toolbox, `.avspack.zip` Mod Packs &amp; Categorized Settings)
+* **🛡️ Aries Script Shield &amp; Portable 3-Layer Security (`avs/script_shield.py`):** Offline Python AST + Polyglot + Theme CSS + Mode Prompt-Hijack + Trojan Source BiDi + Shannon entropy scanner covering **tools, themes, and modes** before anything executes. Official shipped AVS tools are cryptographically SHA-256 whitelisted against `manifest.json` (1-byte tamper revokes trust); critical third-party files quarantine until explicit SHA-256 user approval; includes local Threat Hash DB sync, strictly opt-in BYOK **VirusTotal API v3 hash-only lookups** (0 bytes of source code uploaded), and portable **Malwarebytes Free** / ClamAV / custom AV handoff (never forces Windows Defender!).
+* **🌐 Polyglot Toolbox + Subfolder Sub-App Rule + `PIP_REQUIRES` (`avs/tool_sdk.py`, `custom_tools/_polyglot_demo.js`):** Drop top-level `.js`, `.sh`, `.ps1`, `.bat`, `.rb`, or `.lua` tools using universal `AVS_TOOL_START` headers—executed with a **secret-stripped environment** (`shell=False`), strict top-level-only scanning (subfolders reserved for sub-apps), symlink rejection, and 1-click **`📦 Install Deps`** for Python `PIP_REQUIRES`.
+* **📦 Modular `.avspack.zip` Mod Packs &amp; Selective Backups (`avs/modpack.py`):** Bundle Tools (+ sub-app folders), Themes, and Modes into 1 shareable `.avspack.zip` with 0-write **Pre-Install Permission Diff**, Zip-Bomb &amp; Symlink Guards, plus Full / Custom Mods Only / Lore Only workspace `.ZIP` exports.
+* **🔑 Unified BYOK &amp; Credentials Vault (`api_keys_vault.json`):** Automatically migrates Spotify (`127.0.0.1` loopback), Telegram, Bluesky, Brave Search, VirusTotal, Cloud WebDAV/Google Drive, GitHub OTA, and MCP tokens out of `workspace_config.json` into local `api_keys_vault.json` (excluded from default `.ZIP` backups along with `.spotify_token_cache`).
+* **📊 Live Mini SpecPulse Sidebar Monitor, Dedicated `🧠 Local Models &amp; VRAM` Tab &amp; 5-Category Vertical Settings Rail (`ui_studio.html`):** Replaced the static 3-ring SVG HUD with a real-time scrolling **SpecPulse Canvas Monitor** (CPU/GPU/VRAM/RAM), decluttered the far-right sidebar, added hardware-fit badges in the dedicated Models Manager, and organized Settings into 5 intuitive categories + a live **Zero-Telemetry &amp; MIT AS-IS Transparency Panel**.
+* **🎒 USB &amp; Cross-PC Portability Hardening (`manager.py`, `Launch.bat`):** Added 10ms `.venv` drive-relocation auto-healing, folder-contained `PIP_CACHE_DIR`, and `.temp_cache`-contained launcher staging.
+
+### ♈ `v8.3.0 — Aries` (Steam-Style Evergreen Bootstrapper, Zero-Click Auto-Watch, Hello World AOCC Starter &amp; Full Audit Pass)
+* **🚀 Steam-Style Evergreen 3-File Bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`):** Version-agnostic launcher built for a true zero-friction new-user experience—graphical Python 3.11 auto-installer (**PowerShell WinForms** on Windows, **`osascript` / `zenity` / `kdialog`** on macOS &amp; Linux), dark-glass Steam-style splash with live `0% → 100%` `.venv` &amp; package progress bar, automatic Vulkan GPU → Safe CPU `llama-cpp-python` setup, and seamless `manager.py` self-relaunch when GitHub updates include launcher improvements.
+* **⚡ Zero-Click Folder Auto-Watch (`sync_if_changed()` across `avs/tool_sdk.py`, `avs/theme_kit.py`, `avs/mode_kit.py`):** Drop any new `.py` tool into `custom_tools/`, theme pack into `custom_themes/`, or mode JSON into `custom_modes/` and AVS detects and hot-loads it automatically on the very next message—zero restarts, zero clicks.
+* **🦉 30-Second AOCC Hello World Template (`custom_tools/_hello_world.py`):** Minimal 15-line starter template linked directly from MIT-licensed [`AOCC.md`](AOCC.md)—copy to `hello_world.py` and run `@hello` or `/hello` immediately.
+* **📖 Manifest-First Release Notes &amp; Full 8-Bug Security/Runtime Audit:** Decoupled runtime "What's New" notes from GitHub's Bootstrapper release description (with Bootstrapper Tag-Match Guard), wired every Custom Mode parameter end-to-end (`temperature`, `enable_workbench`, `enable_vibe`, `allowed_tools`, `@handoff`, Gear 1 Reflex X-Ray &amp; Hooks), fixed `@media` CSS scoping in `avs/theme_kit.py`, and added `X-AVS-Token` CSRF protection across `/api/themes/` and `/api/modes/`.
+
+### ♈ `v8.2.0 — Aries` (Custom Modes Engine, Visual Mode Studio, Live X-Ray Inspector &amp; Ghost-Update Shield v2)
+* **🎛️ Modular Custom Modes &amp; Mode Studio (`avs/mode_kit.py`, `avs/modes/`, [`custom_modes/`](custom_modes/README.md)):** Upgraded workspace modes from a hardcoded 2-mode switch into a full data-driven engine shipping with **🛠️ Assistant**, **🎭 Roleplay &amp; Lore**, **📖 Worldbuilder**, and **🦉 Code &amp; Modder** plus unlimited hot-reloaded `custom_modes/*.json` modes—each with its own system directive, temperature, Lore RAG toggle, Workbench toggle, optional model pin, optional theme override, CLI validator (`python -m avs.mode_kit test`), and visual **Mode Studio** UI.
+* **🩻 Live X-Ray Dev Inspector (`GET /api/xray` + `🩻 X-Ray` Topbar Drawer):** Toggleable developer drawer displaying the exact assembled system prompt, active Mode &amp; Gear, fired `HOOKS`, resolved `@tag`/`/codename` directives, and raw tool/workbench RPC traces in real time.
+* **🛡️ Ghost-Update Shield v2 (`avs/updater.py`):** Fixed false-positive "ghost update" alerts when running a newer local/dev build ahead of GitHub `main` (`local_ahead` detection) or when only optional bootstrapper files differ while runtime files already match.
+
+### ♈ `v8.1.0 — Aries` (Modular Theme Engine, Lifecycle Hooks v1, Hexagonal Identity &amp; CC BY 4.0)
+* **🎨 Non-Hardcoded Theme Engine &amp; Theme Making Kit (`avs/theme_kit.py`, `avs/themes/`, [`custom_themes/`](custom_themes/README.md)):** Migrated all 12 built-in themes (including **💾 90s Web Classic**, **🌐 2000s Web 2.0 Portal**, and **🌀 2010s Flat / Holo**) out of hardcoded code into data packs; added live **🔄 Rescan Themes**, **💾 Export Look as Theme**, Zero-Telemetry CSS scoping/sanitization, and `python -m avs.theme_kit test` WCAG contrast validation.
+* **🪝 Plugin Lifecycle Hooks v1 &amp; Zero-Hardcoded Aries Toolbox (`avs/tool_sdk.py`):** Any `custom_tools/*.py` plugin can now register `HOOKS` (`before_prompt_build`, `after_model_reply`, `on_tool_result`) plus `PLUGIN_META["tag"]`, `codename`, `synthesis_hint`, and `default_arg`—powering the live Operator Toolbox roster, Composer **`@` Command Palette** (with scrollable custom scripts submenu), and direct **`/<codename>`** / **`/tool`** execution in Chat &amp; Web Terminal.
+* **⬡ Unified Hexagonal Vault Identity &amp; Creator-Friendly Licensing:** Refreshed `aethervault_logo.svg` and rebuilt `release_emblem.svg` on the exact same 512×512 Hexagonal Vault Shield geometry; upgraded brand artwork, themes, and manuals to **CC BY 4.0** (free for monetized Reels, videos, and showcases with attribution) alongside an explicit **MIT "AS-IS"** open-source disclaimer.
+
 
 ### ♈ `v8.0.0 — Aries` (Current Major Release — Aries Plugin SDK, 5-Agent Council POC, Headless Rack Mode, DLNA Drop/WebDAV & Opt-In Vibe Module)
 * **🧩 Aries Plugin SDK, `🧩 Plugins & Custom Tools` Tab & Tier 1 Config Popups (`avs/tool_sdk.py`, `avs/ui/plugins.js`, [`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md)):** Drop any `.py` plugin with `@avs_tool(...)`, optional developer `PLUGIN_META["tag"]` &amp; `codename`, and declarative `CONFIG_SCHEMA` into [`custom_tools/`](custom_tools/README.md) to get automatic `UNIFIED_TOOL_REGISTRY` wiring, direct **`@` Command Palette** (scrollable **🧩 Custom Scripts** submenu) &amp; **`/<codename>`** execution in Chat + Web Terminal, lazy 4B discovery (`vault.toolbox.search/schema`), sub-LLM primitives (`vault.complete`, `vault.emit_step`, `vault.stop_requested`, `vault.plugin_config`), a 1-command CLI sandbox verifier (`python -m avs.tool_sdk test`), and automatic **⚙️ Configure** popups (non-secrets in `custom_tools_config.json`, masked secrets in `api_keys_vault.json`).
@@ -276,21 +403,42 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 ---
 
 <a id="transparency"></a>
-## 🛡️ Privacy, Transparency &amp; Disclaimer
+## 🛡️ Privacy, Zero Telemetry, Anti-Remote-Hijack &amp; MIT "AS-IS" Disclaimer
 
-AetherVault Studio is built to be **100% yours**.
+**AetherVault Studio is built to be 100% yours — hackable locally, locked down remotely, and auditable down to the last byte.**
 
-* **Zero Telemetry &amp; No Phone-Home:** There are **no** analytics, tracking pixels, crash reporters, or hidden connections back to the creator (`EnZeeeRu`). Your chats, memories (`memory_core.db`), profile card, models, Vault Cloud files, and custom tools stay strictly on your local machine.
-* **Transparent Network Access:** The only outbound network requests the app ever makes are the ones **you** explicitly trigger or configure—such as downloading models from Hugging Face, running `/update` against this public GitHub repo, using live web/weather search, or connecting your own BYOK API keys / Spotify / Telegram / Bluesky. Flip **Offline Mode** ON in the Studio UI to cut all outbound network calls completely.
-* **No Liability ("AS IS"):** Per the **MIT License**, this software is provided *"as is"*, without warranty of any kind. You are solely responsible for what you run and build with it.
+* **Zero Telemetry Back Home (`GET /api/transparency`):** There are **zero** analytics, tracking pixels, crash reporters, license servers, or phone-home connections to the creator (`EnZeeeRu`) or anyone else. Flip **Offline Mode** ON to sever 100% of outbound traffic.
+* **100% User-Owned Key Custody (`api_keys_vault.json`):** Every API key and service credential (Cloud LLMs, Spotify, Telegram, Bluesky, Brave, VirusTotal, WebDAV/GDrive, GitHub, MCP, Plugin Secrets) stays strictly on your device inside local `api_keys_vault.json` (excluded from default `.ZIP` exports) and is **never** shared with the author or any telemetry endpoint.
+* **Anti-Remote-Hijack &amp; Strict User-Direction Security Protocol:**
+  * **No Remote Hacking:** Protected by Host-header DNS-rebinding guards, per-boot `X-AVS-Token` CSRF tokens on all privileged routes, symlink/Zip-Bomb guards, and secret-stripped environments for polyglot scripts.
+  * **Aries Script Shield (`avs/script_shield.py`):** Offline AST/Polyglot/Theme-CSS/Mode-Hijack/BiDi/Entropy scanning + cryptographic `manifest.json` official tool whitelisting + SHA-256 quarantine gate + strictly opt-in BYOK **VirusTotal API v3 hash-only lookup** (0 bytes of code uploaded) + portable **Malwarebytes Free** / ClamAV / custom AV handoff.
+  * **User-Directed Agent Only:** Every action executed by the AI agent (including `full_pc` automation) occurs strictly by direction of its user.
+> [!WARNING]
+> **Unlocked Session, Power Cuts &amp; Portable USB Boundary:** Just like desktop password managers (Bitwarden / KeePass / 1Password), once Strongbox is unlocked, live working files (`api_keys_vault.json`, `memory_core.db`) remain accessible on your local machine until you lock or safely shut down. A sudden hard power cut, BSOD, or unplugging a USB drive bypasses safe-shutdown auto-sealing — **always click `🔒 Lock` before unplugging a USB drive or stepping away.**
+
+> [!CAUTION]
+> **Untrusted Networks, Plain LAN HTTP &amp; Telegram Transport Risk:** Plain `http://192.168.x.x:8000` LAN access is **unencrypted HTTP** intended strictly for trusted private home routers — **never** expose plain HTTP to public/untrusted Wi-Fi or the open internet without HTTPS (`deploy/nginx.conf.example`) or Tailscale. Telegram `/unlock` messages traverse Telegram's servers even though AVS immediately calls `deleteMessage`; always enable **2FA TOTP** for remote/Telegram unlock. **Upfront Notice:** You are explicitly warned of these boundaries before use — per the MIT License below, you assume 100% responsibility and the author accepts zero liability.
+
+* **MIT License &amp; Absolute "AS-IS" Disclaimer:**
+  > ```text
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+  > INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+  > PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+  > FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  > DEALINGS IN THE SOFTWARE.
+  > ```
+  > Because AetherVault Studio is open-source, hackable software capable of running local code, host automation (`full_pc`), and community mods, **you are 100% responsible for how you configure, modify, and direct it.** The author (`Enzeru / EnZeeeRu`) makes **no guarantees** and accepts **zero responsibility or liability** for misuse, mishandling, data loss, unintended actions, or third-party scripts/mods.
 
 ---
 
 <a id="license"></a>
 ## 📜 License &amp; Attribution
 
-* **Source Code:** Licensed under the **[MIT License](LICENSE)**.
-* **Branding, Artwork (`aethervault_logo.svg`, `release_emblem.svg`), Manual PDF &amp; Documentation:** Licensed under **[Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/)** — credit **Enzeru (`EnZeeeRu`)**; non-commercial use only.
+* **Source Code &amp; [`AOCC.md`](AOCC.md) (*Any Owl Can Code* Modding Blueprint):** Licensed under the **[MIT License](LICENSE)** — free to fork, hack, remix, or feed into AI models to build custom tools and themes.
+* **Branding, Artwork (`aethervault_logo.svg`, `release_emblem.svg`), Stock Themes (`avs/themes/`), Manual PDF &amp; Documentation:** Licensed under **[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)** — free to share, remix, and showcase in videos/Reels (including monetized creator channels) as long as you give clear credit.
+  > **🎬 Making a Video, Reel, or Showcase?** You are welcome to feature AVS, its UI, logos, and themes! Copy-paste credit:  
+  > `AetherVault Studio by Enzeru (EnZeeeRu) — https://github.com/EnZeeeRu/AetherVault-Studio (CC BY 4.0 / MIT)`
 * **Third-Party Packages &amp; Models:** All Python libraries, APIs, and downloaded `.gguf` weights remain the property of their respective authors and license holders.
 
 <div align="center">

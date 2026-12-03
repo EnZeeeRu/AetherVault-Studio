@@ -1,0 +1,18 @@
+{
+  "id": "roleplay",
+  "name": "Roleplay & Lore",
+  "icon": "🎭",
+  "order": 2,
+  "tagline": "Full Persona, Priority Lore RAG & optional Vibe pacing",
+  "author": "Enzeru (EnZeeeRu)",
+  "version": "1.0.0",
+  "base_engine": "roleplay",
+  "enable_workbench": false,
+  "enable_lore": true,
+  "enable_vibe": true,
+  "temperature": 0.85,
+  "system_prompt": "",
+  "allowed_tools": [],
+  "model_pin": "",
+  "theme_override": ""
+}

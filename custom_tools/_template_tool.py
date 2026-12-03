@@ -16,7 +16,9 @@ PLUGIN_META = {
     "author": "Your Name",
     "icon": "🛠️",
     "category": "utility",
-    "description": "Minimal copy-paste plugin showing @avs_tool, Tier 1 CONFIG_SCHEMA, and self_test().",
+    "description": "Minimal copy-paste plugin showing @avs_tool, Tier 1 CONFIG_SCHEMA, on-demand ai_instructions, and self_test().",
+    "ai_instructions": "Pass the user's name to greet_user; keep the reply warm and concise. (Loaded on-demand via vault.toolbox.schema or @feather — never bloats the base prompt.)",
+    "examples": ["vault.call_tool('greet_user', {'name': 'Creator'})"],
 }
 
 CONFIG_SCHEMA = [
@@ -47,3 +49,9 @@ def self_test() -> str:
     out = greet_user("Owl")
     assert out.get("ok") and "Owl" in out.get("summary", "")
     return "TEMPLATE_SELF_TEST_OK"
+
+
+# Optional v8.1.0 Lifecycle Hooks (uncomment to intercept prompt building, tool results, or replies):
+# def _before_prompt(ctx: Dict[str, Any]) -> Dict[str, Any]:
+#     return {"extra_context": ""}
+# HOOKS = {"before_prompt_build": _before_prompt, "after_model_reply": None, "on_tool_result": None}

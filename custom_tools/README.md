@@ -1,22 +1,30 @@
-# AetherVault Studio Custom Tools (`custom_tools/` · *Talons* — v8.0.0 Aries)
+# 🧰 AetherVault Studio Custom Tools (`custom_tools/` — `v8.5.1 Aries`)
 
-Drop any `.py` file into this folder (filenames starting with `_` are ignored) to hot-load custom tools into AetherVault Studio.
-Plugins can declare **`"codename"`** and **`"tag"`** inside `PLUGIN_META` (and optional `tag="..."` on `@avs_tool(...)`) to wire themselves directly into:
-* **The Composer `@` Command Palette** (under the scrollable **🧩 Custom Scripts** submenu) via `@<tag>`
-* **Direct `/` Execution** in both **Chat** and **Web Terminal** via `/<codename> [args]` or `/tool <codename|tag> [args]`
-* **Plugin Cards** in **Settings → 🧩 Plugins & Custom Tools** (`🪶 Codename`, `@tag`, and `/codename` pills)
+Drop any top-level Python (`.py`) or **Polyglot** (`.js`, `.mjs`, `.ts`, `.sh`, `.ps1`, `.bat`, `.rb`, `.lua`, `.pl`) tool into this folder and AVS **zero-click auto-detects** it on the very next turn—no restarts, no core edits, and **never wiped by OTA updates**.
 
-## Pre-Cut Shipped Plugins
-* **`council.py` (`🪶 Parliament` · `@council` · `/parliament`)** — Flagship 5-agent debate plugin (`Pros`, `Cons`, `Expansionist`, `Outsider`, `Executor`) with Tier 1 `CONFIG_SCHEMA` popup, rolling brief compression, parallel API mode, live step telemetry, and Stop handling.
-* **`ftp_drop.py` (`🪶 Courier` · `@courier` · `/courier`)** — Optional on-demand LAN FTP drop server for FileZilla / legacy TV boxes (`status`, `start`, `stop`; 0% CPU when off; secrets routed safely to `api_keys_vault.json`).
-* **`_template_tool.py` (`🪶 Feather` · `@feather` · `/feather`)** — Copy-paste starter template showing `PLUGIN_META["tag"]`, `codename`, `@avs_tool`, `CONFIG_SCHEMA`, and `self_test()`.
+> **Important Rules:**
+> * Files starting with `_` (starters) are ignored until you copy & remove the leading `_`.
+> * **Subfolders are strictly reserved for sub-apps** (`custom_tools/my_app/`): AVS only scans top-level files and rejects symlinks.
+> * Every script is scanned offline by **🛡️ Aries Script Shield** (`avs/script_shield.py`) before loading; official shipped tools are SHA-256 whitelisted against `manifest.json`.
 
-## Verify & Run Any Plugin
+## Shipped Plugins & Starters
+* **`council.py` (`🏛️ Parliament` · `@council` · `/parliament`)** — Official 5-agent adversarial synthesis council.
+* **`coder_forge.py` (`⚒️ Forge` · `@coder` · `/forge` · `@maketool` · `@detonate`)** — Official contained behavioral sandbox runner, AI self-tool builder &amp; detonation + VirusTotal hash analyzer.
+* **`ftp_drop.py` (`📦 Courier` · `@ftp` · `/courier`)** — Official sandboxed FTP / FTPS drop server for `vault_files/` & `downloaded_media/`.
+* **`_hello_world.py` (`🦉 Hello` · `@hello` · `/hello`)** — 30-second 15-line AOCC Python starter! Copy → `hello_world.py` to test zero-click auto-detection immediately.
+* **`_template_tool.py` (`🪶 Feather` · `@feather` · `/feather`)** — Full Python starter showing `PIP_REQUIRES`, `CONFIG_SCHEMA`, `@avs_tool`, `HOOKS`, and `self_test()`.
+* **`_polyglot_demo.js` (`🌐 NodeOwl` · `@nodeowl` · `/nodeowl`)** — Node.js polyglot starter using the universal `AVS_TOOL_START` … `AVS_TOOL_END` JSON header (runs with a secret-stripped env).
+
+## Offline Verification Commands
 ```bash
-python -m avs.tool_sdk test custom_tools/council.py
+python -m avs.tool_sdk test custom_tools/my_tool.py
+python -m avs.script_shield scan custom_tools/my_tool.py
 ```
-Inside AetherVault Studio:
-* **In Chat:** Type **`@`** (or click the **`@`** button beside `/`) to browse built-in commands + the scrollable **🧩 Custom Scripts** submenu, or run **`/parliament <topic>`** directly.
-* **In Web Terminal:** Run **`/parliament <topic>`**, **`/courier status`**, **`/tool <codename|tag> [args]`**, or **`/wings`** to sandbox-verify every active plugin alongside core tools, `/v1` APIs, Vulkan VRAM (`Perch`), and `tests/smoke.py`.
+See **[`../AOCC.md`](../AOCC.md)** (*Any Owl Can Code* — MIT License) and **[`../DEVELOPER_GUIDE.md`](../DEVELOPER_GUIDE.md)** for the full specification.
 
-See **[`../DEVELOPER_GUIDE.md`](../DEVELOPER_GUIDE.md)** for the complete SDK reference, `PLUGIN_META["tag"]` rules, `CONFIG_SCHEMA` field table, and AI trigger playbook.
+
+## Optional On-Demand Model Instructions (`ai_instructions` & `examples` — v8.5.5)
+- Keep `description` short (`<= 90` chars) for the always-on Toolbox shelf.
+- Add optional `ai_instructions` (`<= 600` chars) and `examples` (up to 3 calls) in `@avs_tool(...)`, `PLUGIN_META`, or Polyglot `AVS_TOOL_START` JSON headers.
+- They never bloat the base system prompt: the AI loads them on demand via `vault.toolbox.schema('tool_name')` (marked `[+guide]`), and AVS auto-injects them on `@tag` / `/codename` turns.
+- **Aries Script Shield** automatically scans `ai_instructions` and `synthesis_hint` for prompt-injection hijack patterns.

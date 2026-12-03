@@ -1,0 +1,13 @@
+/* AetherVault Studio Custom Theme CSS Template
+ * AVS auto-scopes selectors under body[data-theme-fx="<id>"] and blocks remote URLs.
+ */
+#top-status {
+  border-bottom: 1.5px solid #d97706 !important;
+}
+.msg.user {
+  background: linear-gradient(135deg, #b45309, #d97706) !important;
+  color: #fffbeb !important;
+}
+.card, #leo-composer {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}

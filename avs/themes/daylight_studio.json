@@ -1,0 +1,21 @@
+{
+  "id": "daylight_studio",
+  "name": "Daylight",
+  "icon": "☀️",
+  "category": "classic",
+  "featured": false,
+  "order": 6,
+  "tagline": "Crisp clean daytime studio",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#ffffff,#e5e7eb)",
+  "preview_text_color": "#111827",
+  "colors": {
+    "bg": "#f3f4f6",
+    "sidebar": "#ffffff",
+    "panel": "#f9fafb",
+    "accent": "#4f46e5",
+    "accent_soft": "#4338ca",
+    "text": "#111827",
+    "border": "#d1d5db"
+  }
+}

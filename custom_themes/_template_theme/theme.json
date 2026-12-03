@@ -1,0 +1,23 @@
+{
+  "id": "midnight_amber",
+  "name": "Midnight Amber (Template)",
+  "icon": "🕯️",
+  "category": "custom",
+  "featured": true,
+  "tagline": "Warm CRT amber phosphor on deep obsidian — copy this folder & remove leading _!",
+  "author": "Your Handle",
+  "version": "1.0.0",
+  "license": "CC BY 4.0",
+  "preview_gradient": "linear-gradient(135deg,#120d06,#d97706)",
+  "preview_text_color": "#fef3c7",
+  "colors": {
+    "bg": "#110d07",
+    "sidebar": "#19130b",
+    "panel": "#241b0f",
+    "accent": "#d97706",
+    "accent_soft": "#fbbf24",
+    "text": "#fef3c7",
+    "border": "#4a3519"
+  },
+  "css_file": "theme.css"
+}

@@ -6,16 +6,20 @@ Features:
   - Live telemetry snapshot (per-core CPU, RAM, GPU 3D/Compute %, Dedicated VRAM MB, Disk & Net I/O).
   - 100% graceful fallback on macOS/Linux or when optional wmi/py-cpuinfo are not installed.
 """
+import atexit
+import gc
 import os
 import time
 import socket
 import platform
 import hashlib
 import math
+import sys
+import json
 import threading
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 IS_WINDOWS = (platform.system() == "Windows")
 
@@ -77,6 +81,53 @@ def read_registry_gpu_vram() -> Dict[str, int]:
     return vram_map
 
 
+def _query_wmi_static_specs(specs: Dict[str, Any], reg_vram: Dict[str, int]) -> None:
+    """Runs WMI queries in an isolated frame so all COM wrappers release before CoUninitialize()."""
+    c = wmi.WMI()
+    try:
+        for board in c.Win32_BaseBoard():
+            specs["motherboard"]["manufacturer"] = (board.Manufacturer or "").strip() or "Unknown"
+            specs["motherboard"]["product"] = (board.Product or "").strip() or "Unknown"
+            break
+        for bios in c.Win32_BIOS():
+            specs["motherboard"]["bios_version"] = (bios.SMBIOSBIOSVersion or bios.Name or "Unknown").strip()
+            raw_date = str(bios.ReleaseDate or "")
+            if len(raw_date) >= 8:
+                specs["motherboard"]["bios_date"] = f"{raw_date[0:4]}-{raw_date[4:6]}-{raw_date[6:8]}"
+            break
+        for mem in c.Win32_PhysicalMemory():
+            cap_gb = round(int(mem.Capacity or 0) / (1024 ** 3), 1)
+            specs["ram"]["sticks"].append({
+                "slot": (mem.DeviceLocator or "DIMM").strip(),
+                "manufacturer": (mem.Manufacturer or "Unknown").strip(),
+                "capacity_gb": cap_gb,
+                "speed_mhz": int(mem.ConfiguredClockSpeed or mem.Speed or 0),
+                "part": (mem.PartNumber or "").strip(),
+            })
+        for gpu in c.Win32_VideoController():
+            name = (gpu.Name or "Unknown GPU").strip()
+            vram_bytes = reg_vram.get(name.lower()) or int(gpu.AdapterRAM or 0)
+            vram_gb = round(vram_bytes / (1024 ** 3), 2) if vram_bytes > 0 else 0
+            res = f"{gpu.CurrentHorizontalResolution}x{gpu.CurrentVerticalResolution}" if gpu.CurrentHorizontalResolution else "N/A"
+            refresh = f"{gpu.CurrentRefreshRate} Hz" if gpu.CurrentRefreshRate else ""
+            specs["gpus"].append({
+                "name": name,
+                "vram_gb": vram_gb,
+                "driver": (gpu.DriverVersion or "Unknown").strip(),
+                "resolution": f"{res} {refresh}".strip(),
+            })
+        for disk in c.Win32_DiskDrive():
+            size_gb = round(int(disk.Size or 0) / (1024 ** 3), 1)
+            specs["disks"].append({
+                "model": (disk.Model or "Unknown Drive").strip(),
+                "interface": (disk.InterfaceType or "Unknown").strip(),
+                "size_gb": size_gb,
+                "status": (disk.Status or "OK").strip(),
+            })
+    finally:
+        c = None
+
+
 def get_static_hardware_specs() -> Dict[str, Any]:
     """Collects Speccy/SpecPulse-style deep hardware specs once (cached by caller)."""
     cinfo = {}
@@ -123,52 +174,23 @@ def get_static_hardware_specs() -> Dict[str, Any]:
 
     reg_vram = read_registry_gpu_vram()
     if HAS_WMI:
-        pythoncom.CoInitialize()
+        com_inited = False
         try:
-            c = wmi.WMI()
-            for board in c.Win32_BaseBoard():
-                specs["motherboard"]["manufacturer"] = (board.Manufacturer or "").strip() or "Unknown"
-                specs["motherboard"]["product"] = (board.Product or "").strip() or "Unknown"
-                break
-            for bios in c.Win32_BIOS():
-                specs["motherboard"]["bios_version"] = (bios.SMBIOSBIOSVersion or bios.Name or "Unknown").strip()
-                raw_date = str(bios.ReleaseDate or "")
-                if len(raw_date) >= 8:
-                    specs["motherboard"]["bios_date"] = f"{raw_date[0:4]}-{raw_date[4:6]}-{raw_date[6:8]}"
-                break
-            for mem in c.Win32_PhysicalMemory():
-                cap_gb = round(int(mem.Capacity or 0) / (1024 ** 3), 1)
-                specs["ram"]["sticks"].append({
-                    "slot": (mem.DeviceLocator or "DIMM").strip(),
-                    "manufacturer": (mem.Manufacturer or "Unknown").strip(),
-                    "capacity_gb": cap_gb,
-                    "speed_mhz": int(mem.ConfiguredClockSpeed or mem.Speed or 0),
-                    "part": (mem.PartNumber or "").strip(),
-                })
-            for gpu in c.Win32_VideoController():
-                name = (gpu.Name or "Unknown GPU").strip()
-                vram_bytes = reg_vram.get(name.lower()) or int(gpu.AdapterRAM or 0)
-                vram_gb = round(vram_bytes / (1024 ** 3), 2) if vram_bytes > 0 else 0
-                res = f"{gpu.CurrentHorizontalResolution}x{gpu.CurrentVerticalResolution}" if gpu.CurrentHorizontalResolution else "N/A"
-                refresh = f"{gpu.CurrentRefreshRate} Hz" if gpu.CurrentRefreshRate else ""
-                specs["gpus"].append({
-                    "name": name,
-                    "vram_gb": vram_gb,
-                    "driver": (gpu.DriverVersion or "Unknown").strip(),
-                    "resolution": f"{res} {refresh}".strip(),
-                })
-            for disk in c.Win32_DiskDrive():
-                size_gb = round(int(disk.Size or 0) / (1024 ** 3), 1)
-                specs["disks"].append({
-                    "model": (disk.Model or "Unknown Drive").strip(),
-                    "interface": (disk.InterfaceType or "Unknown").strip(),
-                    "size_gb": size_gb,
-                    "status": (disk.Status or "OK").strip(),
-                })
+            pythoncom.CoInitialize()
+            com_inited = True
+        except Exception:
+            com_inited = False
+        try:
+            _query_wmi_static_specs(specs, reg_vram)
         except Exception:
             pass
         finally:
-            pythoncom.CoUninitialize()
+            gc.collect()
+            if com_inited:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
     elif reg_vram:
         for desc, vbytes in reg_vram.items():
             specs["gpus"].append({
@@ -184,67 +206,257 @@ def get_static_hardware_specs() -> Dict[str, Any]:
     return specs
 
 
+class SensorCircuitBreaker:
+    """
+    AVS-860-06 Hardware Sensor Polling Circuit Breaker:
+      - Adaptive 1.5s poll loop (default).
+      - 3 consecutive sensor timeouts/errors trip the circuit OPEN, fall back gracefully to
+        "Sensor Unavailable", and pause sensor polling for 30s (preventing CPU/driver spikes).
+      - After 30s cooldown, probes once (HALF_OPEN) and closes automatically on success.
+    """
+
+    def __init__(
+        self,
+        *,
+        failure_threshold: int = 3,
+        cooldown_sec: float = 30.0,
+        poll_interval_sec: float = 1.5,
+        sensor_timeout_sec: float = 1.2,
+        clock_fn: Any = time.monotonic,
+    ) -> None:
+        self.failure_threshold = max(1, int(failure_threshold))
+        self.cooldown_sec = max(1.0, float(cooldown_sec))
+        self.poll_interval_sec = max(0.5, float(poll_interval_sec))
+        self.sensor_timeout_sec = max(0.05, float(sensor_timeout_sec))
+        self._clock = clock_fn
+        self._lock = threading.Lock()
+        self.state: str = "CLOSED"  # CLOSED | OPEN | HALF_OPEN
+        self.consecutive_failures: int = 0
+        self.total_trips: int = 0
+        self.open_until: float = 0.0
+        self.last_error: str = ""
+        self.last_ok_ts: float = 0.0
+
+    def allow_poll(self) -> bool:
+        now = float(self._clock())
+        with self._lock:
+            if self.state == "CLOSED":
+                return True
+            if self.state == "OPEN":
+                if now >= self.open_until:
+                    self.state = "HALF_OPEN"
+                    return True
+                return False
+            return True
+
+    def record_success(self) -> None:
+        now = float(self._clock())
+        with self._lock:
+            self.state = "CLOSED"
+            self.consecutive_failures = 0
+            self.open_until = 0.0
+            self.last_error = ""
+            self.last_ok_ts = now
+
+    def record_failure(self, reason: str = "sensor_timeout") -> bool:
+        """Records a sensor timeout/error. Returns True if circuit is now OPEN."""
+        now = float(self._clock())
+        with self._lock:
+            self.consecutive_failures += 1
+            self.last_error = str(reason or "sensor_timeout")[:160]
+            if self.state == "HALF_OPEN" or self.consecutive_failures >= self.failure_threshold:
+                self.state = "OPEN"
+                self.total_trips += 1
+                self.open_until = now + self.cooldown_sec
+                return True
+            return False
+
+    def execute_poll(self, fn: Any, *args: Any, **kwargs: Any) -> Tuple[bool, Any, str]:
+        """Executes a sensor probe with a hard timeout wall and updates circuit-breaker state."""
+        if not self.allow_poll():
+            return False, None, "Sensor Unavailable"
+
+        t0 = float(self._clock())
+        res_box: Dict[str, Any] = {"done": False, "val": None, "err": None}
+
+        def _worker() -> None:
+            try:
+                res_box["val"] = fn(*args, **kwargs)
+            except Exception as exc:
+                res_box["err"] = f"{type(exc).__name__}: {exc}"
+            finally:
+                res_box["done"] = True
+
+        wt = threading.Thread(target=_worker, daemon=True)
+        wt.start()
+        wt.join(timeout=self.sensor_timeout_sec)
+
+        if not res_box["done"]:
+            self.record_failure(f"Sensor timeout (> {self.sensor_timeout_sec:.2f}s)")
+            return False, None, "Sensor Unavailable"
+        if res_box["err"] is not None:
+            self.record_failure(str(res_box["err"]))
+            return False, None, "Sensor Unavailable"
+
+        elapsed = float(self._clock()) - t0
+        if elapsed > self.sensor_timeout_sec:
+            self.record_failure(f"Sensor slow timeout ({elapsed:.2f}s > {self.sensor_timeout_sec:.2f}s)")
+            return False, None, "Sensor Unavailable"
+
+        self.record_success()
+        return True, res_box["val"], "OK"
+
+    def next_sleep_interval(self) -> float:
+        now = float(self._clock())
+        with self._lock:
+            if self.state == "OPEN":
+                rem = max(0.5, self.open_until - now)
+                return min(self.cooldown_sec, rem)
+            return self.poll_interval_sec
+
+    def status_dict(self) -> Dict[str, Any]:
+        now = float(self._clock())
+        with self._lock:
+            rem = max(0.0, round(self.open_until - now, 1)) if self.state == "OPEN" else 0.0
+            label = "Sensor Unavailable" if self.state == "OPEN" else ("Probing" if self.state == "HALF_OPEN" else "OK")
+            return {
+                "state": self.state,
+                "sensor_status": label,
+                "consecutive_failures": self.consecutive_failures,
+                "failure_threshold": self.failure_threshold,
+                "total_trips": self.total_trips,
+                "cooldown_sec": self.cooldown_sec,
+                "retry_in_sec": rem,
+                "poll_interval_sec": self.poll_interval_sec,
+                "last_error": self.last_error,
+            }
+
+
 class GpuLivePoller:
-    """Polls Windows language-independent GPU WMI counters in a background thread."""
+    """Polls Windows language-independent GPU WMI counters in a 1.5s adaptive loop with 3-strike circuit breaker & clean COM teardown."""
 
     def __init__(self) -> None:
         self.util_percent: float = 0.0
         self.vram_used_mb: float = 0.0
+        self.sensor_status: str = "OK" if HAS_WMI else "Sensor Unavailable"
+        self.breaker = SensorCircuitBreaker(
+            failure_threshold=3,
+            cooldown_sec=30.0,
+            poll_interval_sec=1.5,
+            sensor_timeout_sec=1.2,
+        )
         self._running = False
+        self._stop_event = threading.Event()
         self._thread = None
 
     def start(self) -> None:
         if not HAS_WMI or self._running:
             return
+        self._stop_event.clear()
         self._running = True
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, wait: bool = False) -> None:
         self._running = False
+        self._stop_event.set()
+        if wait and self._thread is not None and self._thread.is_alive() and self._thread is not threading.current_thread():
+            try:
+                self._thread.join(timeout=1.5)
+            except Exception:
+                pass
+
+    def get_breaker_status(self) -> Dict[str, Any]:
+        st = self.breaker.status_dict()
+        if not HAS_WMI:
+            st["sensor_status"] = "Sensor Unavailable"
+        return st
+
+    def _poll_wmi_once(self, c: Any) -> Tuple[float, float]:
+        engines = c.Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine()
+        util_3d = 0.0
+        for eng in engines:
+            name = str(eng.Name or "").lower()
+            if "engtype_3d" in name or "engtype_compute" in name:
+                util_3d += float(eng.UtilizationPercentage or 0)
+        util_val = round(min(util_3d, 100.0), 1)
+
+        mem_rows = c.Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory()
+        max_ded = 0
+        for row in mem_rows:
+            ded = int(row.DedicatedUsage or 0)
+            if ded > max_ded:
+                max_ded = ded
+        vram_val = round(max_ded / (1024 ** 2), 1)
+        return util_val, vram_val
+
+    def _run_poller_session(self) -> None:
+        c = wmi.WMI()
+        try:
+            while self._running and not self._stop_event.is_set():
+                if self.breaker.allow_poll():
+                    t0 = time.monotonic()
+                    try:
+                        util_v, vram_v = self._poll_wmi_once(c)
+                        elapsed = time.monotonic() - t0
+                        if elapsed > self.breaker.sensor_timeout_sec:
+                            tripped = self.breaker.record_failure(f"WMI GPU poll timeout ({elapsed:.2f}s)")
+                            if tripped:
+                                self.sensor_status = "Sensor Unavailable"
+                        else:
+                            self.util_percent = util_v
+                            self.vram_used_mb = vram_v
+                            self.sensor_status = "OK"
+                            self.breaker.record_success()
+                    except Exception as exc:
+                        tripped = self.breaker.record_failure(f"WMI error: {type(exc).__name__}")
+                        if tripped:
+                            self.sensor_status = "Sensor Unavailable"
+                else:
+                    self.sensor_status = "Sensor Unavailable"
+                self._stop_event.wait(self.breaker.next_sleep_interval())
+        finally:
+            c = None
 
     def _loop(self) -> None:
-        pythoncom.CoInitialize()
+        com_inited = False
         try:
-            c = wmi.WMI()
-            while self._running:
+            pythoncom.CoInitialize()
+            com_inited = True
+        except Exception:
+            com_inited = False
+        try:
+            self._run_poller_session()
+        except Exception:
+            pass
+        finally:
+            gc.collect()
+            if com_inited:
                 try:
-                    engines = c.Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine()
-                    util_3d = 0.0
-                    for eng in engines:
-                        name = str(eng.Name or "").lower()
-                        if "engtype_3d" in name or "engtype_compute" in name:
-                            util_3d += float(eng.UtilizationPercentage or 0)
-                    self.util_percent = round(min(util_3d, 100.0), 1)
-
-                    mem_rows = c.Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory()
-                    max_ded = 0
-                    for row in mem_rows:
-                        ded = int(row.DedicatedUsage or 0)
-                        if ded > max_ded:
-                            max_ded = ded
-                    self.vram_used_mb = round(max_ded / (1024 ** 2), 1)
+                    pythoncom.CoUninitialize()
                 except Exception:
                     pass
-                time.sleep(2.0)
-        finally:
-            pythoncom.CoUninitialize()
 
 
 _CACHED_SPECS: Dict[str, Any] = {}
 _GPU_POLLER = GpuLivePoller()
+atexit.register(_GPU_POLLER.stop, True)
 
 
-def get_full_hardware_report() -> Dict[str, Any]:
+def get_full_hardware_report(start_poller: bool = True) -> Dict[str, Any]:
     """Returns cached static specs + live CPU/RAM/GPU/VRAM snapshot."""
     global _CACHED_SPECS
     if not _CACHED_SPECS:
         _CACHED_SPECS = get_static_hardware_specs()
+    if start_poller:
         _GPU_POLLER.start()
+    _brk = _GPU_POLLER.get_breaker_status()
     live: Dict[str, Any] = {
         "cpu_percent": psutil.cpu_percent(interval=0.05) if psutil else 0.0,
         "gpu_util_percent": _GPU_POLLER.util_percent,
         "gpu_vram_used_mb": _GPU_POLLER.vram_used_mb,
+        "sensor_status": _brk["sensor_status"],
+        "circuit_breaker": _brk,
         "uptime_sec": int(time.time() - psutil.boot_time()) if psutil else 0,
     }
     if psutil:
@@ -419,6 +631,8 @@ def get_live_telemetry_payload() -> Dict[str, Any]:
             "cpu_total": 0.0, "per_core": [0.0], "cpu_mhz": 0,
             "ram_pct": 0.0, "ram_used_gb": 0.0, "ram_total_gb": 0.0,
             "gpu_util": _GPU_POLLER.util_percent, "gpu_vram_used_mb": _GPU_POLLER.vram_used_mb,
+            "sensor_status": _GPU_POLLER.get_breaker_status()["sensor_status"],
+            "circuit_breaker": _GPU_POLLER.get_breaker_status(),
             "disk_read_mbs": 0.0, "disk_write_mbs": 0.0,
             "net_down_kbs": 0.0, "net_up_kbs": 0.0,
             "partitions": [], "top_procs": [], "uptime_sec": 0,
@@ -489,6 +703,8 @@ def get_live_telemetry_payload() -> Dict[str, Any]:
         "ram_total_gb": round(vm.total / (1024 ** 3), 2),
         "gpu_util": _GPU_POLLER.util_percent,
         "gpu_vram_used_mb": _GPU_POLLER.vram_used_mb,
+        "sensor_status": _GPU_POLLER.get_breaker_status()["sensor_status"],
+        "circuit_breaker": _GPU_POLLER.get_breaker_status(),
         "disk_read_mbs": disk_read_mbs,
         "disk_write_mbs": disk_write_mbs,
         "net_down_kbs": net_down_kbs,
@@ -1039,3 +1255,50 @@ requestAnimationFrame(drawSchematic);
 </body>
 </html>
 """
+
+
+def run_self_test() -> str:
+    """Verifies 1.5s adaptive loop defaults, 3-timeout circuit breaker -> Sensor Unavailable, 30s cooldown & recovery."""
+    fake_clock = [100.0]
+    brk = SensorCircuitBreaker(
+        failure_threshold=3,
+        cooldown_sec=30.0,
+        poll_interval_sec=1.5,
+        sensor_timeout_sec=0.05,
+        clock_fn=lambda: fake_clock[0],
+    )
+    assert brk.status_dict()["sensor_status"] == "OK" and brk.next_sleep_interval() == 1.5
+
+    calls = {"n": 0}
+    def _hung_sensor():
+        calls["n"] += 1
+        time.sleep(0.12)
+        return 42.0
+
+    for idx in range(3):
+        ok, val, label = brk.execute_poll(_hung_sensor)
+        assert not ok and label == "Sensor Unavailable"
+        if idx < 2:
+            assert brk.state == "CLOSED"
+    assert brk.state == "OPEN" and brk.total_trips == 1
+    st_open = brk.status_dict()
+    assert st_open["sensor_status"] == "Sensor Unavailable" and st_open["retry_in_sec"] == 30.0
+    assert brk.next_sleep_interval() == 30.0
+
+    calls_before = calls["n"]
+    fake_clock[0] += 10.0
+    ok_cd, _, lbl_cd = brk.execute_poll(lambda: 99.0)
+    assert not ok_cd and lbl_cd == "Sensor Unavailable" and calls["n"] == calls_before
+
+    fake_clock[0] += 21.0
+    ok_rec, val_rec, lbl_rec = brk.execute_poll(lambda: 55.5)
+    assert ok_rec and val_rec == 55.5 and lbl_rec == "OK" and brk.state == "CLOSED"
+    assert brk.status_dict()["sensor_status"] == "OK" and brk.next_sleep_interval() == 1.5
+    return "HARDWARE_MONITOR_SELFTEST_OK"
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("selftest", "test"):
+        print(f"[PASS] {run_self_test()}")
+        raise SystemExit(0)
+    print(json.dumps(get_full_hardware_report(start_poller=False), indent=2))

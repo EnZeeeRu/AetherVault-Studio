@@ -20,7 +20,7 @@ SVG_ARCHITECTURE = """<svg viewBox="0 0 720 205" width="100%" xmlns="http://www.
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="716" height="201" rx="12" fill="url(#bgGrad1)" stroke="#2e334d" stroke-width="1.5"/>
-  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v8.0.0 ARIES :: 3-LAYER PORTABLE ARCHITECTURE</text>
+  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v9.1.0 COMPASS :: 3-LAYER PORTABLE ARCHITECTURE</text>
 
   <!-- Layer 1: Frozen Bootstrapper -->
   <rect x="18" y="42" width="196" height="142" rx="10" fill="#14182a" stroke="#7c3aed" stroke-width="1.5"/>
@@ -44,10 +44,10 @@ SVG_ARCHITECTURE = """<svg viewBox="0 0 720 205" width="100%" xmlns="http://www.
   <text x="274" y="88" fill="#bae6fd" font-family="Consolas,monospace" font-size="10">assistant_server.py (FastAPI)</text>
   <text x="274" y="105" fill="#e5e7eb" font-family="Consolas,monospace" font-size="10">ui_studio.html + locales/*.json</text>
   <rect x="272" y="114" width="198" height="60" rx="6" fill="#0c1120" stroke="#1e3a5f"/>
-  <text x="280" y="129" fill="#38bdf8" font-family="Consolas,monospace" font-size="8.8">avs/ (13 Modular Engines):</text>
-  <text x="280" y="143" fill="#cbd5e1" font-family="Consolas,monospace" font-size="8.2">contracts • memory_graph • referee</text>
-  <text x="280" y="156" fill="#cbd5e1" font-family="Consolas,monospace" font-size="8.2">tool_registry • bridges • workbench</text>
-  <text x="280" y="169" fill="#cbd5e1" font-family="Consolas,monospace" font-size="8.2">model_polish • language • specpulse</text>
+  <text x="280" y="129" fill="#38bdf8" font-family="Consolas,monospace" font-size="8.6">avs/ (Routers + Cockpit + 35 Engines):</text>
+  <text x="280" y="143" fill="#cbd5e1" font-family="Consolas,monospace" font-size="8.0">routers/ (7) • ui/ (13) • rpc_contracts</text>
+  <text x="280" y="156" fill="#cbd5e1" font-family="Consolas,monospace" font-size="8.0">mcp_bridge • workspace_rag • tree • jobs</text>
+  <text x="280" y="169" fill="#cbd5e1" font-family="Consolas,monospace" font-size="8.0">strongbox v2 • vram_guard • error_hub</text>
 
   <!-- Arrow 2->3 -->
   <line x1="484" y1="113" x2="514" y2="113" stroke="#10b981" stroke-width="2.2"/>
@@ -61,7 +61,7 @@ SVG_ARCHITECTURE = """<svg viewBox="0 0 720 205" width="100%" xmlns="http://www.
   <text x="538" y="105" fill="#e5e7eb" font-family="Consolas,monospace" font-size="9.5">priority_pdfs/ (CORE/LORE)</text>
   <text x="538" y="122" fill="#e5e7eb" font-family="Consolas,monospace" font-size="9.5">models/ (GGUF &amp; Argos)</text>
   <text x="538" y="139" fill="#e5e7eb" font-family="Consolas,monospace" font-size="9.5">custom_tools/ (Plugins)</text>
-  <text x="538" y="156" fill="#e5e7eb" font-family="Consolas,monospace" font-size="9.5">stock_vault/ (Golden)</text>
+  <text x="538" y="156" fill="#e5e7eb" font-family="Consolas,monospace" font-size="9.5">workspaces/ &amp; presets/</text>
   <text x="538" y="174" fill="#6ee7b7" font-family="Segoe UI,sans-serif" font-size="8.8">100% Private • Zero Cloud Lock</text>
 </svg>"""
 
@@ -249,9 +249,9 @@ SVG_SELFHEAL = """<svg viewBox="0 0 720 140" width="100%" xmlns="http://www.w3.o
 </svg>"""
 
 
-SVG_ARIES_PLATFORM = """<svg viewBox="0 0 720 200" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio v8.0.0 Aries Architecture and 3-Tier VRAM Pipeline">
+SVG_ARIES_PLATFORM = """<svg viewBox="0 0 720 200" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio v8.5.6 Aries Architecture and 3-Tier VRAM Pipeline">
   <rect x="2" y="2" width="716" height="196" rx="14" fill="#080c17" stroke="#3b2f63" stroke-width="1.4"/>
-  <text x="20" y="24" fill="#f9a8d4" font-family="Segoe UI,sans-serif" font-size="11.5" font-weight="800" letter-spacing="0.8">♈ AETHERVAULT STUDIO v8.0.0 ARIES — PLUGIN SDK, RACK OPS &amp; 3-TIER MEMORY GUARD</text>
+  <text x="20" y="24" fill="#f9a8d4" font-family="Segoe UI,sans-serif" font-size="11.5" font-weight="800" letter-spacing="0.8">♈ AETHERVAULT STUDIO v8.5.6 ARIES — PLUGIN SDK, RACK OPS &amp; 3-TIER MEMORY GUARD</text>
 
   <!-- Pillar 1: Plugin SDK + Council -->
   <rect x="18" y="38" width="214" height="146" rx="10" fill="#131126" stroke="#a855f7" stroke-width="1.5"/>
@@ -288,6 +288,64 @@ SVG_ARIES_PLATFORM = """<svg viewBox="0 0 720 200" width="100%" xmlns="http://ww
 </svg>"""
 
 
+SVG_COMPASS_ECOSYSTEM = """<svg viewBox="0 0 720 225" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio v9.1.0 Compass Modular Ecosystem">
+  <defs>
+    <linearGradient id="cmpBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#071022"/><stop offset="100%" stop-color="#170f2e"/>
+    </linearGradient>
+    <linearGradient id="cmpTop" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7"/><stop offset="50%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="716" height="221" rx="12" fill="url(#cmpBg)" stroke="#334155" stroke-width="1.5"/>
+  <text x="20" y="25" fill="#7dd3fc" font-family="Segoe UI,system-ui,sans-serif" font-size="11.5" font-weight="800" letter-spacing="1.1">v9.1.0 COMPASS :: MODULAR ROUTERS, MCP 2026-07-28, WORKSPACES, TREES &amp; TICKET HUB</text>
+
+  <!-- Pillar 1: Hardened MCP & Security -->
+  <rect x="16" y="38" width="164" height="122" rx="9" fill="#0f172a" stroke="#06b6d4" stroke-width="1.4"/>
+  <rect x="16" y="38" width="164" height="23" rx="9" fill="#0e7490"/>
+  <text x="98" y="53" text-anchor="middle" fill="#ffffff" font-family="Segoe UI,sans-serif" font-size="9.5" font-weight="700">1. MCP 2026-07-28</text>
+  <text x="25" y="78" fill="#bae6fd" font-family="Consolas,monospace" font-size="8.6">HTTP + Sandboxed stdio</text>
+  <text x="25" y="95" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• SHA-256 anti-poison pins</text>
+  <text x="25" y="110" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• SSRF + OAuth 2.1 PKCE</text>
+  <text x="25" y="125" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Zero LLM key passthrough</text>
+  <text x="25" y="140" fill="#6ee7b7" font-family="Segoe UI,sans-serif" font-size="8.5">• Strongbox Panic Ctrl+Shift+L</text>
+
+  <!-- Pillar 2: Isolated Workspaces & Presets -->
+  <rect x="190" y="38" width="164" height="122" rx="9" fill="#0f172a" stroke="#10b981" stroke-width="1.4"/>
+  <rect x="190" y="38" width="164" height="23" rx="9" fill="#047857"/>
+  <text x="272" y="53" text-anchor="middle" fill="#ffffff" font-family="Segoe UI,sans-serif" font-size="9.5" font-weight="700">2. WORKSPACES &amp; PRESETS</text>
+  <text x="199" y="78" fill="#a7f3d0" font-family="Consolas,monospace" font-size="8.6">workspaces/&lt;id&gt;/rag.db</text>
+  <text x="199" y="95" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Isolated FTS5 + vectors</text>
+  <text x="199" y="110" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• 0 cross-workspace leaks</text>
+  <text x="199" y="125" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Secret-stripped presets</text>
+  <text x="199" y="140" fill="#a7f3d0" font-family="Segoe UI,sans-serif" font-size="8.5">• Sealed by Strongbox &amp; .ZIP</text>
+
+  <!-- Pillar 3: VRAM Pre-Flight, Trees & Jobs -->
+  <rect x="364" y="38" width="164" height="122" rx="9" fill="#0f172a" stroke="#a855f7" stroke-width="1.4"/>
+  <rect x="364" y="38" width="164" height="23" rx="9" fill="#6d28d9"/>
+  <text x="446" y="53" text-anchor="middle" fill="#ffffff" font-family="Segoe UI,sans-serif" font-size="9.5" font-weight="700">3. VRAM, TREES &amp; JOBS</text>
+  <text x="373" y="78" fill="#e9d5ff" font-family="Consolas,monospace" font-size="8.6">GGUF v2/v3 + SQLite WAL</text>
+  <text x="373" y="95" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Green/Amber/Red VRAM fit</text>
+  <text x="373" y="110" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Branch Fork &amp; &lt;1/2&gt; UI</text>
+  <text x="373" y="125" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Split-Chat A/B tok/s diff</text>
+  <text x="373" y="140" fill="#d8b4fe" font-family="Segoe UI,sans-serif" font-size="8.5">• Crash-resilient job queue</text>
+
+  <!-- Pillar 4: Proofreader, Locales & Tickets -->
+  <rect x="538" y="38" width="166" height="122" rx="9" fill="#0f172a" stroke="#f59e0b" stroke-width="1.4"/>
+  <rect x="538" y="38" width="166" height="23" rx="9" fill="#b45309"/>
+  <text x="621" y="53" text-anchor="middle" fill="#ffffff" font-family="Segoe UI,sans-serif" font-size="9.5" font-weight="700">4. PROOFREAD &amp; TICKETS</text>
+  <text x="547" y="78" fill="#fde68a" font-family="Consolas,monospace" font-size="8.6">AVS-TKT-* + custom_locales</text>
+  <text x="547" y="95" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Offline EN/ES/PT/FR/DE</text>
+  <text x="547" y="110" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Drop-in community i18n</text>
+  <text x="547" y="125" fill="#cbd5e1" font-family="Segoe UI,sans-serif" font-size="8.5">• Scrubbed ticket bundles</text>
+  <text x="547" y="140" fill="#fcd34d" font-family="Segoe UI,sans-serif" font-size="8.5">• Opt-in: enzeeeru@proton.me</text>
+
+  <!-- Unified Foundation Bus -->
+  <rect x="16" y="172" width="688" height="38" rx="9" fill="#0b1224" stroke="url(#cmpTop)" stroke-width="1.6"/>
+  <text x="360" y="188" text-anchor="middle" fill="#e0f2fe" font-family="Segoe UI,sans-serif" font-size="9.6" font-weight="700">SINGLE-SOURCE FOUNDATION: avs/routers/ (7 Routers · 52 Routes)  |  rpc_contracts.json (70 RPCs · 110 Tools · 22 ERR Codes)</text>
+  <text x="360" y="203" text-anchor="middle" fill="#94a3b8" font-family="Consolas,monospace" font-size="8.5">requirements.lock.txt (Win/Mac/Linux) • ${AVS_ROOT} Portable Paths • Optional Ed25519 manifest.sig • Zero Telemetry</text>
+</svg>"""
+
 MANUAL_SECTIONS_EN = [
     {
         "id": "overview",
@@ -296,7 +354,7 @@ MANUAL_SECTIONS_EN = [
         "summary": "How the permanent 3-file bootstrapper, modular avs/ runtime, and portable local vaults fit together.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v8.0.0 Aries is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
+            "AetherVault Studio v9.1.0 Compass is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
             "FROZEN 3-FILE BOOTSTRAPPER (ENTRY LAYER):\n"
             "- Launch.bat (Windows) & Launch.sh (macOS/Linux): Detect Python 3.10+, offer automatic install (winget/brew/apt/dnf/pacman), and launch manager.py.\n"
             "- manager.py: Permanent Bootstrapper & Control Center (tkinter GUI + automatic CLI fallback). Dynamically reads runtime version from manifest.json, builds the isolated .venv, auto-hydrates missing runtime files on first boot, and pulls SHA-256-verified GitHub OTA updates without overwriting your frozen bootstrapper or personal data.\n"
@@ -449,7 +507,7 @@ MANUAL_SECTIONS_EN = [
             "- /gpu | /cooldown on|off : Inspect Vulkan DLL, AMD Shared-RAM fix & 3-Tier VRAM offload, or toggle instant VRAM unload after every reply.\n"
             "- /<codename> [args] | /tool <codename|tag> [args] : Execute any enabled custom_tools/ script directly by developer codename or tag (e.g. /parliament <topic>, /courier status).\n"
             "- @<command> / @<tag> (Chat Composer Menu) : Type @ or click the @ button beside / to access built-in commands (@council, @web, @weather, @pc, @gauntlet, @screen, @spotify, @lore, @py, @handoff) plus the scrollable Custom Scripts submenu.\n"
-            "- /plugins [reload|enable|disable] : Manage Aries custom_tools/ plugins live (shows @tag & /codename).\n"
+            "- /plugins [reload|enable|disable] | /themes [reload] | /modes [reload] : Manage Aries custom_tools/ plugins, custom_themes/ packs, and custom_modes/ workspace modes live.\n"
             "- /rack | /dlna [on|off|drop] | /webdav [on|off] | /vibe [on|off|reset] : Control Headless Rack probes, Roku/VLC DLNA Drop Folder, WebDAV mount, and opt-in Roleplay Vibe state.\n"
             "- /update | /restart : Pull cache-busted SHA-256-verified GitHub OTA updates or cleanly restart assistant_server.py.\n"
             "PC & PHONE ACCESS: On your host PC, click http://127.0.0.1:8000 (printed in the startup banner & 📱 LAN / PC topbar chip). On your phone or tablet on the same Wi-Fi, open the shown http://<LAN_IP>:8000 URL or scan the QR code."
@@ -489,7 +547,7 @@ MANUAL_SECTIONS_EN = [
             "- No analytics, tracking pixels, crash reporters, or hidden phone-home traffic. Flip Offline Mode ON to block 100% of outbound network calls.\n"
             "DUAL LICENSING & ATTRIBUTION:\n"
             "- Source Code: MIT License.\n"
-            "- Branding, Logo (aethervault_logo.svg), Manual PDF & Documentation: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) — credit Enzeru (EnZeeeRu).\n"
+            "- Branding, Logo (aethervault_logo.svg), Manual PDF & Documentation: Creative Commons Attribution 4.0 International (CC BY 4.0) — free for videos/Reels with attribution — credit Enzeru (EnZeeeRu).\n"
             "- Made with ❤️ in Argentina by Enzeru, in collaboration with Google Gemini."
         ),
         "tip": "Stock Offline Vault (Option 5 in manager.py) caches Python .whl installers, golden scripts, and local GGUFs so you can rebuild .venv completely offline."
@@ -524,7 +582,7 @@ MANUAL_SECTIONS_EN = [
     },
     {
         "id": "aries_v8_platform",
-        "badge": "ARIES v8.0.0",
+        "badge": "ARIES v8.5.6",
         "title": "12. Aries Plugin SDK, Council POC, Headless Rack, SpecPulse 2.0 & 3-Tier VRAM Guard",
         "summary": "Developer-ready custom tools with auto-generated popups, headless rack operations, Roku/VLC DLNA drop + WebDAV, SpecPulse 2.0 living SVG hardware view, 3-tier VRAM failsafes, and opt-in Roleplay Vibe state.",
         "svg": SVG_ARIES_PLATFORM,
@@ -534,6 +592,20 @@ MANUAL_SECTIONS_EN = [
             "- Manage plugins in Settings -> Plugins & Custom Tools (enable/disable, sandbox Test, View Tools, and auto-generated Configure popup). Non-secret values save in custom_tools_config.json (backed up in .ZIP exports); secrets save masked in api_keys_vault.json.\n"
             "- Validate any plugin from CLI with: python -m avs.tool_sdk test custom_tools/<plugin>.py (see DEVELOPER_GUIDE.md).\n"
             "- Supports developer-defined PLUGIN_META['tag'] & PLUGIN_META['codename'] (and @avs_tool(..., tag=...)): custom scripts automatically register in the Chat @ Command Palette (scrollable Custom Scripts submenu) and execute directly via /<codename> or /tool <name> in Chat & Web Terminal (e.g. council.py [@council | /parliament], ftp_drop.py [@courier | /courier], _template_tool.py [@feather | /feather]).\n- WINGS FULL-SPECTRUM SURGICAL SELF-CHECK (/wings or 'test yourself'): Deterministically runs 17 safe (or 21 active) isolated checks covering core Workbench tools, every active custom_tools/ plugin sandbox, /v1 Gateway + Rack health, Perch Vulkan/VRAM diagnostics, and tests/smoke.py (61/61 SHA-256).\n"
+            "MODULAR THEME ENGINE & LIFECYCLE HOOKS v1 (avs/theme_kit.py, avs/themes/, custom_themes/):\n"
+            "- All 12 stock themes (including 90s Web Classic, 2000s Web 2.0 Portal & 2010s Flat/Holo) load dynamically from avs/themes/, while user themes hot-load from custom_themes/ with Zero-Telemetry CSS sanitization, Export Look as Theme, and CLI validation (python -m avs.theme_kit test).\n"
+            "- Custom plugins can declare optional HOOKS (before_prompt_build, after_model_reply, on_tool_result) to extend AVS safely without modifying core files.\n"
+            "- EXPLORER FIX, ARIES COMMAND DECK MANAGER, DEFAULT BROWSER & NARROW-WINDOW POLISH (v8.5.6): Fixed Explorer thumbnail/streaming recursion in _resolve_effective_cloud_path(), remade manager.py into the Aries Command Deck summonable from the Studio footer (POST /api/system/launch_manager), switched default launch to Default Web Browser, fixed narrow-window topbar wrapping & toast overlap, and made avs/webdav.py stdlib-safe for tests/smoke.py.\n"
+            "- 100% CAPABILITY DISCOVERY, ON-DEMAND PLUGIN AI_INSTRUCTIONS & LIVE ERROR VIEWER (v8.5.5): All 103 built-in vault.* methods are indexed across 20 vault.help() topics with a 1-line Topic Index in the prompt; Python and Polyglot plugins support optional ai_instructions + examples (loaded on demand via vault.toolbox.schema or @tag and scanned by Script Shield); Bugfixing tab adds View Live Error Log & Copy Bug Report for ERR-01..ERR-22.\n"
+            "- UNIFIED ERROR AUDIT HUB, ON_ERROR HOOK & ATOMIC EXPORTS (v8.5.4): Chat crashes, Tool Gauntlet failures (ERR-GAUNTLET), Self-Heal verification (ERR-VERIFY), Export errors (ERR-EXPORT), CLI Smoke Suite failures (ERR-SMOKE), and Workbench vault.report_error() all feed one unified error_audit.log + Bugfixing history + on_error plugin hook; workspace .zip exports stage atomically via .zip.tmp with auto-cleanup, and Escape/ARIA polish covers all modals.\n"
+            "- CROSS-MODULE HARDENING & FULL WORKBENCH PARITY (v8.5.2): Locked /workspace/import_zip behind Strongbox auth when enabled, wired zero-click custom_tools/ auto-watch into every turn, added full Polyglot (.js/.sh/.ps1) Edit/Test/Delete + Script Shield gating on Toolset Forge Save, mirrored all 15 AI-parity methods into subprocess vault RPC, and hooked on_tool_result + custom mode temperature across Workbench and Auto-Continue passes.\n"
+            "- CONTAINED BEHAVIORAL SANDBOX, FORGE CODER PLUGIN & RETRO-COMPAT UPGRADER (v8.5.1): Use @coder / /forge to run Python in an isolated secret-stripped behavioral sandbox (sys.addaudithook blocks network/shell/external writes), @maketool to let AVS author & verify new custom_tools/ plugins via AOCC.md, and @detonate (or the Detonate button on any plugin card) to combine Static Shield + Behavioral Detonation + BYOK VirusTotal hash lookup. Legacy v1-v8 .ZIP exports and prototype folders auto-unwrap and upgrade cleanly.\n"
+            "- ENCRYPTED LOCAL STRONGBOX, 2FA AUTHENTICATOR & .AVSVAULT BACKUPS (v8.5.0): Optional OWASP scrypt + AES-256-GCM envelope encryption (Settings -> BYOK & Credentials Vault) locking api_keys_vault.json, memory_core.db, profile & Spotify cache on Lock/Shutdown. Generates 8 single-use offline Recovery Codes (zero backdoors), supports Google Authenticator / Authy / Aegis via 100% offline SVG QR codes, unifies PC/Mobile LAN/Telegram (/unlock & /lock with auto-delete), and automatically encrypts portable exports as .avsvault files requiring your credentials on any AVS install.\n"
+            "- WARNING (UNLOCKED SESSIONS & USB): While Strongbox is unlocked, live files are readable locally until you lock or safely shut down. Power cuts or unplugging a USB drive bypass auto-sealing — always click Lock first.\n"
+            "- CAUTION (LAN HTTP & TELEGRAM): Plain http:// LAN access is for trusted private home routers only (use HTTPS/Tailscale on untrusted networks). Telegram /unlock traverses Telegram servers even with deleteMessage — always enable 2FA TOTP. Upfront MIT AS-IS notice: you accept full responsibility and zero author liability.\n"
+            "- ARIES SCRIPT SHIELD, MINI SPECPULSE HUD, UNIFIED BYOK VAULT & POLYGLOT TOOLBOX (v8.4.0): Offline AST/Polyglot/Theme/Mode/BiDi security scanner with SHA-256 quarantine, cryptographic manifest.json official whitelist, opt-in BYOK VirusTotal hash-only lookups (0 code uploaded), and portable Malwarebytes Free / ClamAV handoff. All service secrets (Spotify, Telegram, Bluesky, Brave, VirusTotal, Cloud, MCP, GitHub) live in local api_keys_vault.json. Use the 5-category Settings rail, dedicated Local Models & VRAM tab, Live Mini SpecPulse sidebar canvas, and .avspack.zip Mod Packs!\n"
+            "- STEAM-STYLE EVERGREEN BOOTSTRAPPER & ZERO-CLICK AUTO-WATCH: Launch.bat (WinForms GUI) and Launch.sh (osascript/zenity/kdialog) install Python 3.11 graphically if missing; manager.py displays a dark-glass splash while auto-hydrating from GitHub, installing .venv packages, and self-relaunching on updates. Newly dropped custom_tools/ (try copying _hello_world.py), custom_themes/, and custom_modes/ auto-load on the very next turn with zero restarts.\n"
+            "- VISUAL EDITORS, CUSTOM MODES, X-RAY & AOCC.md (MIT): Use Theme Studio (Settings -> Theme), Toolset Forge (Settings -> Plugins), and Mode Studio (Settings -> Persona & Modes) to create and test real custom_themes/, custom_tools/, and custom_modes/ files with zero coding — or paste MIT-licensed AOCC.md into any AI model. Click X-Ray in the top bar to inspect live prompts, fired hooks, and tool RPC traces.\n"
             "HEADLESS SERVER-RACK MODE & MEDIA DROPS (avs/rack_ops.py, avs/webdav.py, deploy/):\n"
             "- Set AVS_HEADLESS=1 or pass --headless to cleanly disable desktop-only paths (tkinter, OSWorld, startfile, pywebview) and hide dead desktop UI buttons.\n"
             "- Supports env overrides (AVS_HOST, AVS_PORT, AVS_DATA_DIR, AVS_API_KEY_FILE, AVS_TRUSTED_PROXIES), optional persistent Bearer/X-AVS-API-Key auth, X-Accel-Buffering: no on SSE/NDJSON streams, /health/live & /health/ready probes, bounded 503 Retry-After local inference guard, clean SIGTERM WAL drain, and deploy/ templates (systemd, Dockerfile, Nginx).\n"
@@ -548,6 +620,34 @@ MANUAL_SECTIONS_EN = [
         ),
         "tip": "Run /plugins, /rack, /dlna, /webdav, or /vibe in Web Terminal to control every Aries subsystem on a headless rack."
     },
+    {
+        "id": "compass_v9_ecosystem",
+        "badge": "COMPASS v9.1.0",
+        "title": "13. v9.1.0 Compass: MCP 2026-07-28, Isolated Workspaces, VRAM Pre-Flight, Branching Trees, Proofreader & Support Tickets",
+        "summary": "Modular FastAPI routers & Cockpit UI, hardened MCP 2026-07-28 client, isolated per-workspace RAG & presets, VRAM/KV traffic light, conversation forks & split-chat diff, crash-resilient jobs, multi-language proofreader, drop-in locales, and scrubbed AVS-TKT-* support tickets.",
+        "svg": SVG_COMPASS_ECOSYSTEM,
+        "body": (
+            "HARDENED MCP 2026-07-28 CLIENT BRIDGE (Settings -> Integrations -> MCP Client Bridge):\n"
+            "- Connect external HTTPS/loopback HTTP or local sandboxed stdio MCP servers routed through Aries Script Shield.\n"
+            "- Every tool definition is canonically SHA-256 pinned (1-byte description poisoning auto-quarantines), namespaced strictly as server_id::tool, protected by SSRF Guard + OAuth 2.1/PKCE S256 + RFC 8707/RFC 9207/CIMD, with Zero LLM Key Passthrough and an un-truncated stdio Launch Gate.\n"
+            "ISOLATED PER-WORKSPACE RAG & BUNDLED MODEL PRESETS (Settings -> Models):\n"
+            "- Switch isolated workspaces from the top bar; each workspace uses its own SQLite WAL/FTS5 + sparse vector store (workspaces/<id>/rag_index.db) sealed by Strongbox and backed up in .ZIP exports with zero cross-workspace leakage.\n"
+            "- Bundle system prompt, samplers, tool allowlist, mode, and target workspace into exportable secret-stripped .avspreset.json files.\n"
+            "VRAM + KV-CACHE PRE-FLIGHT ADVISOR & BACKGROUND JOBS (Settings -> Models & Diagnostics):\n"
+            "- Pure-Python GGUF v2/v3 header parser + live Green/Amber/Red fit advisor against live free VRAM (FP16 / Q8_0 / Q4_0 KV cache) with 1-click Apply Recommended Layers / KV / Ctx.\n"
+            "- Crash-resilient SQLite background job queue (avs/job_queue.py) recovers interrupted RAG indexing, VT batch scans, and sandbox audits automatically with zero duplicate chunks.\n"
+            "BRANCHING CONVERSATION TREES, INLINE EDIT & SPLIT-CHAT COMPARE:\n"
+            "- Fork any turn (Fork button), switch sibling branches (< 1/2 > or Branch bar), edit any single turn in-place without deleting later history, and click Split in the top bar to compare two providers side-by-side (tok/s, TTFT, latency, tool-call diff).\n"
+            "LANGUAGETOOL-STYLE PROOFREADER, DROP-IN LOCALES & PORTABLE BROWSER:\n"
+            "- Click the Proofread button in the chat composer for offline multi-language spelling (Red), grammar (Amber), and style (Blue) checks across EN/ES/PT/FR/DE with permanent Lore Dictionary (+ optional local LanguageTool server).\n"
+            "- Drop community translation JSON packs into custom_locales/ (export a starter template in Settings -> Integrations).\n"
+            "- Optionally drop a portable Helium, Ungoogled Chromium, or Brave build into AVS_ROOT/portable_browser/ (Windows .exe, macOS .app, Linux .AppImage) — 100% optional; AVS works out of the box in your default browser.\n"
+            "UNIFIED ERROR LOGS & SUPPORT TICKET CENTER (enzeeeru@proton.me):\n"
+            "- Every error stamps a deterministic Ticket ID (AVS-TKT-YYYYMMDD-XXXXXX) tied to its UUID correlation ID.\n"
+            "- Open Settings -> Bugfixing & Diagnostics -> Support Ticket Center (or click Report Scrubbed Ticket on any alert) to inspect, copy, download (.txt), or email a 100% secret-scrubbed diagnostic bundle to enzeeeru@proton.me (zero automatic telemetry; keys, Strongbox secrets, chats, and personal files are strictly excluded)."
+        ),
+        "tip": "Press Ctrl+Shift+L anytime Strongbox is unlocked to trigger instant Panic Lock (zeros RAM keys & seals all vaults immediately)."
+    },
 ]
 
 MANUAL_SECTIONS_ES = [
@@ -558,7 +658,7 @@ MANUAL_SECTIONS_ES = [
         "summary": "Cómo se conectan el lanzador permanente de 3 archivos, el runtime modular avs/ y tus bóvedas locales portables.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v8.0.0 Aries es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
+            "AetherVault Studio v9.1.0 Compass es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
             "BOOTSTRAPPER DE 3 ARCHIVOS (CAPA DE ENTRADA CONGELADA):\n"
             "- Launch.bat (Windows) y Launch.sh (macOS/Linux): Detectan Python 3.10+, ofrecen instalación automática y ejecutan manager.py.\n"
             "- manager.py: Centro de Control permanente (GUI tkinter + modo CLI automático). Lee la versión del runtime desde manifest.json, arma el entorno aislado .venv, auto-hidrata archivos faltantes al arrancar y descarga actualizaciones OTA verificadas con SHA-256 sin pisar tus datos personales.\n"
@@ -740,7 +840,8 @@ MANUAL_SECTIONS_ES = [
             "- Sin analíticas, rastreadores ni conexiones ocultas. Activá Modo Offline para cortar el 100% del tráfico saliente.\n"
             "LICENCIAS Y ATRIBUCIÓN:\n"
             "- Código fuente: Licencia MIT.\n"
-            "- Marca, Logo (aethervault_logo.svg), Manual PDF y Documentación: CC BY-NC 4.0 — crédito a Enzeru (EnZeeeRu).\n"
+            "- Código fuente y AOCC.md (Guía de Modding Any Owl Can Code): Licencia MIT (entregado TAL CUAL / AS-IS sin garantía; el autor no se responsabiliza por mal uso, mala manipulación o mods de terceros).\n"
+            "- Marca, Logo (aethervault_logo.svg), Emblema, Temas Base y Manual PDF: CC BY 4.0 — compartí y creá Reels/videos libremente dando crédito a Enzeru (EnZeeeRu).\n"
             "- Hecho con ❤️ en Argentina por Enzeru, en colaboración con Google Gemini."
         ),
         "tip": "La Opción 5 de manager.py (Stock Offline Vault) guarda instaladores .whl, copias doradas y modelos GGUF para reconstruir tu .venv sin internet."
@@ -775,7 +876,7 @@ MANUAL_SECTIONS_ES = [
     },
     {
         "id": "aries_v8_platform",
-        "badge": "ARIES v8.0.0",
+        "badge": "ARIES v8.5.6",
         "title": "12. SDK Aries, El Consejo, Modo Headless, SpecPulse 2.0 y Guardia VRAM de 3 Niveles",
         "summary": "Plugins con ventanas automáticas, servidor headless, DLNA Drop + WebDAV, SpecPulse 2.0 SVG animado, protección térmica/VRAM de 3 niveles y módulo Vibe opcional.",
         "svg": SVG_ARIES_PLATFORM,
@@ -784,6 +885,20 @@ MANUAL_SECTIONS_ES = [
             "- Colocá cualquier archivo .py en custom_tools/ usando @avs_tool(...) y CONFIG_SCHEMA para generar su ventana de configuración automática en Ajustes -> Plugins y Herramientas.\n"
             "- Los ajustes normales se guardan en custom_tools_config.json (incluidos en copias .ZIP) y los secretos se protegen en api_keys_vault.json.\n"
             "- Soporta PLUGIN_META['tag'] y PLUGIN_META['codename'] (y @avs_tool(..., tag=...)): cada script aparece en el menú @ del Chat (submenú deslizable de Scripts Personalizados) y se ejecuta directo con /<codename> o /tool <nombre> en Chat y Terminal Web (ej. council.py [@council | /parliament], ftp_drop.py [@courier | /courier], _template_tool.py [@feather | /feather]).\n- AUTO-CHEQUEO QUIRÚRGICO WINGS (/wings o 'test yourself'): Ejecuta 17 pruebas seguras (o 21 activas) cubriendo herramientas base, todos los plugins de custom_tools/, pasarela /v1, guardia VRAM Perch y tests/smoke.py.\n"
+            "MOTOR DE TEMAS MODULAR Y HOOKS DE CICLO DE VIDA v1 (avs/theme_kit.py, avs/themes/, custom_themes/):\n"
+            "- Los 12 temas base (incluyendo 90s Web Classic, 2000s Web 2.0 Portal y 2010s Flat/Holo) cargan desde avs/themes/, y tus temas propios desde custom_themes/ con guardia CSS cero-telemetría, botón Exportar Tema y validador CLI (python -m avs.theme_kit test).\n"
+            "- Los plugins soportan HOOKS opcionales (before_prompt_build, after_model_reply, on_tool_result) para hackear y extender AVS sin tocar el núcleo.\n"
+            "- FIX EXPLORER, ARIES COMMAND DECK MANAGER, NAVEGADOR POR DEFECTO Y UI RESPONSIVE (v8.5.6): Corregida recursion infinita en _resolve_effective_cloud_path() que rompia miniaturas multimedia, manager.py redisenado como Aries Command Deck invocable desde el pie de Studio, lanzamiento por defecto en Navegador Web, barra superior sin saltos ni toasts superpuestos, y avs/webdav.py compatible con smoke.py sin venv.\n"
+            "- DESCUBRIMIENTO 100% DE HERRAMIENTAS, AI_INSTRUCTIONS BAJO DEMANDA Y VISOR DE ERRORES EN VIVO (v8.5.5): Los 103 metodos vault.* estan indexados en 20 temas de vault.help() con indice de 1 linea en el prompt; los plugins Python y Poliglotas soportan ai_instructions + examples (cargados bajo demanda con vault.toolbox.schema o @tag y escaneados por Script Shield); la pestana Bugfixing suma Ver Log en Vivo y Copiar Reporte para ERR-01..ERR-22.\n"
+            "- SISTEMA UNIFICADO DE ERRORES, HOOK ON_ERROR Y EXPORTACIONES ATOMICAS (v8.5.4): Fallos de chat, Tool Gauntlet (ERR-GAUNTLET), Self-Heal (ERR-VERIFY), Exportacion (ERR-EXPORT), Smoke Suite (ERR-SMOKE) y vault.report_error() reportan al mismo error_audit.log + pestana Bugfixing + hook on_error de plugins; exportaciones .zip usan staging atomico .zip.tmp y mejoras Escape/ARIA en modales.\n"
+            "- ENDURECIMIENTO MODULAR Y PARIDAD WORKBENCH (v8.5.2): /workspace/import_zip exige sesion Strongbox cuando esta activado, deteccion cero-clics de custom_tools/ en cada turno, soporte poliglota (.js/.sh/.ps1) completo en Editar/Probar/Eliminar + Aries Script Shield al guardar en Toolset Forge, paridad RPC completa en subprocesos y hook on_tool_result + temperatura de modo en continuaciones.\n"
+            "- SANDBOX DE COMPORTAMIENTO, PLUGIN FORGE Y RETROCOMPATIBILIDAD (v8.5.1): Usa @coder / /forge para ejecutar Python en un sandbox aislado sin secretos (sys.addaudithook bloquea red/shell/escrituras externas), @maketool para que AVS cree y verifique nuevos plugins segun AOCC.md, y @detonate para combinar Shield Estatico + Detonacion + VirusTotal solo por hash. Las exportaciones antiguas v1-v8 .ZIP y carpetas heredadas se actualizan automaticamente.\n"
+            "- STRONGBOX LOCAL CIFRADO, 2FA Y BACKUPS .AVSVAULT (v8.5.0): Cifrado opcional OWASP scrypt + AES-256-GCM (Ajustes -> Bóveda BYOK) que sella api_keys_vault.json, memory_core.db, perfil y caché de Spotify al bloquear o cerrar. Genera 8 Códigos de Recuperación offline de un solo uso (sin puertas traseras), soporta Google Authenticator / Authy / Aegis con código QR SVG 100% offline, unifica PC/LAN/Telegram (/unlock y /lock con borrado automático) y cifra tus exportaciones como .avsvault.\n"
+            "- ADVERTENCIA (SESION DESBLOQUEADA Y USB): Mientras Strongbox esta desbloqueado, los archivos vivos son legibles localmente hasta bloquear o cerrar. Cortes de luz o desconectar un USB omiten el sellado automatico — toca Bloquear primero.\n"
+            "- PRECAUCION (HTTP LAN Y TELEGRAM): El acceso LAN http:// es solo para redes hogarenas privadas (usa HTTPS/Tailscale en redes no confiables). /unlock por Telegram pasa por servidores de Telegram aunque se borre el mensaje — activa 2FA TOTP. Aviso previo MIT TAL CUAL: el usuario asume toda responsabilidad y cero responsabilidad del autor.\n"
+            "- ARIES SCRIPT SHIELD, MINI SPECPULSE HUD, BÓVEDA BYOK UNIFICADA Y TOOLBOX POLÍGLOTA (v8.4.0): Escáner offline AST/Políglota/Temas/Modos/BiDi con cuarentena SHA-256, lista blanca criptográfica oficial contra manifest.json, consultas VirusTotal opcionales SOLO POR HASH (0 código subido) y entrega portátil a Malwarebytes Free / ClamAV. Todas tus claves viven en api_keys_vault.json local. Explorá los 5 grupos de Ajustes, la pestaña dedicada de Modelos Locales y VRAM, el Mini SpecPulse en vivo y los paquetes .avspack.zip!\n"
+            "- BOOTSTRAPPER ESTILO STEAM Y DETECCIÓN AUTOMÁTICA CERO-CLICS: Launch.bat (interfaz WinForms) y Launch.sh (osascript/zenity/kdialog) instalan Python 3.11 gráficamente si falta; manager.py muestra una pantalla de progreso mientras descarga AVS desde GitHub, instala .venv y se reinicia solo al actualizarse. Cualquier archivo nuevo en custom_tools/ (probá copiar _hello_world.py), custom_themes/ o custom_modes/ se detecta al instante en el siguiente mensaje.\n"
+            "- EDITORES VISUALES, MODOS PERSONALIZADOS, X-RAY Y AOCC.md (MIT): Usá Theme Studio (Ajustes -> Tema), Toolset Forge (Ajustes -> Plugins) y Mode Studio (Ajustes -> Identidad y Modos) para crear archivos reales en custom_themes/, custom_tools/ y custom_modes/ sin programar — o pegá AOCC.md (MIT) en cualquier IA. Tocá X-Ray en la barra superior para ver el prompt real, hooks ejecutados y trazas RPC en vivo.\n"
             "MODO SERVIDOR HEADLESS, DLNA DROP Y WEBDAV (avs/rack_ops.py, avs/webdav.py, deploy/):\n"
             "- Activá AVS_HEADLESS=1 o --headless para desactivar funciones de escritorio (tkinter, OSWorld, startfile) sin errores.\n"
             "- Soporta autenticación Bearer por archivo de clave (AVS_API_KEY_FILE), sondas /health/live y /health/ready, protección 503 de concurrencia, apagado limpio SIGTERM y plantillas deploy/ (systemd, Dockerfile, Nginx).\n"
@@ -796,9 +911,173 @@ MANUAL_SECTIONS_ES = [
         ),
         "tip": "Usá /plugins, /rack, /dlna, /webdav o /vibe en la Terminal Web para administrar tu servidor Aries sin entorno gráfico."
     },
+    {
+        "id": "compass_v9_ecosystem",
+        "badge": "COMPASS v9.1.0",
+        "title": "13. v9.1.0 Compass: MCP 2026-07-28, Espacios Aislados, Pre-Flight VRAM, Ramas de Chat, Corrector y Tickets de Soporte",
+        "summary": "Routers modulares y UI Cockpit, cliente MCP 2026-07-28 endurecido, RAG aislado por espacio y presets, semáforo VRAM/KV, bifurcación y comparación Split-Chat, cola de trabajos anti-cuelgues, corrector multilenguaje, idiomas drop-in y tickets AVS-TKT-*.",
+        "svg": SVG_COMPASS_ECOSYSTEM,
+        "body": (
+            "PUENTE CLIENTE MCP 2026-07-28 ENDURECIDO (Ajustes -> Integraciones -> Cliente MCP):\n"
+            "- Conectá servidores MCP externos por HTTPS/loopback o stdio local encapsulado pasando por Aries Script Shield.\n"
+            "- Cada herramienta queda fijada con SHA-256 canónico (cuarentena automática ante manipulación), espacio de nombres server_id::tool, guardia SSRF, OAuth 2.1/PKCE S256 y Cero Passthrough de claves LLM.\n"
+            "ESPACIOS RAG AISLADOS Y PRESETS DE MODELO (Ajustes -> Modelos):\n"
+            "- Cambiá de espacio desde la barra superior; cada espacio usa su propia base SQLite WAL/FTS5 + vectores (workspaces/<id>/rag_index.db) sellada por Strongbox e incluida en backups .ZIP sin fugas entre espacios.\n"
+            "- Empaquetá prompt del sistema, samplers, herramientas permitidas y espacio objetivo en archivos .avspreset.json sin secretos.\n"
+            "PRE-FLIGHT VRAM + KV-CACHE Y COLA DE TRABAJOS RESILIENTE:\n"
+            "- Analizador GGUF v2/v3 + semáforo Verde/Ámbar/Rojo frente a la VRAM libre real (FP16 / Q8_0 / Q4_0) con botón Aplicar Plan Seguro.\n"
+            "- Cola de trabajos en SQLite con checkpoints por ítem que reanuda indexación RAG, escaneos VT y auditorías sandbox tras un cierre abrupto sin duplicados.\n"
+            "ÁRBOLES DE CONVERSACIÓN, EDICIÓN EN LÍNEA Y COMPARADOR SPLIT-CHAT:\n"
+            "- Bifurcá cualquier mensaje (Fork), alterná ramas (< 1/2 >), editá un turno en el lugar sin borrar los siguientes y tocá Split para comparar dos proveedores en paralelo (tok/s, TTFT, latencia y diff de herramientas).\n"
+            "CORRECTOR ESTILO LANGUAGETOOL, IDIOMAS DROP-IN Y NAVEGADOR PORTÁTIL:\n"
+            "- Tocá el botón Corregir en el compositor para revisar ortografía (rojo), gramática (ámbar) y estilo (azul) offline en EN/ES/PT/FR/DE respetando tu Diccionario de Lore (+ servidor LanguageTool local opcional).\n"
+            "- Arrastrá traducciones JSON propias a custom_locales/ (exportá la plantilla desde Ajustes -> Integraciones).\n"
+            "- Opcionalmente colocá un navegador portátil (Helium / Ungoogled Chromium / Brave) en AVS_ROOT/portable_browser/ (.exe en Windows, .app en macOS, .AppImage en Linux); AVS funciona directo en tu navegador por defecto.\n"
+            "REGISTRO UNIFICADO DE ERRORES Y TICKETS DE SOPORTE (enzeeeru@proton.me):\n"
+            "- Cada error genera un ID de Ticket (AVS-TKT-YYYYMMDD-XXXXXX) vinculado a su correlation_id UUID.\n"
+            "- En Ajustes -> Diagnóstico -> Centro de Tickets podés copiar, descargar (.txt) o enviar por correo un paquete 100% limpio de secretos a enzeeeru@proton.me (cero telemetría automática)."
+        ),
+        "tip": "Presioná Ctrl+Shift+L cuando Strongbox esté desbloqueado para activar el Bloqueo de Pánico instantáneo."
+    },
 ]
 
 
 def get_manual_sections(lang: str = "en") -> list[dict]:
     code = (lang or "en").strip().lower()[:2]
     return MANUAL_SECTIONS_ES if code == "es" else MANUAL_SECTIONS_EN
+
+
+def generate_manual_pdf(output_path, *, version: str = "9.1.0", codename: str = "Compass", lang: str = "en"):
+    """
+    Generates a clean, printable `AetherVault_Studio_Manual.pdf` directly from `MANUAL_SECTIONS_*`
+    using ReportLab so the downloadable PDF and in-app Visual Manual stay 100% synchronized.
+    """
+    from pathlib import Path as _Path
+    from xml.sax.saxutils import escape as _xml_esc
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+    out_p = _Path(output_path).resolve()
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+
+    styles = getSampleStyleSheet()
+    title_st = ParagraphStyle(
+        "AVSTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=20,
+        leading=24, textColor=colors.HexColor("#1e1b4b"), spaceAfter=6,
+    )
+    sub_st = ParagraphStyle(
+        "AVSSub", parent=styles["Normal"], fontName="Helvetica", fontSize=10,
+        leading=14, textColor=colors.HexColor("#475569"), spaceAfter=14,
+    )
+    h2_st = ParagraphStyle(
+        "AVSH2", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=13,
+        leading=17, textColor=colors.HexColor("#0f172a"), spaceBefore=12, spaceAfter=4,
+    )
+    sum_st = ParagraphStyle(
+        "AVSSum", parent=styles["Italic"], fontName="Helvetica-Oblique", fontSize=9.5,
+        leading=13, textColor=colors.HexColor("#334155"), spaceAfter=5,
+    )
+    body_st = ParagraphStyle(
+        "AVSBody", parent=styles["Normal"], fontName="Helvetica", fontSize=9.2,
+        leading=13.2, textColor=colors.HexColor("#1e293b"), spaceAfter=3,
+    )
+    tip_st = ParagraphStyle(
+        "AVSTip", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.8,
+        leading=12.5, textColor=colors.HexColor("#065f46"), backColor=colors.HexColor("#ecfdf5"),
+        borderPadding=5, spaceBefore=4, spaceAfter=8,
+    )
+
+    story = [
+        Paragraph(_xml_esc(f"AetherVault Studio v{version} {codename} — Official User Manual"), title_st),
+        Paragraph(
+            _xml_esc(
+                "100% Portable Cross-Platform Local AI, Modular Cockpit, MCP 2026-07-28, Isolated Workspaces, "
+                "Strongbox Encryption & Hardware Telemetry | Code: MIT | Manual & Brand Assets: CC BY 4.0 | "
+                "Support Tickets (scrubbed): enzeeeru@proton.me"
+            ),
+            sub_st,
+        ),
+    ]
+
+    from reportlab.graphics.shapes import Drawing, Line, Polygon, Rect, String
+
+    def _pdf_3layer_diagram():
+        d = Drawing(490, 128)
+        d.add(Rect(0, 0, 490, 128, rx=8, ry=8, fillColor=colors.HexColor("#0f172a"), strokeColor=colors.HexColor("#334155"), strokeWidth=1))
+        d.add(String(12, 113, "AETHERVAULT STUDIO v9.1.0 COMPASS :: 3-FILE TO FULL STUDIO ARCHITECTURE", fontName="Helvetica-Bold", fontSize=8.5, fillColor=colors.HexColor("#7dd3fc")))
+        boxes = [
+            (10, 14, 142, 90, "#7c3aed", "1. 3-FILE BOOTSTRAPPER", ["Launch.bat / Launch.sh", "manager.py (GUI + CLI)", "requirements.lock.txt", "Auto-hydrates via manifest"]),
+            (174, 14, 152, 90, "#0284c7", "2. MODULAR RUNTIME", ["assistant_server.py", "avs/routers/ (7 routers)", "avs/ui/ (13 JS/CSS)", "rpc_contracts (70 RPCs)"]),
+            (348, 14, 132, 90, "#059669", "3. LOCAL VAULTS", ["memory_core.db (WAL)", "workspaces/*/rag.db", "presets/ & custom_*", "Strongbox v2 AES-GCM"]),
+        ]
+        for bx, by, bw, bh, clr, hdr, rows in boxes:
+            d.add(Rect(bx, by, bw, bh, rx=5, ry=5, fillColor=colors.HexColor("#1e293b"), strokeColor=colors.HexColor(clr), strokeWidth=1.1))
+            d.add(Rect(bx, by + bh - 18, bw, 18, rx=4, ry=4, fillColor=colors.HexColor(clr), strokeWidth=0))
+            d.add(String(bx + bw / 2.0, by + bh - 12.5, hdr, textAnchor="middle", fontName="Helvetica-Bold", fontSize=7.4, fillColor=colors.white))
+            for ri, row in enumerate(rows):
+                d.add(String(bx + 7, by + bh - 31 - ri * 14, row, fontName="Helvetica", fontSize=7.2, fillColor=colors.HexColor("#e2e8f0")))
+        for ax in (154, 328):
+            d.add(Line(ax, 58, ax + 14, 58, strokeColor=colors.HexColor("#38bdf8"), strokeWidth=1.8))
+            d.add(Polygon([ax + 14, 62, ax + 20, 58, ax + 14, 54], fillColor=colors.HexColor("#38bdf8"), strokeWidth=0))
+        return d
+
+    def _pdf_compass_diagram():
+        d = Drawing(490, 132)
+        d.add(Rect(0, 0, 490, 132, rx=8, ry=8, fillColor=colors.HexColor("#0b1120"), strokeColor=colors.HexColor("#475569"), strokeWidth=1))
+        d.add(String(12, 117, "v9.1.0 COMPASS :: FOUR ECOSYSTEM PILLARS + SINGLE-SOURCE FOUNDATION", fontName="Helvetica-Bold", fontSize=8.5, fillColor=colors.HexColor("#bae6fd")))
+        cols = [
+            (10, "#0891b2", "MCP 2026-07-28", ["HTTP + stdio Gate", "SHA-256 Tool Pins", "SSRF + OAuth 2.1", "Panic Ctrl+Shift+L"]),
+            (130, "#059669", "WORKSPACES", ["Isolated RAG DBs", "0 Cross-WS Leaks", "Bundled Presets", "Strongbox Sealed"]),
+            (250, "#7c3aed", "VRAM & TREES", ["GGUF Fit Light", "Fork & <1/2> UI", "Split-Chat A/B", "SQLite Job Queue"]),
+            (370, "#d97706", "I18N & TICKETS", ["Offline Proofread", "custom_locales/", "AVS-TKT-* Scrub", "enzeeeru@proton.me"]),
+        ]
+        for bx, clr, hdr, rows in cols:
+            d.add(Rect(bx, 34, 110, 76, rx=5, ry=5, fillColor=colors.HexColor("#1e293b"), strokeColor=colors.HexColor(clr), strokeWidth=1.1))
+            d.add(Rect(bx, 93, 110, 17, rx=4, ry=4, fillColor=colors.HexColor(clr), strokeWidth=0))
+            d.add(String(bx + 55, 98.5, hdr, textAnchor="middle", fontName="Helvetica-Bold", fontSize=7.2, fillColor=colors.white))
+            for ri, row in enumerate(rows):
+                d.add(String(bx + 6, 80 - ri * 13.5, row, fontName="Helvetica", fontSize=7.0, fillColor=colors.HexColor("#e2e8f0")))
+        d.add(Rect(10, 8, 470, 20, rx=4, ry=4, fillColor=colors.HexColor("#172554"), strokeColor=colors.HexColor("#38bdf8"), strokeWidth=0.9))
+        d.add(String(245, 15, "7 Modular Routers (52 Routes)  |  70 RPC Contracts  |  110 Built-In Tools  |  Zero Telemetry  |  MIT / CC BY 4.0", textAnchor="middle", fontName="Helvetica-Bold", fontSize=7.1, fillColor=colors.HexColor("#e0f2fe")))
+        return d
+
+    for sec in get_manual_sections(lang):
+        badge = str(sec.get("badge") or "").strip()
+        title = str(sec.get("title") or "").strip()
+        summary = str(sec.get("summary") or "").strip()
+        body = str(sec.get("body") or "").strip()
+        tip = str(sec.get("tip") or "").strip()
+        sec_id = str(sec.get("id") or "").strip()
+        story.append(Paragraph(_xml_esc(f"[{badge}] {title}" if badge else title), h2_st))
+        if summary:
+            story.append(Paragraph(_xml_esc(summary), sum_st))
+        if sec_id == "overview":
+            story.append(_pdf_3layer_diagram())
+            story.append(Spacer(1, 0.08 * inch))
+        elif sec_id == "compass_v9_ecosystem":
+            story.append(_pdf_compass_diagram())
+            story.append(Spacer(1, 0.08 * inch))
+        for raw_ln in body.splitlines():
+            ln = raw_ln.strip()
+            if not ln:
+                continue
+            story.append(Paragraph(_xml_esc(ln), body_st))
+        if tip:
+            story.append(Paragraph(_xml_esc(f"TIP: {tip}"), tip_st))
+        story.append(Spacer(1, 0.08 * inch))
+
+    doc = SimpleDocTemplate(
+        str(out_p),
+        pagesize=letter,
+        leftMargin=0.7 * inch,
+        rightMargin=0.7 * inch,
+        topMargin=0.7 * inch,
+        bottomMargin=0.7 * inch,
+        title=f"AetherVault Studio v{version} {codename} Manual",
+        author="Enzeru (EnZeeeRu)",
+    )
+    doc.build(story)
+    return out_p

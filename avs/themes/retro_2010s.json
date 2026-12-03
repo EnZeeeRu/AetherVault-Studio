@@ -1,0 +1,24 @@
+{
+  "id": "retro_2010s",
+  "name": "2010s Flat / Holo",
+  "icon": "🌀",
+  "category": "era",
+  "featured": true,
+  "has_fx": true,
+  "css_file": "retro_2010s.css",
+  "order": 15,
+  "tagline": "OG Material cards, Holo cyan & blurple",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#1e2124 0%,#2c2f33 65%,#00bcd4 100%)",
+  "preview_text_color": "#eceff4",
+  "preview_border": "1px solid #00bcd4",
+  "colors": {
+    "bg": "#23272a",
+    "sidebar": "#1e2124",
+    "panel": "#2c2f33",
+    "accent": "#00bcd4",
+    "accent_soft": "#7289da",
+    "text": "#eceff4",
+    "border": "#3a3f47"
+  }
+}

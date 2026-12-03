@@ -1,0 +1,22 @@
+{
+  "id": "vaporwave",
+  "name": "Vaporwave",
+  "icon": "🌴",
+  "category": "special",
+  "featured": true,
+  "has_fx": true,
+  "order": 10,
+  "tagline": "Synth sunset, scanlines & neon glow",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#2a0845,#ff2a85 75%,#00f0ff)",
+  "preview_text_color": "#ffffff",
+  "colors": {
+    "bg": "#120428",
+    "sidebar": "#1b083b",
+    "panel": "#240d4a",
+    "accent": "#ff2a85",
+    "accent_soft": "#00f0ff",
+    "text": "#fff1ff",
+    "border": "#5b21b6"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "assistant",
+  "name": "Assistant",
+  "icon": "🛠️",
+  "order": 1,
+  "tagline": "PC Workbench, Aries Toolbox & zero lore bleed",
+  "author": "Enzeru (EnZeeeRu)",
+  "version": "1.0.0",
+  "base_engine": "assistant",
+  "enable_workbench": true,
+  "enable_lore": false,
+  "enable_vibe": false,
+  "temperature": 0.65,
+  "system_prompt": "",
+  "allowed_tools": [],
+  "model_pin": "",
+  "theme_override": ""
+}

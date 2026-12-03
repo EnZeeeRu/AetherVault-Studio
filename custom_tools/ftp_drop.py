@@ -19,13 +19,15 @@ PLUGIN_META = {
     "icon": "📡",
     "category": "media",
     "description": "Optional on-demand FTP drop server pointed at dlna_media/ for FileZilla or legacy TV boxes.",
+    "ai_instructions": "Check status first with ftp_drop_status before starting. Only call ftp_drop_control with action='start' or 'stop' when the user explicitly requests changing the LAN FTP server.",
+    "examples": ["vault.call_tool('ftp_drop_status', {})", "vault.call_tool('ftp_drop_control', {'action': 'start'})"],
 }
 
 CONFIG_SCHEMA = [
     {"key": "port", "type": "number", "label": "FTP Control Port", "min": 1024, "max": 65535, "default": 2121},
     {"key": "target_folder", "type": "text", "label": "Relative Target Folder", "default": "dlna_media"},
     {"key": "username", "type": "text", "label": "FTP Username", "default": "avs"},
-    {"key": "password", "type": "secret", "label": "FTP Password (stored in api_keys_vault.json)", "default": ""},
+    {"key": "password", "type": "secret", "label": "FTP Password (stored securely in BYOK Vault)", "default": ""},
     {"key": "read_only", "type": "toggle", "label": "Read-Only Mode", "default": False},
 ]
 

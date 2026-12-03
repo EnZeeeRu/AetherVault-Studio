@@ -44,6 +44,7 @@ import zipfile
 import base64
 import ctypes
 import sqlite3
+import asyncio
 import threading
 import traceback
 import subprocess
@@ -68,8 +69,8 @@ try:
     from bs4 import BeautifulSoup
 except ImportError:
     BeautifulSoup = None
-from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Body
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse, RedirectResponse
+from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Body, Form
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse, RedirectResponse, Response
 import uvicorn
 from huggingface_hub import hf_hub_url
 # Aries v8.0.0 AMD/Windows Vulkan VRAM Fix: force pure DEVICE_LOCAL dedicated VRAM allocations
@@ -137,8 +138,8 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "8.0.0"
-APP_CODENAME = "Aries"
+APP_VERSION = "9.1.0"
+APP_CODENAME = "Compass"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
 from avs import toolbox as avs_toolbox
@@ -163,11 +164,28 @@ from avs import coder as avs_coder
 from avs import api_gateway as avs_gateway
 from avs import context_crusher as avs_crusher
 from avs import tool_sdk as avs_tool_sdk
+from avs import theme_kit as avs_theme_kit
+from avs import mode_kit as avs_mode_kit
+from avs import script_shield as avs_script_shield
+from avs import modpack as avs_modpack
+from avs import strongbox as avs_strongbox
+from avs import sandbox_lab as avs_sandbox_lab
 from avs import rack_ops as avs_rack
 from avs import webdav as avs_webdav
 from avs import vibe_state as avs_vibe
 from avs import specpulse_ui as avs_specpulse_ui
 from avs import vram_guard as avs_vram_guard
+from avs import sqlite_wal as avs_sqlite_wal
+from avs import error_hub as avs_error_hub
+from avs import rpc_contracts as avs_rpc_contracts
+from avs import provider_adapter as avs_provider_adapter
+from avs import chat_store as avs_chat_store
+from avs import portable_paths as avs_portable_paths
+from avs import mcp_bridge as avs_mcp_bridge
+from avs import workspace_rag as avs_workspace_rag
+from avs import conversation_tree as avs_conv_tree
+from avs import job_queue as avs_job_queue
+from avs import routers as avs_routers
 WARM_STANDBY_PRELOADER = avs_vram_guard.WarmStandbyPreloader()
 import signal
 RACK_ENV = avs_rack.get_env_overrides()
@@ -177,11 +195,14 @@ LOCAL_INFERENCE_GUARD = avs_rack.LocalInferenceGuard(max_slots=RACK_ENV['max_con
 CODE_DIR = Path(__file__).parent.resolve()
 BASE_DIR = Path(RACK_ENV['data_dir']).expanduser().resolve() if RACK_ENV.get('data_dir') else CODE_DIR
 BASE_DIR.mkdir(parents=True, exist_ok=True)
+avs_portable_paths.configure_portable_environment(BASE_DIR)
 DLNA_DROP_DIR = avs_rack.ensure_dlna_drop_folder(BASE_DIR)
 PLUGIN_CONFIG_PATH = BASE_DIR / avs_tool_sdk.PLUGIN_CONFIG_FILENAME
 VIBE_STATE_PATH = BASE_DIR / avs_vibe.VIBE_STATE_FILENAME
 LOCALES_DIR = CODE_DIR / "locales"
 LOCALES_DIR.mkdir(parents=True, exist_ok=True)
+CUSTOM_LOCALES_DIR = BASE_DIR / "custom_locales"
+CUSTOM_LOCALES_DIR.mkdir(parents=True, exist_ok=True)
 PDF_DIR = BASE_DIR / "priority_pdfs"
 LORE_SUBDIR = PDF_DIR / "lore"
 MODEL_DIR = BASE_DIR / "models"
@@ -204,6 +225,8 @@ STICKERS_PATH = BASE_DIR / "telegram_stickers.json"
 SKILLS_PATH = BASE_DIR / "custom_skills.json"
 BACKUPS_DIR = BASE_DIR / "workspace_backups"
 CUSTOM_TOOLS_DIR = BASE_DIR / "custom_tools"
+CUSTOM_THEMES_DIR = BASE_DIR / "custom_themes"
+CUSTOM_MODES_DIR = BASE_DIR / "custom_modes"
 CUSTOM_REQS_PATH = BASE_DIR / "custom_requirements.txt"
 
 TEMP_SESSION_DIR = BASE_DIR / ".temp_cache"
@@ -216,87 +239,159 @@ CONFIG_PATH = BASE_DIR / "workspace_config.json"
 UI_HTML_PATH = CODE_DIR / "ui_studio.html"
 
 TRANSLATE_MODEL_DIR = MODEL_DIR / "translate"
-for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
+for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
     d.mkdir(parents=True, exist_ok=True)
 avs_lang.configure_portable_argos_dir(MODEL_DIR)
 
 os.environ["HF_HOME"] = str(HF_CACHE_DIR)
 LLM_LOCK = threading.Lock()
 INDEX_LOCK = threading.Lock()
+ERROR_LOG_LOCK = threading.Lock()
+ERROR_AUDIT_LOG_PATH = BASE_DIR / "error_audit.log"
+
+
+def _atomic_write_bytes(target: Path, data: bytes) -> None:
+    """Writes bytes atomically via fsynced same-directory temp file + os.replace."""
+    target = Path(target)
+    sb_mod = globals().get("avs_strongbox")
+    if sb_mod is not None and hasattr(sb_mod, "atomic_write_fsync"):
+        sb_mod.atomic_write_fsync(target, data)
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_p = target.parent / f".{target.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    fd = os.open(str(tmp_p), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        view = memoryview(data)
+        written = 0
+        while written < len(view):
+            n_out = os.write(fd, view[written:])
+            if n_out <= 0:
+                raise OSError(f"Short write while staging {tmp_p.name}")
+            written += n_out
+        os.fsync(fd)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            tmp_p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    os.close(fd)
+    try:
+        os.replace(str(tmp_p), str(target))
+    except BaseException:
+        try:
+            tmp_p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _atomic_write_text(target: Path, text: str, encoding: str = "utf-8", newline: str = "\n") -> None:
+    """Writes text atomically via fsynced same-directory temp file + os.replace."""
+    norm_text = str(text or "")
+    if newline and newline != "\n":
+        norm_text = norm_text.replace("\r\n", "\n").replace("\n", newline)
+    _atomic_write_bytes(Path(target), norm_text.encode(encoding))
+
 
 # =====================================================================
-# 2. PREDETERMINED "MODEL / API HAD AN ISSUE" DIAGNOSTIC REGISTRY
+# 2. PREDETERMINED "MODEL / API HAD AN ISSUE" DIAGNOSTIC REGISTRY (ERR-01..ERR-22)
 # =====================================================================
-PREDETERMINED_ERRORS = {
-    "ERR_MODEL_NOT_LOADED": {
-        "code": "ERR-01",
-        "title": "No Local GGUF Brain Loaded",
-        "message": "Hold up—my local GGUF model isn't loaded into memory yet.",
-        "fix": "Pick a downloaded .gguf model from the 'Local GGUF Model' dropdown on the right sidebar (or download one from the preset bag)."
-    },
-    "ERR_MODEL_LOADING": {
-        "code": "ERR-02",
-        "title": "Model Currently Loading Into RAM/VRAM",
-        "message": "Easy there! I'm still pumping the GGUF weights into memory.",
-        "fix": "Wait a few seconds for the top status bar to show the model name, then hit Send again."
-    },
-    "ERR_CONTEXT_OVERFLOW": {
-        "code": "ERR-03",
-        "title": "Context Window Overflow (Auto-Healed)",
-        "message": "The conversation + lore context got too fat for the active context window, so I automatically trimmed the oldest turns and compacted the prompt.",
-        "fix": "Auto-healed on the fly. If replies slow down, click '+ New' to start a fresh chat tab."
-    },
-    "ERR_DELIRIUM_LOOP": {
-        "code": "ERR-04",
-        "title": "Delirium / Repetition Loop Guard Triggered",
-        "message": "Whoa—my local weights started looping on the same phrase, so the Delirium Watchdog stepped in and cut the loop clean.",
-        "fix": "Auto-stopped repetition loop. Try rephrasing or switching to Balanced/Reflex mode if the model feels feverish."
-    },
-    "ERR_USER_STOPPED": {
-        "code": "ERR-05",
-        "title": "Generation Stopped by User",
-        "message": "Brakes slammed! Generation halted right where you hit the Stop button.",
-        "fix": "Partial response saved cleanly to chat history."
-    },
-    "ERR_API_WEB_SEARCH": {
-        "code": "ERR-06",
-        "title": "Web Search API Hiccup (Fallback Engaged)",
-        "message": "DuckDuckGo's primary API threw a rate-limit or network error, so I switched to the HTML scraper fallback.",
-        "fix": "Check your internet connection or make sure 'Offline Mode' is unchecked in the right sidebar."
-    },
-    "ERR_API_SPOTIFY": {
-        "code": "ERR-07",
-        "title": "Spotify Controller Issue",
-        "message": "Spotify Web API couldn't find an active playback device, so I routed the command directly to your Windows Spotify desktop app.",
-        "fix": "Make sure the Spotify app is open on your PC (or add your Client ID/Secret in Studio Settings for background control)."
-    },
-    "ERR_API_IMAGE_GEN": {
-        "code": "ERR-08",
-        "title": "Image Generator Unreachable",
-        "message": "Neither local Stable Diffusion (port 7860) nor the cloud diffusion bridge returned a valid image.",
-        "fix": "Start Stable Diffusion WebUI with '--api' for offline rendering, or disable Offline Mode to use the cloud bridge."
-    },
-    "ERR_OSWORLD_FAILSAFE": {
-        "code": "ERR-09",
-        "title": "OSWorld Desktop Action Aborted",
-        "message": "Desktop automation hit the corner failsafe or couldn't locate the target coordinates/application.",
-        "fix": "Keep your mouse away from the top-left screen corner while OSWorld is clicking, and verify 'pyautogui' is installed."
-    },
-    "ERR_ENGINE_CRASH": {
-        "code": "ERR-10",
-        "title": "Local Inference Engine Hiccup",
-        "message": "The local GGUF engine tripped over a tensor/template error during generation.",
-        "fix": "The server caught the crash safely without dying. Inspect the Debug panel on the right sidebar for the exact line."
+PREDETERMINED_ERRORS = avs_rpc_contracts.get_predetermined_errors()
+
+def record_unified_error(
+    source: str,
+    message: str,
+    *,
+    code: str = "ERR-UNIFIED",
+    title: str = "Subsystem Error",
+    fix: str = "Inspect error_audit.log or run Self-Heal verification in the Bugfixing tab.",
+    detail: str = "",
+    correlation_id: str = "",
+) -> dict:
+    """Single canonical error hub: deterministically scrubs secrets, stamps Ticket ID (AVS-TKT-*) + UUID correlation ID, logs to error_audit.log (2MB rotation), updates STATE['error_history'] & STATE['last_debug']['last_issue'], and fires `on_error` plugin hooks."""
+    cid = avs_error_hub.normalize_correlation_id(correlation_id or avs_error_hub.get_correlation_id(create_if_missing=True))
+    clean_code = str(code or "ERR-UNIFIED")
+    clean_src = avs_error_hub.scrub_secrets(str(source or "system").strip() or "system")
+    clean_title = avs_error_hub.scrub_secrets(str(title or "Subsystem Error").strip() or "Subsystem Error")
+    clean_msg = avs_error_hub.scrub_secrets(str(message or "Unknown error").strip() or "Unknown error")
+    clean_fix = avs_error_hub.scrub_secrets(str(fix or "Inspect error_audit.log.").strip() or "Inspect error_audit.log.")
+    clean_det = avs_error_hub.scrub_secrets(str(detail or "").strip())[:400]
+    now_hms = time.strftime("%H:%M:%S")
+    now_full = time.strftime("%Y-%m-%d %H:%M:%S")
+    tkt_id = avs_error_hub.generate_ticket_id(cid, code=clean_code, source=clean_src, date_ymd=time.strftime("%Y%m%d"))
+    entry = {
+        "code": clean_code,
+        "ticket_id": tkt_id,
+        "title": clean_title,
+        "source": clean_src,
+        "message": clean_msg,
+        "fix": clean_fix,
+        "detail": clean_det,
+        "correlation_id": cid,
+        "support_email": avs_error_hub.SUPPORT_TICKET_EMAIL,
+        "timestamp": now_hms,
+        "ts": now_full,
     }
-}
+    try:
+        st = globals().get("STATE")
+        if isinstance(st, dict):
+            st.setdefault("error_history", []).insert(0, entry)
+            st["error_history"] = st["error_history"][:25]
+            st.setdefault("last_debug", {})["last_issue"] = entry
+        log_line = avs_error_hub.format_unified_log_line(
+            code=clean_code,
+            ticket_id=tkt_id,
+            correlation_id=cid,
+            source=clean_src,
+            title=clean_title,
+            message=clean_msg,
+            detail=clean_det,
+            ts_full=now_full,
+        ) + "\n"
+        with ERROR_LOG_LOCK:
+            ERROR_AUDIT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            if ERROR_AUDIT_LOG_PATH.exists() and ERROR_AUDIT_LOG_PATH.stat().st_size > (2 * 1024 * 1024):
+                kept = ERROR_AUDIT_LOG_PATH.read_text(encoding="utf-8", errors="ignore").splitlines()[-2000:]
+                _atomic_write_text(ERROR_AUDIT_LOG_PATH, "\n".join(kept) + "\n")
+            with open(ERROR_AUDIT_LOG_PATH, "a", encoding="utf-8") as lf:
+                lf.write(log_line)
+    except Exception:
+        pass
+    try:
+        rt_getter = globals().get("_get_plugin_runtime")
+        if callable(rt_getter) and globals().get("PLUGIN_RUNTIME") is not None:
+            rt_getter().run_hooks("on_error", {
+                "source": clean_src,
+                "code": entry["code"],
+                "ticket_id": tkt_id,
+                "title": entry["title"],
+                "message": clean_msg,
+                "detail": clean_det,
+                "correlation_id": cid,
+                "timestamp": now_hms,
+            })
+    except Exception:
+        pass
+    return entry
 
-def format_predetermined_error(err_key: str, extra_detail: str = "") -> dict:
-    info = PREDETERMINED_ERRORS.get(err_key, PREDETERMINED_ERRORS["ERR_ENGINE_CRASH"]).copy()
-    if extra_detail:
-        info["detail"] = str(extra_detail)[:300]
-    info["timestamp"] = time.strftime("%H:%M:%S")
-    STATE["last_debug"]["last_issue"] = info
-    return info
+
+def format_predetermined_error(err_key: str, extra_detail: str = "", *, correlation_id: str = "") -> dict:
+    """Single canonical formatter for PREDETERMINED_ERRORS -> delegates directly to record_unified_error()."""
+    base = PREDETERMINED_ERRORS.get(err_key, PREDETERMINED_ERRORS["ERR_ENGINE_CRASH"])
+    return record_unified_error(
+        str(err_key or "system").lower(),
+        str(base.get("message") or ""),
+        code=str(base.get("code") or "ERR-10"),
+        title=str(base.get("title") or "System Error"),
+        fix=str(base.get("fix") or "Check error_audit.log."),
+        detail=str(extra_detail or "")[:400],
+        correlation_id=correlation_id,
+    )
 
 DEFAULT_CORE_TEMPLATE = """[SYSTEM DIRECTIVE: CORE IDENTITY & CAPABILITIES — LOADED 24/7]
 You are {ai_name}, a sharp, grounded, autonomous local AI companion and desktop operator running natively on {user_name}'s computer inside AetherVault Studio.
@@ -406,15 +501,18 @@ DEFAULT_CONFIG = {
     "speech_locale": "en-US",
     "spellcheck_enabled": True,
     "translate_bridge_mode": "native",
+    "languagetool_url": "",
+    "portable_browser_path": "",
     "stream_tokens": False,
     "auto_check_updates": True,
     "bootstrap_auto_update": True,
-    "launch_mode": "app",
-    "client_engine": "system_chromium",
+    "launch_mode": "browser",
+    "client_engine": "default_browser",
     "window_opacity": 100,
     "window_backdrop": "none",
     "auto_download_portable_chromium": False,
     "background_daemon": True,
+    "manager_on_launch": True,
     "speed_preset": "balanced",
     "local_ctx_size": 4096,
     "guardrails": {
@@ -430,6 +528,9 @@ DEFAULT_CONFIG = {
         "searxng_url": "",
         "brave_api_key": ""
     },
+    "active_workspace": "default",
+    "active_preset": "",
+    "allowed_tools_scope": [],
     "kv_cache_q8": False,
     "flash_attn": False,
     "cloud_sync": {
@@ -444,6 +545,159 @@ DEFAULT_CONFIG = {
         "local_mirror_path": ""
     }
 }
+
+BYOK_VAULT_FILE = BASE_DIR / "api_keys_vault.json"
+STRONGBOX = avs_strongbox.StrongboxManager(BASE_DIR)
+avs_script_shield.set_default_strongbox_provider(lambda: STRONGBOX)
+avs_error_hub.register_strongbox_scrubber(STRONGBOX.scrub_unlocked_secrets)
+
+
+def _iter_active_vault_secrets():
+    out = []
+    try:
+        if "API_VAULT_PATH" in globals() and API_VAULT_PATH.exists():
+            data = json.loads(API_VAULT_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                for sl in (data.get("slots") or []):
+                    if isinstance(sl, dict):
+                        for kv in (sl.get("keys") or []):
+                            if isinstance(kv, str) and len(kv.strip()) >= 6:
+                                out.append(kv.strip())
+                        ak = sl.get("api_key")
+                        if isinstance(ak, str) and len(ak.strip()) >= 6:
+                            out.append(ak.strip())
+                for dkey in ("service_secrets", "provider_keys"):
+                    for sv in (data.get(dkey) or {}).values():
+                        if isinstance(sv, str) and len(sv.strip()) >= 6:
+                            out.append(sv.strip())
+                for sl in (data.get("api_slots") or []):
+                    if isinstance(sl, dict):
+                        ak = sl.get("api_key")
+                        if isinstance(ak, str) and len(ak.strip()) >= 6:
+                            out.append(ak.strip())
+    except Exception:
+        pass
+    try:
+        cfg = globals().get("WORKSPACE_CFG")
+        if isinstance(cfg, dict):
+            for ck in ("mcp_auth_token", "github_token", "virustotal_api_key", "telegram_bot_token", "bluesky_app_password"):
+                cv = cfg.get(ck)
+                if isinstance(cv, str) and len(cv.strip()) >= 6:
+                    out.append(cv.strip())
+    except Exception:
+        pass
+    return out
+
+
+avs_error_hub.register_extra_secrets_provider(_iter_active_vault_secrets)
+MCP_BRIDGE = avs_mcp_bridge.MCPClientBridge(
+    BASE_DIR,
+    strongbox=STRONGBOX,
+    extra_secrets_provider=_iter_active_vault_secrets,
+    audit_error_fn=record_unified_error,
+)
+WORKSPACE_RAG = avs_workspace_rag.WorkspaceRAGManager(BASE_DIR)
+JOB_QUEUE = avs_job_queue.BackgroundJobEngine(
+    BASE_DIR,
+    rag_manager=WORKSPACE_RAG,
+    vt_api_key_provider=lambda: str(_read_service_secrets_from_vault().get('virustotal_api_key') or '').strip(),
+    offline_mode_provider=lambda: bool(STATE.get('offline_mode', False)),
+    audit_error_fn=record_unified_error,
+)
+
+def _read_service_secrets_from_vault() -> dict:
+    if BYOK_VAULT_FILE.exists():
+        try:
+            d = json.loads(BYOK_VAULT_FILE.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and isinstance(d.get("service_secrets"), dict):
+                return dict(d["service_secrets"])
+        except Exception:
+            pass
+    return {}
+
+
+def _write_service_secrets_to_vault(updates: dict) -> dict:
+    cur_vault: dict = {"slots": []}
+    if BYOK_VAULT_FILE.exists():
+        try:
+            d = json.loads(BYOK_VAULT_FILE.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                cur_vault = d
+        except Exception:
+            pass
+    sec = dict(cur_vault.get("service_secrets") or {})
+    for k, v in (updates or {}).items():
+        if v is None:
+            continue
+        sec[k] = str(v).strip()
+    cur_vault["service_secrets"] = sec
+    _atomic_write_text(BYOK_VAULT_FILE, json.dumps(cur_vault, indent=2, ensure_ascii=False))
+    try:
+        STRONGBOX.sync_encrypted_keys_mirror()
+    except Exception:
+        pass
+    return sec
+
+
+def _extract_secrets_from_cfg(cfg: dict) -> tuple:
+    clean = json.loads(json.dumps(cfg))
+    extracted: dict = {}
+    def _pop_path(d_obj: dict, path_keys: tuple, sec_name: str):
+        cur = d_obj
+        for pk in path_keys[:-1]:
+            if not isinstance(cur.get(pk), dict):
+                return
+            cur = cur[pk]
+        last = path_keys[-1]
+        val = str(cur.get(last) or "").strip()
+        if val:
+            extracted[sec_name] = val
+            cur[last] = ""
+    _pop_path(clean, ("spotify", "client_secret"), "spotify_client_secret")
+    _pop_path(clean, ("telegram", "bot_token"), "telegram_bot_token")
+    _pop_path(clean, ("bluesky", "app_password"), "bluesky_app_password")
+    _pop_path(clean, ("brave_api_key",), "brave_api_key")
+    _pop_path(clean, ("search_config", "brave_api_key"), "brave_api_key")
+    _pop_path(clean, ("mcp_token",), "mcp_token")
+    _pop_path(clean, ("mcp_auth_token",), "mcp_token")
+    _pop_path(clean, ("github_token",), "github_token")
+    _pop_path(clean, ("cloud_sync", "webdav_password"), "webdav_password")
+    _pop_path(clean, ("cloud_sync", "gdrive_api_key"), "gdrive_api_key")
+    _pop_path(clean, ("cloud_sync", "gdrive_access_token"), "gdrive_access_token")
+    _pop_path(clean, ("cloud_sync", "gdrive_bearer_token"), "gdrive_access_token")
+    return clean, extracted
+
+
+def _hydrate_secrets_into_cfg(cfg: dict) -> dict:
+    sec = _read_service_secrets_from_vault()
+    if not sec:
+        return cfg
+    def _set_if_empty(d_obj: dict, path_keys: tuple, sec_name: str):
+        sv = str(sec.get(sec_name) or "").strip()
+        if not sv:
+            return
+        cur = d_obj
+        for pk in path_keys[:-1]:
+            if not isinstance(cur.get(pk), dict):
+                cur[pk] = {}
+            cur = cur[pk]
+        last = path_keys[-1]
+        if not str(cur.get(last) or "").strip():
+            cur[last] = sv
+    _set_if_empty(cfg, ("spotify", "client_secret"), "spotify_client_secret")
+    _set_if_empty(cfg, ("telegram", "bot_token"), "telegram_bot_token")
+    _set_if_empty(cfg, ("bluesky", "app_password"), "bluesky_app_password")
+    _set_if_empty(cfg, ("brave_api_key",), "brave_api_key")
+    _set_if_empty(cfg, ("search_config", "brave_api_key"), "brave_api_key")
+    _set_if_empty(cfg, ("mcp_token",), "mcp_token")
+    _set_if_empty(cfg, ("mcp_auth_token",), "mcp_token")
+    _set_if_empty(cfg, ("github_token",), "github_token")
+    _set_if_empty(cfg, ("cloud_sync", "webdav_password"), "webdav_password")
+    _set_if_empty(cfg, ("cloud_sync", "gdrive_api_key"), "gdrive_api_key")
+    _set_if_empty(cfg, ("cloud_sync", "gdrive_access_token"), "gdrive_access_token")
+    _set_if_empty(cfg, ("cloud_sync", "gdrive_bearer_token"), "gdrive_access_token")
+    return cfg
+
 
 def load_workspace_config() -> dict:
     if CONFIG_PATH.exists():
@@ -463,25 +717,37 @@ def load_workspace_config() -> dict:
                 _av = str(merged.get(_ak) or "")
                 if _av.startswith("/custom_assets/"):
                     merged[_ak] = "/custom_asset/" + _av[len("/custom_assets/"):]
-            return merged
+            clean_m, migrated = _extract_secrets_from_cfg(merged)
+            if migrated:
+                _write_service_secrets_to_vault(migrated)
+            clean_m = avs_portable_paths.hydrate_config_paths_on_load(clean_m, BASE_DIR)
+            return _hydrate_secrets_into_cfg(clean_m)
         except Exception as e:
             print(f"[CONFIG WARNING] Failed to parse workspace_config.json ({e}), using defaults.")
-    CONFIG_PATH.write_text(json.dumps(DEFAULT_CONFIG, indent=2, ensure_ascii=False), encoding="utf-8")
-    return json.loads(json.dumps(DEFAULT_CONFIG))
+    _atomic_write_text(CONFIG_PATH, json.dumps(DEFAULT_CONFIG, indent=2, ensure_ascii=False))
+    return _hydrate_secrets_into_cfg(json.loads(json.dumps(DEFAULT_CONFIG)))
 
 def save_workspace_config(cfg: dict):
-    CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    clean_disk, extracted = _extract_secrets_from_cfg(cfg)
+    if extracted:
+        _write_service_secrets_to_vault(extracted)
+    for _sp_obj in (clean_disk.get("spotify"), cfg.get("spotify")):
+        if isinstance(_sp_obj, dict) and str(_sp_obj.get("redirect_uri") or "").startswith("http://localhost:"):
+            _sp_obj["redirect_uri"] = _sp_obj["redirect_uri"].replace("http://localhost:", "http://127.0.0.1:", 1)
+    portable_disk = avs_portable_paths.normalize_config_paths_for_save(clean_disk, BASE_DIR)
+    _atomic_write_text(CONFIG_PATH, json.dumps(portable_disk, indent=2, ensure_ascii=False))
+    _hydrate_secrets_into_cfg(cfg)
     sp = cfg.get("spotify") or {}
     if sp.get("client_id"):
         os.environ["SPOTIPY_CLIENT_ID"] = sp["client_id"]
         os.environ["SPOTIPY_CLIENT_SECRET"] = sp.get("client_secret", "")
-        os.environ["SPOTIPY_REDIRECT_URI"] = sp.get("redirect_uri", "http://127.0.0.1:8000/spotify_callback")
+        os.environ["SPOTIPY_REDIRECT_URI"] = str(sp.get("redirect_uri") or "http://127.0.0.1:8000/spotify_callback").replace("http://localhost:", "http://127.0.0.1:")
 
 WORKSPACE_CFG = load_workspace_config()
 save_workspace_config(WORKSPACE_CFG)
 
 CORE_README_PATH = PDF_DIR / "CORE_PERSONA.txt"
-if not CORE_README_PATH.exists() and not (PDF_DIR / "README.txt").exists():
+if not (STRONGBOX.is_enabled() and not STRONGBOX.is_unlocked()) and not CORE_README_PATH.exists() and not (PDF_DIR / "README.txt").exists():
     CORE_README_PATH.write_text(
         WORKSPACE_CFG["persona_prompt"]
         .replace("{ai_name}", WORKSPACE_CFG["ai_name"])
@@ -533,6 +799,7 @@ STATE = {
     "allowed_pc_roots": get_initial_pc_roots(),
     "telegram_status": "Stopped",
     "ota_check": None,
+    "last_xray": {},
     "last_turn_sources": [],
     "last_turn_artifacts": [],
     "telegram_last_update_id": 0,
@@ -961,15 +1228,14 @@ def execute_osworld_action(action: str, arg: str = "") -> dict:
 # 5. SQLITE DATABASE ENGINE & ANTI-DELIRIUM LORE SANITIZER
 # =====================================================================
 def get_db():
-    conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    try:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
-        conn.execute("PRAGMA busy_timeout=30000")
-    except Exception:
-        pass
-    return conn
+    return avs_sqlite_wal.open_wal_connection(
+        DB_PATH,
+        busy_timeout_ms=avs_sqlite_wal.DEFAULT_BUSY_TIMEOUT_MS,
+        journal_size_limit_bytes=avs_sqlite_wal.DEFAULT_JOURNAL_SIZE_LIMIT_BYTES,
+        synchronous="NORMAL",
+        row_factory=sqlite3.Row,
+        check_same_thread=False,
+    )
 
 # Patterns from meta-technical essays / old disclaimers that caused model deliriums in earlier builds
 DELIRIUM_NOISE_PATTERNS = [
@@ -995,6 +1261,10 @@ def sanitize_lore_and_core_text(raw_text: str) -> str:
     return cleaned.strip()
 
 def init_db():
+    STATE["sqlite_wal"] = avs_sqlite_wal.emit_startup_sqlite_warning(
+        log_fn=lambda msg: print(msg, flush=True),
+        audit_fn=record_unified_error,
+    )
     with get_db() as conn:
         c = conn.cursor()
         c.execute("""CREATE TABLE IF NOT EXISTS priority_pdfs (
@@ -1051,6 +1321,10 @@ def init_db():
         cm_cols = {row["name"] for row in c.fetchall()}
         if "thought_trace" not in cm_cols:
             c.execute("ALTER TABLE chat_messages ADD COLUMN thought_trace TEXT DEFAULT ''")
+        if "is_partial" not in cm_cols:
+            c.execute("ALTER TABLE chat_messages ADD COLUMN is_partial INTEGER DEFAULT 0")
+        avs_chat_store.ensure_chat_store_schema(conn)
+        avs_conv_tree.ensure_conversation_tree_schema(conn)
 
         c.execute("DELETE FROM chat_messages WHERE content LIKE 'functions.%' OR TRIM(content) = ''")
         c.execute("DELETE FROM dynamic_memory WHERE fact LIKE '%personalized mad chat box program in pythin%'")
@@ -1239,7 +1513,7 @@ def load_user_profile_card(allow_json_fallback: bool = True) -> dict:
 def save_user_profile_card(card: dict):
     card["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     try:
-        USER_PROFILE_CARD_PATH.write_text(json.dumps(card, indent=2, ensure_ascii=False), encoding="utf-8")
+        _atomic_write_text(USER_PROFILE_CARD_PATH, json.dumps(card, indent=2, ensure_ascii=False))
     except Exception:
         pass
 
@@ -1729,7 +2003,10 @@ def build_assistant_workbench_system_prompt(ai_name: str, user_name: str, mem_co
         f"- Media/Desktop: vault.spotify('current_track'|'playlists'|'play_liked'|'play'|'pause'|'next'|'prev', 'q') | vault.osworld('screenshot'|'list_windows'|'open_app', 'arg') | vault.generate_image('p') | vault.generate_music('p')\n"
         f"- Memory/Studio: vault.profile() | vault.update_profile(...) | vault.memory_save(cat, fact) | vault.forget(id_or_kw) | vault.toggle(key, val) | vault.lore('kw') | vault.spellcheck(txt) | vault.translate(txt, to='en')\n"
         f"- Coding & Packaging: vault.coder.create(proj, {{file: code}}) | vault.coder.write(proj, file, code) | vault.coder.test(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {{files}}) -> writes real tested projects & downloadable .ZIP cards!\n"
-        f"- Plugins/More: vault.toolbox.search('kw') | vault.call_tool('consult_council', {{'topic': '...'}}) | vault.create_tool(name, code, test_code) | vault.test_all() | vault.help('topic').\n"
+        f"- Aries Toolbox (De Facto Plugin Shelf — pick any tool & run via vault.call_tool):\n"
+        f"{_get_plugin_runtime().build_prompt_toolbox_roster(max_items=12, allowed_tools=_get_active_mode_profile().get('allowed_tools') or None)}\n"
+        f"- Toolbox Discovery: vault.toolbox.search('kw') | vault.toolbox.schema('name') (reads full schema + on-demand AI instructions/examples) | vault.create_tool(name, code, test_code) | vault.test_all().\n"
+        f"- Full Capability Shelf (`vault.help('topic')`): web, weather, files, fs, pc, spotify, memory, knowledge, sessions, studio, media, language, coder, sandbox, modding, plugins, cloud, security, diagnostics, gauntlet (100% of built-in tools).\n"
         f"Example:\n```workbench\nprint(vault.web('latest news topic'))\n```\n\n"
         f"- Context & Project Memory: vault.retrieve('ref_id', query='') | vault.coder.remember(proj, note) | vault.coder.recall(proj)\n"
         f"- Dual-Model Mode Handoff: vault.handoff('roleplay'|'assistant', reason='') | vault.models()\n"
@@ -1778,15 +2055,41 @@ class _AriesToolboxRPC:
     def search(self, query='', limit=8): return _rpc('toolbox_search', {'query': query, 'limit': limit})
     def schema(self, name): return _rpc('toolbox_schema', {'name': name})
 toolbox = _AriesToolboxRPC()
+def aocc(section=''): return _rpc('aocc', {'section': str(section)})
+def sandbox_run(code, timeout=8.0): return _rpc_long('sandbox_run', {'code': str(code), 'timeout': float(timeout)}, timeout=60)
+def sandbox_analyze(target_or_code, virustotal=False, timeout=6.0): return _rpc_long('sandbox_analyze', {'target_or_code': str(target_or_code), 'virustotal': bool(virustotal), 'timeout': float(timeout)}, timeout=60)
+def shield_scan(target_path, virustotal=False): return _rpc('shield_scan', {'target_path': str(target_path), 'virustotal': bool(virustotal)})
+def themes(): return _rpc('themes', {})
+def create_theme(name, colors, custom_css='', tagline='Created via Workbench', icon='🎨'): return _rpc('create_theme', {'name': str(name), 'colors': dict(colors or {}), 'custom_css': str(custom_css or ''), 'tagline': str(tagline), 'icon': str(icon)})
+def modes(): return _rpc('modes', {})
+def create_mode(name, base_engine='assistant', system_prompt='', temperature=0.72, enable_workbench=True, enable_lore=False, enable_vibe=False, theme_override='', icon='🎛️'): return _rpc('create_mode', {'name': str(name), 'base_engine': str(base_engine), 'system_prompt': str(system_prompt), 'temperature': float(temperature), 'enable_workbench': bool(enable_workbench), 'enable_lore': bool(enable_lore), 'enable_vibe': bool(enable_vibe), 'theme_override': str(theme_override or ''), 'icon': str(icon)})
+def modpack_export(name, tools=None, themes=None, modes=None): return _rpc('modpack_export', {'name': str(name), 'tools': list(tools or []), 'themes': list(themes or []), 'modes': list(modes or [])})
+def strongbox_status(): return _rpc('strongbox_status', {})
+def strongbox_lock(): return _rpc('strongbox_lock', {})
+def transparency(): return _rpc('transparency', {})
+def xray(): return _rpc('xray', {})
+def create_tool(name, code, test_code=''): return _rpc_long('create_tool', {'name': str(name), 'code': str(code), 'test_code': str(test_code)}, timeout=60)
+def reload_tools(): return _rpc('reload_tools', {})
+def report_error(source, message, code='ERR-19', title='Workbench Error', detail=''): return _rpc('report_error', {'source': str(source), 'message': str(message), 'code': str(code), 'title': str(title), 'detail': str(detail)})
+def mcp_status(): return _rpc('mcp_status', {})
+def mcp_call(namespaced_tool, arguments=None): return _rpc_long('mcp_call', {'namespaced_tool': str(namespaced_tool), 'arguments': arguments or {}}, timeout=60)
+def workspace_query(query, workspace_id='', top_k=5): return _rpc('workspace_query', {'query': str(query), 'workspace_id': str(workspace_id or ''), 'top_k': int(top_k or 5)})
+def workspace_ingest(doc_name, content, workspace_id=''): return _rpc('workspace_ingest', {'doc_name': str(doc_name), 'content': str(content), 'workspace_id': str(workspace_id or '')})
+def vram_preflight(model_name='', n_ctx=0, kv_quant=''): return _rpc('vram_preflight', {'model_name': str(model_name or ''), 'n_ctx': int(n_ctx or 0), 'kv_quant': str(kv_quant or '')})
+def job_queue_status(job_id=''): return _rpc('job_queue_status', {'job_id': str(job_id or '')})
+def chat_tree(session_id='session_main'): return _rpc('chat_tree', {'session_id': str(session_id or 'session_main')})
 """
 
 if not getattr(avs_workbench.write_dynamic_vault_shim, "_aries_wrapped", False):
     _orig_write_vault_shim = avs_workbench.write_dynamic_vault_shim
+
     def _aries_write_vault_shim(temp_dir: Path, port: int = 8000, token: str = "") -> Path:
         p = _orig_write_vault_shim(temp_dir, port=port, token=token)
         try:
             txt = p.read_text(encoding="utf-8")
-            if "def plugin_config(" not in txt:
+            if "def report_error(" not in txt:
+                if "def plugin_config(" in txt:
+                    txt = txt.split("def plugin_config(")[0].rstrip() + "\n"
                 p.write_text(txt + _ARIES_SHIM_APPENDIX, encoding="utf-8", newline="\n")
         except Exception:
             pass
@@ -1878,9 +2181,16 @@ def execute_coder_action(action: str, project: str = "", rel_path: str = "", con
     return {"ok": False, "error": f"Unknown coder action '{action}'. Use create_files, write_file, read_file, list, test, run, pack_zip, build_test_pack, remember, recall, or design_guide."}
 
 def execute_workbench_rpc_action(action: str, args: dict) -> dict:
-    """Executes a `vault.*` helper call with two-tier safety gating (safe_auto vs full_pc)."""
+    """Executes a `vault.*` helper call with contract schema validation and two-tier safety gating (safe_auto vs full_pc)."""
     act = (action or "").strip().lower()
     args = args if isinstance(args, dict) else {}
+    ok_contract, contract_errs = avs_rpc_contracts.validate_rpc_request(act, args, strict_unknown=True)
+    if not ok_contract:
+        return {
+            "ok": False,
+            "error": "; ".join(contract_errs),
+            "contract_errors": contract_errs,
+        }
     trust = WORKSPACE_CFG.get("workbench_trust", "safe_auto")
 
     if act == "weather":
@@ -2085,12 +2395,61 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
     elif act == "toolbox_schema":
         return {"ok": True, "result": _get_plugin_runtime().get_tool_schema(str(args.get("name") or ""))}
     elif act == "call_tool":
+        _rpc_tname = str(args.get("name") or "")
         t_res = _get_plugin_runtime().invoke_tool(
-            str(args.get("name") or ""),
+            _rpc_tname,
             args.get("args") if isinstance(args.get("args"), dict) else {},
             trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"),
         )
+        if not t_res.ok:
+            record_unified_error(f"plugin:{_rpc_tname}", str(t_res.error or "Plugin tool failed"), code="ERR-20", title=f"Plugin RPC Failed ({_rpc_tname})")
         return {"ok": bool(t_res.ok), "result": t_res.summary if t_res.ok else (t_res.error or "Plugin tool failed"), "data": t_res.data, "error": t_res.error}
+    elif act == "aocc":
+        return {"ok": True, "result": _LiveInProcessVault().aocc(str(args.get("section") or ""))}
+    elif act == "sandbox_run":
+        return {"ok": True, "result": _LiveInProcessVault().sandbox_run(str(args.get("code") or ""), float(args.get("timeout") or 8.0))}
+    elif act == "sandbox_analyze":
+        return {"ok": True, "result": _LiveInProcessVault().sandbox_analyze(str(args.get("target_or_code") or ""), bool(args.get("virustotal", False)), float(args.get("timeout") or 6.0))}
+    elif act == "shield_scan":
+        return {"ok": True, "result": _LiveInProcessVault().shield_scan(str(args.get("target_path") or ""), bool(args.get("virustotal", False)))}
+    elif act == "themes":
+        return {"ok": True, "result": _LiveInProcessVault().themes()}
+    elif act == "create_theme":
+        return {"ok": True, "result": _LiveInProcessVault().create_theme(str(args.get("name") or ""), args.get("colors") if isinstance(args.get("colors"), dict) else {}, str(args.get("custom_css") or ""), str(args.get("tagline") or "Created via Workbench"), str(args.get("icon") or "🎨"))}
+    elif act == "modes":
+        return {"ok": True, "result": _LiveInProcessVault().modes()}
+    elif act == "create_mode":
+        return {"ok": True, "result": _LiveInProcessVault().create_mode(str(args.get("name") or ""), str(args.get("base_engine") or "assistant"), str(args.get("system_prompt") or ""), float(args.get("temperature") or 0.72), bool(args.get("enable_workbench", True)), bool(args.get("enable_lore", False)), bool(args.get("enable_vibe", False)), str(args.get("theme_override") or ""), str(args.get("icon") or "🎛️"))}
+    elif act == "modpack_export":
+        return {"ok": True, "result": _LiveInProcessVault().modpack_export(str(args.get("name") or "ModPack"), args.get("tools") or [], args.get("themes") or [], args.get("modes") or [])}
+    elif act == "strongbox_status":
+        return {"ok": True, "result": STRONGBOX.get_public_status()}
+    elif act == "strongbox_lock":
+        return {"ok": True, "result": STRONGBOX.lock_vault()}
+    elif act == "transparency":
+        return {"ok": True, "result": api_transparency_audit()}
+    elif act == "xray":
+        return {"ok": True, "result": api_get_xray_snapshot()}
+    elif act == "create_tool":
+        return {"ok": True, "result": create_and_verify_custom_tool(str(args.get("name") or ""), str(args.get("code") or ""), str(args.get("test_code") or ""))}
+    elif act == "reload_tools":
+        return {"ok": True, "result": reload_custom_tools()}
+    elif act == "report_error":
+        return {"ok": True, "result": record_unified_error(str(args.get("source") or "workbench"), str(args.get("message") or "Workbench error"), code=str(args.get("code") or "ERR-19"), title=str(args.get("title") or "Workbench Error"), detail=str(args.get("detail") or ""))}
+    elif act == "mcp_status":
+        return {"ok": True, "result": _LiveInProcessVault().mcp_status()}
+    elif act == "mcp_call":
+        return {"ok": True, "result": _LiveInProcessVault().mcp_call(str(args.get("namespaced_tool") or ""), args.get("arguments") if isinstance(args.get("arguments"), dict) else {})}
+    elif act == "workspace_query":
+        return {"ok": True, "result": _LiveInProcessVault().workspace_query(str(args.get("query") or ""), str(args.get("workspace_id") or ""), int(args.get("top_k") or 5))}
+    elif act == "workspace_ingest":
+        return {"ok": True, "result": _LiveInProcessVault().workspace_ingest(str(args.get("doc_name") or "note.txt"), str(args.get("content") or ""), str(args.get("workspace_id") or ""))}
+    elif act == "vram_preflight":
+        return {"ok": True, "result": _LiveInProcessVault().vram_preflight(str(args.get("model_name") or ""), int(args.get("n_ctx") or 0), str(args.get("kv_quant") or ""))}
+    elif act == "job_queue_status":
+        return {"ok": True, "result": _LiveInProcessVault().job_queue_status(str(args.get("job_id") or ""))}
+    elif act == "chat_tree":
+        return {"ok": True, "result": _LiveInProcessVault().chat_tree(str(args.get("session_id") or "session_main"))}
     return {"ok": False, "error": f"Unknown vault action: {act}"}
 
 
@@ -2111,8 +2470,35 @@ THEME_PRESETS_BACKEND = {
     "daylight_studio":{"bg": "#f3f4f6", "sidebar": "#ffffff", "panel": "#f9fafb", "accent": "#4f46e5", "accent_soft": "#4338ca", "text": "#111827", "border": "#d1d5db"},
     "vaporwave":      {"bg": "#120428", "sidebar": "#1b083b", "panel": "#240d4a", "accent": "#ff2a85", "accent_soft": "#00f0ff", "text": "#fff1ff", "border": "#5b21b6"},
     "frutiger_aero":  {"bg": "#cceeff", "sidebar": "#e6f7ff", "panel": "#f2fbff", "accent": "#0099e6", "accent_soft": "#22c55e", "text": "#0b2942", "border": "#7dd3fc"},
-    "crystal_glass":  {"bg": "#080b12", "sidebar": "#0d121d", "panel": "#131a29", "accent": "#38bdf8", "accent_soft": "#818cf8", "text": "#f1f5f9", "border": "#334155"}
+    "crystal_glass":  {"bg": "#080b12", "sidebar": "#0d121d", "panel": "#131a29", "accent": "#38bdf8", "accent_soft": "#818cf8", "text": "#f1f5f9", "border": "#334155"},
+    "retro_90s":      {"bg": "#c0c0c0", "sidebar": "#d4d0c8", "panel": "#ffffff", "accent": "#000080", "accent_soft": "#0000ee", "text": "#111111", "border": "#808080"},
+    "retro_2000s":    {"bg": "#e6eef7", "sidebar": "#f3f7fc", "panel": "#ffffff", "accent": "#2b5c9e", "accent_soft": "#f97316", "text": "#1b2a41", "border": "#b4c9e0"},
+    "retro_2010s":    {"bg": "#23272a", "sidebar": "#1e2124", "panel": "#2c2f33", "accent": "#00bcd4", "accent_soft": "#7289da", "text": "#eceff4", "border": "#3a3f47"}
 }
+
+_THEME_MANAGER = None
+
+def _get_theme_manager() -> avs_theme_kit.ThemeManager:
+    global _THEME_MANAGER
+    if _THEME_MANAGER is None:
+        _THEME_MANAGER = avs_theme_kit.ThemeManager(CODE_DIR, BASE_DIR)
+    return _THEME_MANAGER
+
+_MODE_MANAGER = None
+
+def _get_mode_manager() -> avs_mode_kit.ModeManager:
+    global _MODE_MANAGER
+    if _MODE_MANAGER is None:
+        _MODE_MANAGER = avs_mode_kit.ModeManager(CODE_DIR, BASE_DIR)
+    return _MODE_MANAGER
+
+
+def _get_active_mode_profile() -> dict:
+    mm = _get_mode_manager()
+    mm.sync_if_changed()
+    wm = str(WORKSPACE_CFG.get("workspace_mode") or "assistant").strip().lower()
+    return mm.get_mode(wm)
+
 
 def _find_installed_browser(preferred: str = "auto") -> tuple:
     """Finds installed desktop browser binaries (Brave, Chrome, Edge, Firefox) for silent launch with private flags."""
@@ -2302,20 +2688,35 @@ def apply_studio_toggle(setting: str, value) -> str:
         return str(v).strip().lower() in ("1", "true", "on", "yes", "enable", "enabled", "open")
 
     if key in ("workspace_mode", "mode", "persona_mode", "rp_mode", "roleplay_mode", "assistant_mode"):
+        _mm_t = _get_mode_manager()
+        _mm_t.reload()
+        _clean_v = avs_mode_kit.sanitize_mode_id(val_str)
         if key == "roleplay_mode" and _to_bool(value):
-            target = "roleplay"
+            _chosen_m = _mm_t.get_mode("roleplay")
         elif key == "assistant_mode" and _to_bool(value):
-            target = "assistant"
-        elif any(k in val_str for k in ("role", "rp", "lore", "story")):
-            target = "roleplay"
+            _chosen_m = _mm_t.get_mode("assistant")
+        elif _clean_v in _mm_t.modes:
+            _chosen_m = _mm_t.get_mode(_clean_v)
         else:
-            target = "assistant"
+            _fuzzy_id = next((mid for mid, mo in _mm_t.modes.items() if _clean_v and (_clean_v in mid or _clean_v in str(mo.get("name", "")).lower().replace(" ", "_"))), "")
+            if _fuzzy_id:
+                _chosen_m = _mm_t.get_mode(_fuzzy_id)
+            elif any(k in val_str for k in ("role", "rp", "lore", "story")):
+                _chosen_m = _mm_t.get_mode("roleplay")
+            else:
+                _chosen_m = _mm_t.get_mode("assistant")
+        target = _chosen_m["id"]
         WORKSPACE_CFG["workspace_mode"] = target
         STATE["workspace_mode"] = target
+        if _chosen_m.get("theme_override"):
+            _th_ov = _get_theme_manager().get_theme(_chosen_m["theme_override"])
+            if _th_ov:
+                WORKSPACE_CFG["theme_preset"] = _th_ov["id"]
+                WORKSPACE_CFG["theme_colors"] = dict(_th_ov["colors"])
         save_workspace_config(WORKSPACE_CFG)
-        swap_msg = ensure_mode_model_active(target, async_if_cold=False)
+        swap_msg = ensure_mode_model_active(_chosen_m.get("base_engine", "assistant"), async_if_cold=False)
         STATE["ui_sync_needed"] = True
-        return f"Switched Workspace Mode -> '{target}' ({'Assistant & Python Workbench' if target == 'assistant' else 'Roleplay & Lore'})." + (f" {swap_msg}" if swap_msg else "")
+        return f"Switched Workspace Mode -> '{target}' ({_chosen_m.get('icon', '🎛️')} {_chosen_m.get('name', target)})." + (f" {swap_msg}" if swap_msg else "")
 
     if key in ("workbench_trust", "trust", "trust_mode", "pc_control", "pc_mode", "full_pc", "full_pc_mode", "full_control", "safe_auto", "safe_mode", "workbench_mode"):
         if key in ("full_pc", "full_pc_mode", "full_control", "pc_control", "pc_mode"):
@@ -2413,16 +2814,20 @@ def apply_studio_toggle(setting: str, value) -> str:
         return f"Switched OSWorld Desktop GUI Control -> {'ON' if b else 'OFF'}."
 
     if key in ("theme_preset", "theme", "color_theme"):
-        matched_t = next((tk for tk in THEME_PRESETS_BACKEND if tk in val_str or val_str in tk), None)
+        _tm_all = _get_theme_manager()
+        _tm_all.reload()
+        _all_t_colors = _tm_all.get_colors_map() or THEME_PRESETS_BACKEND
+        _hit_th = _tm_all.get_theme(val_str)
+        matched_t = _hit_th["id"] if _hit_th else next((tk for tk in _all_t_colors if tk in val_str or val_str in tk), None)
         if not matched_t:
             alias_t = {"violet": "aether_violet", "purple": "aether_violet", "cyan": "visor_cyan", "blue": "visor_cyan",
                        "green": "emerald_matrix", "matrix": "emerald_matrix", "red": "noir_crimson", "crimson": "noir_crimson",
                        "synth": "synth_sunset", "pink": "synth_sunset", "80s": "synth_sunset", "light": "daylight_studio", "day": "daylight_studio", "vapor": "vaporwave", "retro": "vaporwave", "aero": "frutiger_aero", "frutiger": "frutiger_aero", "vista": "frutiger_aero", "2007": "frutiger_aero", "glass": "crystal_glass", "crystal": "crystal_glass", "transparent": "crystal_glass"}
             matched_t = next((v for k, v in alias_t.items() if k in val_str), None)
         if not matched_t:
-            return f"Unknown theme '{value}'. Available themes: {', '.join(THEME_PRESETS_BACKEND.keys())}."
+            return f"Unknown theme '{value}'. Available themes: {', '.join(sorted(_all_t_colors.keys()))}."
         WORKSPACE_CFG["theme_preset"] = matched_t
-        WORKSPACE_CFG["theme_colors"] = THEME_PRESETS_BACKEND[matched_t].copy()
+        WORKSPACE_CFG["theme_colors"] = dict(_all_t_colors.get(matched_t) or THEME_PRESETS_BACKEND.get(matched_t) or THEME_PRESETS_BACKEND["aether_violet"])
         save_workspace_config(WORKSPACE_CFG)
         STATE["ui_sync_needed"] = True
         return f"Switched Studio Theme -> '{matched_t}'."
@@ -2632,7 +3037,7 @@ def get_current_studio_toggles() -> dict:
         "cloud_enabled": bool(vc.get("enabled", True)),
         "computer_wide_explorer": bool(vc.get("computer_wide_explorer", True)),
         "share_pc_drives_on_lan": bool(vc.get("share_pc_drives_on_lan", False)),
-        "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"),
+        "launch_mode": WORKSPACE_CFG.get("launch_mode", "browser"),
         "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True)),
         "auto_download_portable_chromium": bool(WORKSPACE_CFG.get("auto_download_portable_chromium", True)),
         "auto_check_updates": bool(WORKSPACE_CFG.get("auto_check_updates", True)),
@@ -3016,6 +3421,8 @@ def run_tool_gauntlet_generator(include_active: bool = False, only_tool: str = "
         counts[status] += 1
         badge = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "SKIP": "⏭️"}.get(status, "•")
         compact_detail = re.sub(r"\s+", " ", str(detail)).strip()[:88]
+        if status == "FAIL":
+            record_unified_error("tool_gauntlet", f"{tid}: {compact_detail}", code="ERR-15", title=f"Tool Gauntlet Failed ({label})", fix="Inspect error_audit.log or run the step in the Bugfixing tab.", detail=str(detail)[:300])
         line = f"{badge} [{idx}/{total}] {tid} ({ms}ms): {compact_detail}"
         score_lines.append(line)
         yield {
@@ -3321,7 +3728,7 @@ def update_partner_bond_full(relationship_stage=None, preferred_vibe=None, add_p
             evo["favorite_topics"] = tops[-25:]
             changes.append(f"+topic='{tp}'")
     evo["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    PARTNER_EVOLUTION_PATH.write_text(json.dumps(evo, indent=2, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_text(PARTNER_EVOLUTION_PATH, json.dumps(evo, indent=2, ensure_ascii=False))
     sync_pseudo_memory_and_index()
     STATE["ui_sync_needed"] = True
     return ("Updated partner_evolution.json: " + ", ".join(changes)) if changes else json.dumps(evo, ensure_ascii=False)
@@ -3490,18 +3897,27 @@ def manage_pc_filesystem(action: str, path: str = "", dest: str = "") -> str:
         return f"Filesystem '{act}' error: {e}"
 
 WORKBENCH_HELP_TOPICS = {
-    "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.youtube('query', private=True) | vault.docs('topic') -> Live news/web search, article reader & YouTube.",
+    "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.youtube('query', private=True) | vault.docs('topic') | vault.api_probe('https://api...') -> Live web search, article reader, YouTube & HTTP API probing.",
     "weather": "vault.weather() -> Live Open-Meteo weather & 2-day forecast for user's saved card/pin (or pass 'City, Country').",
     "spotify": "vault.spotify('current_track'|'playlists'|'play_playlist'|'play_album'|'liked'|'play_liked'|'play'|'pause'|'next'|'prev', 'query')",
-    "files": "vault.files('steam'|'C:/path'|'keyword') | vault.read_file('path') | vault.chunk_read('path', chunk_index=0, chunk_size=10000) | vault.write_file('Desktop/a.txt', 'text') | vault.write_desktop('a.txt', 'text')",
-    "pc": "vault.pc_info() | vault.disk_usage() | vault.clipboard('read'|'write', text) | vault.notify(title, msg) | vault.timer(secs, msg) | vault.open_app('steam') | vault.browser(...) | vault.run_cmd(...)",
-    "studio": "vault.toggle('workspace_mode'|'workbench_trust'|'auto_web_search'|'unrestricted_tokens'|'theme_preset'|'offline_mode', value) | vault.settings() | vault.pip_list()",
-    "memory": "vault.profile() | vault.update_profile(...) | vault.memory_save(cat, fact) | vault.memory_list() | vault.forget(id_or_keyword) | vault.lore('keywords')",
-    "knowledge": "vault.knowledge_list() | vault.knowledge_read(file) | vault.knowledge_write('lore/note.md', text, mode='lore') | vault.knowledge_mode(file, 'core'|'lore') | vault.knowledge_delete(file)",
-    "media": "vault.generate_image('prompt') | vault.generate_music('prompt', duration=8) | vault.propose_core_fix(file, old, new, reason)",
+    "files": "vault.files('steam'|'C:/path'|'keyword') | vault.read_file('path') | vault.chunk_read('path', chunk_index=0, chunk_size=10000) | vault.write_file('Desktop/a.txt', 'text') | vault.write_desktop('a.txt', 'text') | vault.make_dir('dir') | vault.move_file(src, dst) | vault.delete_file(path)",
+    "fs": "vault.fs.tree(path='.', depth=2) | vault.fs.copy(src, dst) | vault.fs.move(src, dst) | vault.fs.rename(src, new_name) | vault.fs.mkdir(path) | vault.fs.trash(path) | vault.fs.relocate_app(src, dst) | vault.shortcuts.create/list/rewrite(...) -> Safe guarded filesystem & desktop shortcut ops.",
+    "pc": "vault.pc_info() | vault.specs() | vault.hardware() | vault.disk_usage() | vault.ps_list(limit=20) | vault.clipboard('read'|'write', text) | vault.notify(title, msg) | vault.timer(secs, msg) | vault.open_app('steam') | vault.browser(...) | vault.run_cmd(...) | vault.osworld('screenshot'|'list_windows'|'open_app', arg)",
+    "studio": "vault.toggle(key, value) | vault.toggles() | vault.settings() | vault.set_theme(preset=..., colors=...) | vault.update_identity(ai_name=..., persona_prompt=...) | vault.update_partner_bond(...) | vault.models() | vault.load_model('name') | vault.handoff('roleplay'|'assistant', reason='') | vault.pip_list() | vault.pip_install('pkg')",
+    "memory": "vault.profile() | vault.update_profile(...) | vault.memory_save(cat, fact) | vault.remember(cat, fact) | vault.memory_list() | vault.memory_edit(id, new_fact) | vault.memory_delete(target) | vault.forget(id_or_keyword) | vault.lore('keywords')",
+    "knowledge": "vault.knowledge_list() | vault.knowledge_read(file) | vault.knowledge_write('lore/note.md', text, mode='lore') | vault.knowledge_mode(file, 'core'|'lore') | vault.knowledge_delete(file) | vault.manual('topic') | vault.help('topic')",
+    "sessions": "vault.list_sessions() | vault.read_session('query') | vault.rename_session('title', session_id='') -> Cross-chat recall & session management.",
+    "media": "vault.generate_image('prompt') | vault.generate_music('prompt', duration=8) | vault.media_server('status'|'start'|'stop') -> Image/Music generation & LAN DLNA media server.",
     "language": "vault.spellcheck(text, lang='auto') | vault.translate(text, to='en', src='auto') | vault.detect_lang(text)",
-    "coder": "vault.coder.create(proj, {f: code}) | vault.coder.write(proj, f, code) | vault.coder.read(proj, f) | vault.coder.test(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {f: code})",
-    "gauntlet": "vault.test_all(include_active=False) | vault.test_step('tool_name')"
+    "coder": "vault.coder.create(proj, {f: code}) | vault.coder.write(proj, f, code) | vault.coder.read(proj, f) | vault.coder.list(proj='') | vault.coder.test(proj) | vault.coder.run(proj) | vault.coder.pack_zip(proj) | vault.coder.build_test_pack(proj, {f: code}) | vault.coder.remember(proj, note) | vault.coder.recall(proj) | vault.coder.design_guide()",
+    "sandbox": "vault.sandbox_run(code, timeout=8) | vault.sandbox_analyze(path_or_code, virustotal=False) | vault.run_isolated(code, timeout=15) | vault.shield_scan(path) -> Contained behavioral sandbox, isolated subprocess runner & Script Shield.",
+    "modding": "vault.aocc(section='') | vault.create_tool(name, code, test_code='') | vault.reload_tools() | vault.themes() | vault.create_theme(name, colors, custom_css='') | vault.modes() | vault.create_mode(name, ...) | vault.modpack_export(name, tools, themes, modes)",
+    "plugins": "vault.toolbox.search('kw') | vault.toolbox.schema('name') (includes on-demand ai_instructions & examples!) | vault.call_tool('name', {args}) | vault.plugins() | vault.plugin_config('name') | vault.complete(prompt, system='', max_tokens=256) | vault.emit_step('msg') | vault.stop_requested() | vault.brain_is_parallel_safe()",
+    "cloud": "vault.cloud_sync('pull'|'push') | vault.pull_url_to_lore('https://...', subfolder='cloud') | vault.hf_inspect('org/repo') -> Cloud lore sync & Hugging Face GGUF repo inspection.",
+    "security": "vault.strongbox_status() | vault.strongbox_lock() | vault.transparency() | vault.xray() | vault.propose_core_fix(file, old, new, reason) -> Strongbox, Zero-Telemetry audit, X-Ray inspector & Anti-Ouroboros staged self-heal.",
+    "diagnostics": "vault.errors(keyword='', tail_lines=40) | vault.debug_log(keyword='', tail_lines=40) | vault.report_error(source, msg, code='ERR-19') | vault.inspect(target) | vault.retrieve('ref_id', query='') | vault.crusher_stats() | vault.job_status(job_id='')",
+    "gauntlet": "vault.test_all(include_active=False) | vault.test_step('tool_name')",
+    "v9_ecosystem": "vault.mcp_status() | vault.mcp_call('server::tool', {args}) | vault.workspace_query('q', workspace_id='', top_k=5) | vault.workspace_ingest('doc.md', 'text', workspace_id='') | vault.vram_preflight(model_name='', n_ctx=0, kv_quant='') | vault.job_queue_status(job_id='') | vault.chat_tree(session_id='session_main') -> Hardened MCP 2026-07-28 bridge, isolated per-workspace RAG, VRAM/KV advisor, crash-resilient jobs & conversation trees."
 }
 
 def read_pc_file_chunked(path: str, chunk_index: int = 0, chunk_size: int = 10000) -> str:
@@ -3697,29 +4113,42 @@ def create_and_verify_custom_tool(name: str, code: str, test_code: str = "") -> 
     except SyntaxError as se:
         return f"SyntaxError in tool '{clean_name}' (line {se.lineno}): {se.msg}. Fix and retry before saving."
 
-    probe_code = clean_code + "\n\n" + (_sanitize_workbench_code(test_code) if test_code else "print('PLUGIN_IMPORT_OK')")
-    sub_res = avs_workbench.run_workbench_subprocess(
-        code_str=probe_code,
-        temp_dir=TEMP_SESSION_DIR,
-        port=SERVER_PORT,
-        token=WORKBENCH_TOKEN,
-        timeout_sec=15.0,
-        trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"),
-    )
+    # 1. Pre-flight Aries Script Shield static check (blocks CRITICAL obfuscation / credential theft!)
+    _tmp_chk = TEMP_SESSION_DIR / f"create_tool_chk_{clean_name}.py"
+    TEMP_SESSION_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        _tmp_chk.write_text(clean_code + "\n", encoding="utf-8", newline="\n")
+        _sh_rep = avs_script_shield.scan_asset_file(_tmp_chk, asset_kind="tool", base_dir=BASE_DIR)
+        if _sh_rep.get("risk_level") == "CRITICAL":
+            _f_lines = "; ".join(f"L{x['line']}: {x['message']}" for x in (_sh_rep.get("findings") or [])[:4])
+            return f"Tool '{clean_name}' BLOCKED by Aries Script Shield (CRITICAL risk — NOT saved): {_f_lines}"
+    finally:
+        try:
+            _tmp_chk.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    # 2. Run inside strictly contained Behavioral Sandbox (secret-stripped env + audit-hook trap)
+    probe_code = clean_code + "\n\n" + (_sanitize_workbench_code(test_code) if test_code else "if callable(globals().get('self_test')): print(self_test())\nelse: print('PLUGIN_IMPORT_OK')")
+    sub_res = avs_sandbox_lab.run_contained_python(probe_code, base_dir=BASE_DIR, mode="run", timeout_sec=15.0)
     if not sub_res.get("ok"):
-        return f"Tool '{clean_name}' FAILED isolated sandbox test (NOT saved):\n{sub_res.get('output')}"
+        _ev_s = "; ".join(f"{e['category']}:{e['event']}" for e in (sub_res.get("events") or [])[:4])
+        return f"Tool '{clean_name}' FAILED contained sandbox test (NOT saved):\n{sub_res.get('stderr') or sub_res.get('stdout') or _ev_s}"
 
     CUSTOM_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = CUSTOM_TOOLS_DIR / f"{clean_name}.py"
     out_path.write_text(clean_code + "\n", encoding="utf-8", newline="\n")
     manifest = reload_custom_tools()
     entry = manifest.get(clean_name, {})
-    funcs = ", ".join(entry.get("functions") or []) or "(no public callables)"
+    t_names = [t.get("name", "") for t in (entry.get("tools") or []) if t.get("name")]
+    funcs = ", ".join(t_names or entry.get("legacy_funcs") or []) or "(loaded)"
+    at_c = entry.get("at_cmd") or f"@{clean_name}"
+    sl_c = entry.get("slash_cmd") or f"/{clean_name}"
     return (
-        f"Tool '{clean_name}' PASSED sandbox test ({sub_res.get('elapsed_sec')}s) and hot-reloaded!\n"
-        f"- Saved to: custom_tools/{clean_name}.py\n"
-        f"- Call via: vault.plugins.{clean_name}.<func>(...) | Functions: {funcs}\n"
-        f"- Test Output: {(sub_res.get('output') or '')[:400]}"
+        f"Tool '{clean_name}' PASSED Aries Script Shield + Contained Sandbox ({sub_res.get('elapsed_sec')}s) and hot-reloaded!\n"
+        f"- Saved to: custom_tools/{clean_name}.py | Triggers: {at_c} · {sl_c}\n"
+        f"- Call via: vault.call_tool(...) or vault.plugins.{clean_name}.<func>(...) | Tools: {funcs}\n"
+        f"- Sandbox Output: {(sub_res.get('stdout') or '')[:400]}"
     )
 
 def inspect_huggingface_repo(repo_id: str) -> dict:
@@ -3922,7 +4351,7 @@ class _LiveInProcessVault:
         return str(args[0])
 
     def manual(self, topic=""):
-        """Reads AetherVault Studio's own built-in v4.20 manual (optionally filtered by topic)."""
+        """Reads AetherVault Studio's own built-in v8.5.5 manual (optionally filtered by topic)."""
         t = (topic or "").strip().lower()
         parts = []
         for sec in SELF_MANUAL_SECTIONS:
@@ -3989,6 +4418,7 @@ class _LiveInProcessVault:
         t_res = _get_plugin_runtime().invoke_tool(str(name), args if isinstance(args, dict) else {}, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
         if t_res.ok:
             return t_res.summary if t_res.summary else t_res.data
+        record_unified_error(f"plugin:{name}", str(t_res.error or "Tool execution failed"), code="ERR-20", title=f"Plugin Tool Failed ({name})")
         return f"[Plugin Error] {t_res.error or 'Tool execution failed'}"
     @property
     def toolbox(self):
@@ -4125,6 +4555,130 @@ class _LiveInProcessVault:
             trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"),
         )
 
+    def aocc(self, section: str = ""):
+        """Reads MIT-licensed AOCC.md (Any Owl Can Code) so the AI can build valid tools, themes & modes on try #1."""
+        p = CODE_DIR / "AOCC.md"
+        if not p.exists():
+            return "AOCC.md not found."
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        sec = str(section or "").strip().lower()
+        if not sec:
+            return txt[:12000]
+        blocks = txt.split("\n## ")
+        hits = [b for b in blocks if sec in b.lower()]
+        return ("\n\n## ".join(hits)[:10000]) if hits else txt[:8000]
+
+    def sandbox_run(self, code: str, timeout: float = 8.0):
+        """Runs Python code inside the strictly contained Behavioral Sandbox (secret-stripped env + audit-hook trap)."""
+        return avs_sandbox_lab.run_contained_python(str(code or ""), base_dir=BASE_DIR, mode="run", timeout_sec=float(timeout or 8.0))
+
+    def sandbox_analyze(self, target_or_code: str, virustotal: bool = False, timeout: float = 6.0):
+        """Runs Static Aries Script Shield + Contained Behavioral Detonation + optional BYOK VirusTotal hash lookup."""
+        vt_key = str(_read_service_secrets_from_vault().get("virustotal_api_key") or "").strip() if virustotal else ""
+        raw = str(target_or_code or "").strip()
+        cand = (BASE_DIR / raw).resolve() if raw else None
+        if cand is not None and (BASE_DIR.resolve() in cand.parents or cand == BASE_DIR.resolve()) and cand.exists() and cand.is_file():
+            return avs_sandbox_lab.detonate_and_analyze(BASE_DIR, file_path=cand, virustotal_api_key=vt_key, offline_mode=bool(STATE.get("offline_mode")), timeout_sec=float(timeout or 6.0))
+        return avs_sandbox_lab.detonate_and_analyze(BASE_DIR, code_str=raw, virustotal_api_key=vt_key, offline_mode=bool(STATE.get("offline_mode")), timeout_sec=float(timeout or 6.0))
+
+    def shield_scan(self, target_path: str, virustotal: bool = False):
+        """Scans any custom tool, theme, or mode file with Aries Script Shield (+ optional BYOK VT hash lookup)."""
+        p = (BASE_DIR / str(target_path or "").lstrip("/\\")).resolve()
+        if BASE_DIR.resolve() not in p.parents or not p.exists():
+            return {"ok": False, "error": f"File not found inside workspace: {target_path}"}
+        kind = "theme" if p.suffix.lower() == ".css" else ("mode" if "custom_modes" in p.parts else "tool")
+        rep = avs_script_shield.scan_asset_file(p, asset_kind=kind, base_dir=BASE_DIR)
+        if virustotal:
+            vt_key = str(_read_service_secrets_from_vault().get("virustotal_api_key") or "").strip()
+            rep["virustotal"] = avs_script_shield.check_virustotal_hash(p, api_key=vt_key, base_dir=BASE_DIR, offline_mode=bool(STATE.get("offline_mode")))
+        return rep
+
+    def themes(self):
+        tm = _get_theme_manager()
+        tm.sync_if_changed()
+        return [{"id": t["id"], "name": t["name"], "source": t.get("source"), "tagline": t.get("tagline")} for t in tm.list_public()]
+
+    def create_theme(self, name: str, colors: dict, custom_css: str = "", tagline: str = "Created via Workbench", icon: str = "🎨"):
+        return _get_theme_manager().export_custom_theme(name=str(name), colors=dict(colors or {}), tagline=str(tagline), icon=str(icon), custom_css=str(custom_css or ""))
+
+    def modes(self):
+        mm = _get_mode_manager()
+        mm.sync_if_changed()
+        return [{"id": m["id"], "name": m["name"], "base_engine": m.get("base_engine"), "temperature": m.get("temperature"), "source": m.get("source")} for m in mm.list_public()]
+
+    def create_mode(self, name: str, base_engine: str = "assistant", system_prompt: str = "", temperature: float = 0.72, enable_workbench: bool = True, enable_lore: bool = False, enable_vibe: bool = False, theme_override: str = "", icon: str = "🎛️"):
+        return _get_mode_manager().save_custom_mode({
+            "name": str(name), "icon": str(icon), "base_engine": str(base_engine),
+            "system_prompt": str(system_prompt), "temperature": float(temperature),
+            "enable_workbench": bool(enable_workbench), "enable_lore": bool(enable_lore),
+            "enable_vibe": bool(enable_vibe), "theme_override": str(theme_override or ""),
+        })
+
+    def modpack_export(self, name: str, tools=None, themes=None, modes=None):
+        res = avs_modpack.export_modpack_bytes(BASE_DIR, name=str(name), tools=list(tools or []), themes=list(themes or []), modes=list(modes or []))
+        if not res.get("ok"):
+            return res
+        BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+        out_f = BACKUPS_DIR / res["filename"]
+        out_f.write_bytes(res["bytes"])
+        return {"ok": True, "path": str(out_f), "file_count": res["file_count"], "files": res["files"]}
+
+    def strongbox_status(self):
+        return STRONGBOX.get_public_status()
+
+    def strongbox_lock(self):
+        """Locks Strongbox immediately when directed by the user (never exposes passwords or MVK)."""
+        return STRONGBOX.lock_vault()
+
+    def transparency(self):
+        return api_transparency_audit()
+
+    def xray(self):
+        return api_get_xray_snapshot()
+
+    def report_error(self, source: str, message: str, code: str = "ERR-19", title: str = "Workbench Error", detail: str = ""):
+        return record_unified_error(str(source or "workbench"), str(message or "Workbench error"), code=str(code or "ERR-WORKBENCH"), title=str(title or "Workbench Error"), detail=str(detail or ""))
+
+    def mcp_status(self):
+        return MCP_BRIDGE.list_status()
+
+    def mcp_call(self, namespaced_tool: str, arguments: dict = None):
+        allowed_ok, allowed_err = _is_tool_allowed_by_active_preset(str(namespaced_tool or ""))
+        if not allowed_ok:
+            return {"ok": False, "blocked_by_preset": True, "error": allowed_err}
+        return MCP_BRIDGE.call_tool(str(namespaced_tool or ""), dict(arguments or {}))
+
+    def workspace_query(self, query: str, workspace_id: str = "", top_k: int = 5):
+        wid = str(workspace_id or WORKSPACE_CFG.get("active_workspace") or "default").strip() or "default"
+        return WORKSPACE_RAG.query_workspace(wid, str(query or ""), top_k=int(top_k or 5))
+
+    def workspace_ingest(self, doc_name: str, content: str, workspace_id: str = ""):
+        wid = str(workspace_id or WORKSPACE_CFG.get("active_workspace") or "default").strip() or "default"
+        return WORKSPACE_RAG.ingest_document(wid, str(doc_name or "note.txt"), str(content or ""))
+
+    def vram_preflight(self, model_name: str = "", n_ctx: int = 0, kv_quant: str = ""):
+        m_name = str(model_name or STATE.get("current_model") or WORKSPACE_CFG.get("last_loaded_model") or "").strip()
+        m_path = resolve_local_model_path(m_name) if m_name else None
+        eff_ctx = int(n_ctx) if int(n_ctx or 0) > 0 else int(WORKSPACE_CFG.get("local_ctx_size") or 4096)
+        eff_q = str(kv_quant or ("q8_0" if WORKSPACE_CFG.get("kv_cache_q8") else "fp16")).strip()
+        return avs_vram_guard.preflight_vram_kv_advisor(
+            model_path=(m_path if (m_path and m_path.exists()) else None),
+            model_name=m_name,
+            n_ctx=eff_ctx,
+            kv_quant=eff_q,
+            offload_kqv=not bool(WORKSPACE_CFG.get("kv_cache_in_ram", False)),
+        )
+
+    def job_queue_status(self, job_id: str = ""):
+        jid = str(job_id or "").strip()
+        if jid:
+            j = JOB_QUEUE.get_job(jid)
+            return {"ok": j is not None, "job": j, "error": "" if j is not None else f"Job '{jid}' not found."}
+        return JOB_QUEUE.summary()
+
+    def chat_tree(self, session_id: str = "session_main"):
+        return avs_conv_tree.get_conversation_tree(DB_PATH, str(session_id or "session_main"))
+
 def execute_workbench_code(code_str: str) -> dict:
     """
     Hardened In-Process Python Workbench (v4.16):
@@ -4241,6 +4795,7 @@ def execute_workbench_code(code_str: str) -> dict:
     elapsed = round(time.time() - t0, 2)
 
     if not result_box["done"]:
+        record_unified_error("workbench", f"Workbench execution timed out after {int(wb_timeout)}s", code="ERR-19", title="Python Workbench Timeout", detail=clean_code[:180])
         return {
             "ok": False,
             "elapsed_sec": elapsed,
@@ -4252,6 +4807,7 @@ def execute_workbench_code(code_str: str) -> dict:
 
     auto_researched = False
     if not result_box["ok"] and result_box["err_type"]:
+        record_unified_error("workbench", f"{result_box['err_type']}: {result_box['err_msg']}", code="ERR-19", title="Python Workbench Execution Error", detail=clean_code[:180])
         hint_block = workbench_auto_research_error(clean_code, result_box["err_type"], result_box["err_msg"])
         if hint_block:
             auto_researched = True
@@ -4369,15 +4925,20 @@ OPERATOR_INTENT_PATTERNS = (
     "user card", "profile card", "update my profile", "update your persona", "change your name", "forget that", "delete memory", "custom theme", "rename this chat", "knowledge tree",
     "clima", "pronostico", "pronóstico", "temperatura", "buscar en internet", "busca en internet", "noticias", "mi pc", "mis archivos", "captura de pantalla", "escritorio",
     "poné ", "pone ", "reproducir", "reproducí", "canción", "cancion", "siguiente canción", "pausar música", "traducir", "traducción", "ortografía", "revisar ortografía",
-    "council", "parliament", "custom script", "custom tool", "plugin"
+    "toolbox", "custom script", "custom tool", "plugin"
 )
 
 def is_operator_or_system_query(user_msg: str) -> bool:
-    """Detects PC, API, Spotify, file, library, OSWorld, or system inspection requests so Lore RAG never hijacks them."""
+    """Detects PC, API, Spotify, file, library, OSWorld, system, or active Toolbox plugin requests so Lore RAG never hijacks them."""
     low = (user_msg or "").lower()
     if is_capability_or_api_query(user_msg):
         return True
-    return any(pat in low for pat in OPERATOR_INTENT_PATTERNS)
+    if any(pat in low for pat in OPERATOR_INTENT_PATTERNS):
+        return True
+    try:
+        return bool(_get_plugin_runtime().matches_user_intent(user_msg))
+    except Exception:
+        return False
 
 def get_pc_environment_info() -> dict:
     """Collects real, live telemetry from the host PC so the assistant never hallucinates machine names or tool states."""
@@ -4698,9 +5259,114 @@ for _t_schema in AETHER_TOOL_SCHEMAS:
             lambda _n=_fn_name, **kw: execute_unified_tool(_n, kw)[0],
         )
 
+def _is_tool_allowed_by_active_preset(tool_name: str) -> tuple:
+    """Enforces active Bundled Model Preset `allowed_tools_scope` allowlist when configured (non-empty)."""
+    scope = WORKSPACE_CFG.get("allowed_tools_scope")
+    if not isinstance(scope, list) or not scope:
+        return True, ""
+    raw = str(tool_name or "").strip()
+    low = raw.lower()
+    resolved = UNIFIED_TOOL_REGISTRY.resolve_name(low)
+    allowed_set = {str(x).strip().lower() for x in scope if str(x).strip()}
+    if "*" in allowed_set or low in allowed_set or resolved in allowed_set:
+        return True, ""
+    # Match short alias without `vault.` prefix
+    short_low = low[6:] if low.startswith("vault.") else low
+    if short_low in allowed_set:
+        return True, ""
+    # Common built-in synonym mapping (e.g. preset allows 'lore' -> 'search_lore', 'web' -> 'web_search', 'weather' -> 'get_weather')
+    _syn = {
+        "search_lore": "lore",
+        "web_search": "web",
+        "get_weather": "weather",
+        "get_pc_info": "pc_info",
+        "scan_pc_files": "files",
+        "save_memory": "memory_save",
+        "open_browser": "browser",
+        "write_pc_file": "write_file",
+        "osworld_desktop": "osworld",
+        "spotify_control": "spotify",
+        "coder_project": "coder",
+    }
+    if _syn.get(resolved) in allowed_set:
+        return True, ""
+    active_p = str(WORKSPACE_CFG.get("active_preset") or "active_preset")
+    return False, f"Tool '{raw}' is blocked by active preset '{active_p}' allowed_tools_scope ({sorted(allowed_set)})."
+
+
+def _resolve_active_preset_samplers(
+    *,
+    temperature: float,
+    top_p: float,
+    min_p: float = 0.12,
+    repeat_penalty: float = 1.15,
+    max_tokens: int = 1024,
+) -> dict:
+    """Applies active Bundled Model Preset `active_samplers` overrides cleanly when present."""
+    out = {
+        "temperature": float(temperature),
+        "top_p": float(top_p),
+        "min_p": float(min_p),
+        "repeat_penalty": float(repeat_penalty),
+        "max_tokens": int(max_tokens),
+    }
+    raw_s = WORKSPACE_CFG.get("active_samplers")
+    if isinstance(raw_s, dict) and raw_s:
+        try:
+            if raw_s.get("temperature") is not None:
+                out["temperature"] = max(0.0, min(2.0, float(raw_s["temperature"])))
+            if raw_s.get("top_p") is not None:
+                out["top_p"] = max(0.05, min(1.0, float(raw_s["top_p"])))
+            if raw_s.get("min_p") is not None:
+                out["min_p"] = max(0.0, min(1.0, float(raw_s["min_p"])))
+            if raw_s.get("repeat_penalty") is not None:
+                out["repeat_penalty"] = max(1.0, min(2.0, float(raw_s["repeat_penalty"])))
+            if raw_s.get("max_tokens") is not None:
+                out["max_tokens"] = max(64, min(32768, int(raw_s["max_tokens"])))
+        except Exception:
+            pass
+    return out
+
+
+def _get_approved_mcp_tool_schemas() -> list:
+    """Builds OpenAI-format tool schemas for approved, SHA-256 pinned MCP tools (`server_id::tool`)."""
+    schemas = []
+    try:
+        st = MCP_BRIDGE.list_status()
+        for ns_name in (st.get("pinned_tools") or []):
+            ok_allow, _ = _is_tool_allowed_by_active_preset(ns_name)
+            if not ok_allow:
+                continue
+            schemas.append({
+                "type": "function",
+                "function": {
+                    "name": ns_name,
+                    "description": f"Approved MCP 2026-07-28 remote tool '{ns_name}' (SHA-256 pinned & script-shielded).",
+                    "parameters": {"type": "object", "properties": {}, "additionalProperties": True},
+                },
+            })
+    except Exception:
+        pass
+    return schemas
+
+
 def execute_unified_tool(tool_name: str, args: dict, session_id: str = "session_main") -> tuple:
-    """Executes a native JSON tool call on the host PC and returns (observation_text, img_url, audio_url)."""
-    name = UNIFIED_TOOL_REGISTRY.resolve_name((tool_name or "").strip().lower())
+    """Executes a native JSON tool call, registered plugin, or approved MCP tool (`server_id::tool`) with preset allowlist enforcement."""
+    raw_name = (tool_name or "").strip()
+    ok_allowed, block_msg = _is_tool_allowed_by_active_preset(raw_name)
+    if not ok_allowed:
+        return f"[PRESET TOOL SCOPE BLOCKED] {block_msg}", None, None
+
+    if "::" in raw_name:
+        try:
+            mcp_res = MCP_BRIDGE.call_tool(raw_name, args if isinstance(args, dict) else {})
+            if not mcp_res.get("ok"):
+                return f"[MCP BLOCKED/ERROR] {mcp_res.get('error') or json.dumps(mcp_res)}", None, None
+            return json.dumps(mcp_res.get("result"), ensure_ascii=False), None, None
+        except Exception as mcp_exc:
+            return f"MCP tool '{raw_name}' error: {avs_error_hub.scrub_secrets(str(mcp_exc))}", None, None
+
+    name = UNIFIED_TOOL_REGISTRY.resolve_name(raw_name.lower())
     args = args if isinstance(args, dict) else {}
     img_url = None
     audio_url = None
@@ -4796,6 +5462,8 @@ def execute_unified_tool(tool_name: str, args: dict, session_id: str = "session_
         rt = _get_plugin_runtime()
         if rt.is_registered_plugin_tool(name):
             p_res = rt.invoke_tool(name, args, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+            if not p_res.ok:
+                record_unified_error(f"plugin:{name}", str(p_res.error or "Plugin tool failed"), code="ERR-20", title=f"Plugin Tool Failed ({name})")
             return (p_res.summary or (p_res.error or "Plugin tool finished.")), None, None
         return f"Unknown tool '{name}'. Available tools: {', '.join(sorted(set([t['function']['name'] for t in AETHER_TOOL_SCHEMAS] + list(rt.all_tool_names()))))}.", None, None
     except Exception as e:
@@ -4809,7 +5477,7 @@ def extract_inline_tool_calls(text: str) -> tuple:
     """
     calls = []
     cleaned = text or ""
-    valid_names = {t["function"]["name"] for t in AETHER_TOOL_SCHEMAS} | _get_plugin_runtime().all_tool_names()
+    valid_names = {t["function"]["name"] for t in AETHER_TOOL_SCHEMAS} | _get_plugin_runtime().all_tool_names() | set((MCP_BRIDGE.list_status().get("pinned_tools") or []))
 
     for m in re.finditer(r"<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>", cleaned, flags=re.IGNORECASE):
         try:
@@ -4896,6 +5564,7 @@ def _recent_turns_had_tool_context(recent_turns: list) -> bool:
     return any(m in tail_text for m in tool_markers)
 
 def classify_task_gear(user_msg: str, attached_name: str = "", recent_turns: list = None) -> tuple:
+    _get_plugin_runtime().sync_if_changed()
     routing = WORKSPACE_CFG.get("routing_mode", "auto_reflex")
     ws_mode = WORKSPACE_CFG.get("workspace_mode", "assistant")
     low = (user_msg or "").lower().strip()
@@ -4906,10 +5575,13 @@ def classify_task_gear(user_msg: str, attached_name: str = "", recent_turns: lis
     _sl_m = re.match(r"^/([a-zA-Z][a-zA-Z0-9_-]{0,48})(?:\s|$)", low)
     if _sl_m:
         _sl_k = _sl_m.group(1)
-        if _sl_k in ("tool", "run", "council", "parliament") or _get_plugin_runtime().resolve_command(_sl_k):
+        if _sl_k in ("tool", "run") or _get_plugin_runtime().resolve_command(_sl_k):
             return "operator", f"Direct /{_sl_k} Custom Tool Invocation"
 
-    if ws_mode == "assistant":
+    _act_mode = _get_mode_manager().get_mode(ws_mode)
+    _mode_is_assistant = (_act_mode.get("base_engine") == "assistant")
+    _mode_wb_on = bool(_act_mode.get("enable_workbench", _mode_is_assistant))
+    if _mode_is_assistant:
         # Evergreen-Speed Fast-Path: keep quick casual chat in instant Gear 1 Reflex (auto-escalates if model calls a tool!)
         if (
             routing != "always_deep"
@@ -4926,7 +5598,7 @@ def classify_task_gear(user_msg: str, attached_name: str = "", recent_turns: lis
             and not any(p in low for p in FAST_WEB_INTENT_PATTERNS)
         ):
             return "reflex", f"Evergreen Fast-Path ({len(words)} words -> instant Gear 1)"
-        return "operator", "Assistant & Python Workbench Mode (Lore Locked Out)"
+        return ("operator", f"{_act_mode.get('name', 'Assistant')} & Python Workbench Mode") if _mode_wb_on else ("deep", f"{_act_mode.get('name', 'Custom')} Deep Mode (Workbench Off)")
     if is_operator_or_system_query(user_msg) and not attached_name:
         return "operator", "Roleplay + Live Workbench Tool Mode (Voice Preserved | Lore Blocked for Tool Call)"
 
@@ -4988,26 +5660,21 @@ def build_reflex_persona_digest(full_core_text: str, ai_name: str, user_name: st
         f"If answering requires local files, web research, coding, or desktop tools, output ONLY [[DEEP]] (passes the torch to the Assistant specialist, then returns to you).]"
     )
 
-def export_chats_to_txt_files():
+def export_chats_to_txt_files(session_id: str = ""):
     try:
         ai_label = WORKSPACE_CFG.get("ai_name", "AI")
         user_label = WORKSPACE_CFG.get("user_name", "User")
+        if session_id:
+            avs_chat_store.export_single_session_txt(
+                DB_PATH, CHAT_LOG_DIR, session_id, user_label=user_label, ai_label=ai_label
+            )
+            return
         with get_db() as conn:
-            c = conn.cursor()
-            c.execute("SELECT id, title, updated_at FROM chat_sessions")
-            sessions = c.fetchall()
-            for s in sessions:
-                sid = s["id"]
-                safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", sid)
-                c.execute("SELECT role, content, timestamp FROM chat_messages WHERE session_id = ? ORDER BY id ASC", (sid,))
-                msgs = c.fetchall()
-                if not msgs:
-                    continue
-                lines = [f"=== CHAT SESSION: {s['title']} ({sid}) | Updated: {s['updated_at']} ==="]
-                for m in msgs:
-                    who = user_label if m["role"] == "user" else ai_label
-                    lines.append(f"[{m['timestamp']}] {who}: {m['content']}")
-                (CHAT_LOG_DIR / f"{safe_name}.txt").write_text("\n\n".join(lines), encoding="utf-8")
+            sids = [r["id"] for r in conn.execute("SELECT id FROM chat_sessions").fetchall()]
+        for sid in sids:
+            avs_chat_store.export_single_session_txt(
+                DB_PATH, CHAT_LOG_DIR, sid, user_label=user_label, ai_label=ai_label
+            )
     except Exception as e:
         print(f"[CHAT TXT EXPORT ERROR] {e}")
 
@@ -6065,7 +6732,7 @@ def search_web(query: str) -> str:
 
     return f"No live web results found for '{q}'."
 
-def generate_image_tool(prompt: str) -> dict:
+def _generate_image_sd_or_bridge(prompt: str) -> dict:
     clean_p = prompt.strip()
     fname = f"aether_art_{int(time.time())}.png"
     fpath = GEN_IMG_DIR / fname
@@ -6363,8 +7030,18 @@ def load_local_model(filename: str, keep_resident: bool = None):
             use_q8_kv = bool(WORKSPACE_CFG.get("kv_cache_q8", False)) and use_fa and not is_gemma_file
             use_mmap_flag = False if (bool(STATE["gpu_offload"]) and bool(WORKSPACE_CFG.get("vram_first_no_mmap", True))) else (False if (os.cpu_count() or 4) <= 2 else True)
 
+            _kv_q_mode = "q8_0" if use_q8_kv else "fp16"
             if STATE["gpu_offload"]:
                 tot_vram, used_vram = _get_primary_vram_info()
+                _pf_adv = avs_vram_guard.preflight_vram_kv_advisor(
+                    model_path=model_path,
+                    n_ctx=int(cfg["n_ctx"]),
+                    kv_quant=_kv_q_mode,
+                    offload_kqv=not bool(WORKSPACE_CFG.get("kv_cache_in_ram", False)),
+                    total_vram_gb=tot_vram if tot_vram > 0 else None,
+                    used_vram_mb=used_vram if tot_vram > 0 else None,
+                )
+                STATE["last_vram_preflight"] = _pf_adv
                 plan = avs_vram_guard.build_stepped_offload_plan(
                     model_size_gb=model_path.stat().st_size / (1024 ** 3),
                     total_vram_gb=tot_vram,
@@ -6373,7 +7050,7 @@ def load_local_model(filename: str, keep_resident: bool = None):
                     user_gpu_layers=str(WORKSPACE_CFG.get("gpu_layers_mode") or "auto"),
                     kv_cache_in_ram=bool(WORKSPACE_CFG.get("kv_cache_in_ram", False)),
                 )
-                STATE["last_vram_plan_note"] = plan["note"]
+                STATE["last_vram_plan_note"] = _pf_adv.get("summary") or plan["note"]
                 attempts = plan["attempts"]
                 if plan.get("tight_vram"):
                     print(f"[VRAM GUARD] {plan['note']}", flush=True)
@@ -6466,8 +7143,7 @@ def unload_local_model(reason: str = "Manual unload") -> dict:
         STATE["current_model"] = None
         STATE["idle_sleeping"] = True
     try:
-        with get_db() as conn:
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        avs_sqlite_wal.wal_checkpoint_truncate(DB_PATH, reason="idle_sleep")
     except Exception:
         pass
     if prev_name:
@@ -7062,10 +7738,10 @@ class AetherMemoryCompactor:
                         conn.execute("UPDATE dynamic_memory SET norm_key = ? WHERE id = ?", (norm, rid))
                         kept.append({"id": rid, "cat_low": cat_low, "fact": fact, "norm": norm, "hits": int(r["hits"] or 1)})
                 conn.commit()
-                try:
-                    conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
-                except Exception:
-                    pass
+            try:
+                avs_sqlite_wal.wal_checkpoint_passive(DB_PATH, reason="memory_compactor")
+            except Exception:
+                pass
 
             co = _ddict(Counter)
             for item in kept:
@@ -7507,6 +8183,34 @@ API_PROVIDER_TEMPLATES = {
         "default_model": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
         "models_hint": ["nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b", "open_router/openrouter/free"]
     },
+    "anthropic": {
+        "name": "Anthropic Claude Native API (/v1/messages)",
+        "base_url": "https://api.anthropic.com/v1",
+        "auth_type": "x-api-key",
+        "default_model": "claude-3-5-sonnet-latest",
+        "models_hint": ["claude-3-5-sonnet-latest", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"]
+    },
+    "ollama": {
+        "name": "Ollama Local Runner (http://127.0.0.1:11434)",
+        "base_url": "http://127.0.0.1:11434",
+        "auth_type": "none",
+        "default_model": "llama3.2",
+        "models_hint": ["llama3.2", "qwen2.5-coder:7b", "gemma3:4b", "deepseek-r1:8b"]
+    },
+    "lm_studio": {
+        "name": "LM Studio Local Server (http://127.0.0.1:1234/v1)",
+        "base_url": "http://127.0.0.1:1234/v1",
+        "auth_type": "none",
+        "default_model": "local-model",
+        "models_hint": ["local-model"]
+    },
+    "koboldcpp": {
+        "name": "KoboldCpp Local Server (http://127.0.0.1:5001/v1)",
+        "base_url": "http://127.0.0.1:5001/v1",
+        "auth_type": "none",
+        "default_model": "koboldcpp",
+        "models_hint": ["koboldcpp"]
+    },
     "custom": {
         "name": "Custom OpenAI-Compatible / LAN Rig (KoboldCpp, Ollama, LM Studio, Proxy)",
         "base_url": "http://127.0.0.1:5001/v1",
@@ -7564,7 +8268,11 @@ def load_api_vault() -> dict:
     return default_vault
 
 def save_api_vault(vault: dict):
-    API_VAULT_PATH.write_text(json.dumps(vault, indent=2, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_text(API_VAULT_PATH, json.dumps(vault, indent=2, ensure_ascii=False))
+    try:
+        STRONGBOX.sync_encrypted_keys_mirror()
+    except Exception:
+        pass
 
 # Boot-load Aries custom_tools/ once UNIFIED_TOOL_REGISTRY, _LiveInProcessVault & load_api_vault are all defined!
 reload_custom_tools()
@@ -7700,126 +8408,31 @@ def has_internet_connection() -> bool:
         return False
 
 def _stream_single_openai_compatible(slot: dict, api_key: str, messages: list, max_tokens: int, temperature: float, top_p: float, stop: list, tools: list = None, tool_choice: str = None):
-    """Streams SSE chunks from any OpenAI-compatible endpoint and yields llama-cpp-shaped delta dicts."""
-    base_url = normalize_openai_base_url(slot.get("base_url", ""))
-    url = f"{base_url}/chat/completions"
-    auth_type = (slot.get("auth_type") or "bearer").lower()
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        if auth_type == "x-api-key":
-            headers["x-api-key"] = api_key
-        elif auth_type != "none":
-            headers["Authorization"] = f"Bearer {api_key}"
+    """Streams normalized delta chunks from any BYOK/local provider via avs.provider_adapter with real socket cancellation."""
+    eff_max_tokens = min(4096, int(max_tokens)) if not is_unrestricted_tokens_enabled() else (min(32768, int(max_tokens)) if int(max_tokens) > 0 else 4096)
 
-    body = {
-        "model": slot.get("model") or "gpt-4o-mini",
-        "messages": messages,
-        "temperature": float(temperature),
-        "top_p": float(top_p),
-        "stream": True,
-        "stream_options": {"include_usage": True}
-    }
-    if not is_unrestricted_tokens_enabled():
-        body["max_tokens"] = min(4096, int(max_tokens))
-    elif int(max_tokens) > 0:
-        body["max_tokens"] = min(32768, int(max_tokens))
-    if stop:
-        body["stop"] = stop[:4]
-    if tools:
-        body["tools"] = tools
-        body["tool_choice"] = tool_choice or "auto"
+    def _on_usage(p_toks: int, c_toks: int, r_hdrs: dict) -> None:
+        record_api_token_usage(
+            slot.get("label") or slot.get("provider", "API"),
+            slot.get("model", ""),
+            p_toks,
+            c_toks,
+            r_hdrs,
+        )
 
-    prompt_chars = sum(len(str(m.get("content", ""))) for m in messages)
-    reply_chars = 0
-    reported_prompt_toks = 0
-    reported_comp_toks = 0
-
-    def _do_post(req_body: dict):
-        return requests.post(url, headers=headers, json=req_body, stream=True, timeout=(10, 90))
-
-    resp = _do_post(body)
-    try:
-        # Auto-fallback for providers (some NIM endpoints / local proxies) that reject `stream_options` with HTTP 400
-        if resp.status_code == 400 and "stream_options" in body:
-            err_probe = ""
-            try:
-                err_probe = resp.text[:300].lower()
-            except Exception:
-                pass
-            if "stream_options" in err_probe or "extra_forbidden" in err_probe or "unknown field" in err_probe or "unrecognized" in err_probe:
-                resp.close()
-                body.pop("stream_options", None)
-                resp = _do_post(body)
-
-        if resp.status_code != 200:
-            err_body = ""
-            try:
-                err_body = resp.text[:240]
-            except Exception:
-                pass
-            retry_after = (resp.headers.get("Retry-After") or resp.headers.get("retry-after") or "").strip()
-            ra_note = f" [retry-after={retry_after}]" if retry_after else ""
-            raise RuntimeError(f"HTTP {resp.status_code}{ra_note}: {err_body}")
-
-        resp_headers = dict(resp.headers)
-        for raw_line in resp.iter_lines(decode_unicode=True):
-            if STATE.get("stop_requested"):
-                break
-            if not raw_line:
-                continue
-            line = raw_line.strip()
-            if not line.startswith("data:"):
-                continue
-            payload_str = line[5:].strip()
-            if payload_str == "[DONE]":
-                break
-            try:
-                obj = json.loads(payload_str)
-            except Exception:
-                continue
-            usage = obj.get("usage")
-            if isinstance(usage, dict):
-                reported_prompt_toks = int(usage.get("prompt_tokens") or reported_prompt_toks)
-                reported_comp_toks = int(usage.get("completion_tokens") or reported_comp_toks)
-            choices = obj.get("choices") or []
-            if choices:
-                delta_obj = choices[0].get("delta") or {}
-                fin_reason = choices[0].get("finish_reason")
-                txt = delta_obj.get("content") or ""
-                r_txt = delta_obj.get("reasoning_content") or delta_obj.get("reasoning") or ""
-                tc_deltas = delta_obj.get("tool_calls") or None
-                if txt or r_txt or tc_deltas or fin_reason:
-                    if txt:
-                        reply_chars += len(txt)
-                    if r_txt:
-                        reply_chars += len(r_txt)
-                    out_delta = {}
-                    if r_txt:
-                        out_delta["reasoning_content"] = r_txt
-                    if txt:
-                        out_delta["content"] = txt
-                    if tc_deltas:
-                        out_delta["tool_calls"] = tc_deltas
-                    chunk_out = {"choices": [{"delta": out_delta, "finish_reason": fin_reason}]}
-                    if reported_prompt_toks or reported_comp_toks:
-                        chunk_out["usage"] = {"prompt_tokens": reported_prompt_toks, "completion_tokens": reported_comp_toks}
-                    yield chunk_out
-    finally:
-        try:
-            resp.close()
-        except Exception:
-            pass
-
-    final_p_toks = reported_prompt_toks if reported_prompt_toks > 0 else max(1, prompt_chars // 4)
-    final_c_toks = reported_comp_toks if reported_comp_toks > 0 else max(1, reply_chars // 4)
-    record_api_token_usage(
-        slot.get("label") or slot.get("provider", "API"),
-        slot.get("model", ""),
-        final_p_toks,
-        final_c_toks,
-        resp_headers
+    yield from avs_provider_adapter.stream_provider_slot(
+        slot,
+        api_key,
+        messages,
+        max_tokens=eff_max_tokens,
+        temperature=float(temperature),
+        top_p=float(top_p),
+        stop=stop or [],
+        tools=tools,
+        tool_choice=tool_choice,
+        stop_check=lambda: bool(STATE.get("stop_requested")),
+        usage_callback=_on_usage,
     )
-
 def dispatch_brain_stream(messages: list, max_tokens: int = 1024, temperature: float = 0.78, top_p: float = 0.95, min_p: float = 0.12, repeat_penalty: float = 1.15, stop: list = None, tools: list = None, tool_choice: str = None):
     """
     Unified 'Zero-Drop' Brain Dispatcher:
@@ -7916,8 +8529,27 @@ def dispatch_brain_stream(messages: list, max_tokens: int = 1024, temperature: f
             stream=True
         )
         stream_iter = STATE["llm"].create_chat_completion(**kwargs)
-        for chunk in stream_iter:
-            yield chunk
+        _loc_ev = threading.Event()
+        def _close_local_gen():
+            try:
+                if hasattr(stream_iter, "close"):
+                    stream_iter.close()
+            except Exception:
+                pass
+        _loc_sid = avs_provider_adapter.ACTIVE_STREAMS.register(
+            label="local_gguf",
+            abort_event=_loc_ev,
+            on_abort=_close_local_gen,
+        )
+        try:
+            for chunk in stream_iter:
+                if STATE.get("stop_requested") or _loc_ev.is_set():
+                    _close_local_gen()
+                    break
+                yield chunk
+        finally:
+            avs_provider_adapter.ACTIVE_STREAMS.unregister(_loc_sid)
+            _close_local_gen()
 
 def dispatch_brain_sync(messages: list, max_tokens: int = 1024, temperature: float = 0.78, top_p: float = 0.95, min_p: float = 0.12, repeat_penalty: float = 1.15, stop: list = None) -> str:
     parts = []
@@ -8343,8 +8975,8 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
                 reply = cleaned_round or wb_cleaned or stripped
                 break
 
-        reply = avs_model_polish.normalize_model_output(reply, ai_name=ai_n, user_name=usr_n, is_assistant_mode=(WORKSPACE_CFG.get("workspace_mode") == "assistant"))
-        reply = clean_assistant_theatrics(reply, is_assistant_mode=(WORKSPACE_CFG.get("workspace_mode") == "assistant"))
+        reply = avs_model_polish.normalize_model_output(reply, ai_name=ai_n, user_name=usr_n, is_assistant_mode=(_get_active_mode_profile().get("base_engine") == "assistant"))
+        reply = clean_assistant_theatrics(reply, is_assistant_mode=(_get_active_mode_profile().get("base_engine") == "assistant"))
         _fin = avs_turn_pipeline.finalize_turn_reply(reply, ai_name=ai_n, user_name=usr_n, evidence_pool=f"{PRIORITY_CACHE.get('core_rules_text', '')} {WORKSPACE_CFG.get('persona_prompt', '')}")
         reply = _fin["reply"]
         reply, _ref_warns = referee_lore_and_grounding(reply, user_text, ai_n, "")
@@ -8400,7 +9032,7 @@ def telegram_polling_worker():
     while True:
         try:
             tg_cfg = WORKSPACE_CFG.get("telegram", {})
-            token = (tg_cfg.get("bot_token") or "").strip()
+            token = (tg_cfg.get("bot_token") or "").strip() or STRONGBOX.get_headless_telegram_token()
             enabled = bool(tg_cfg.get("enabled")) and bool(token) and not STATE["offline_mode"]
             if not enabled:
                 STATE["telegram_status"] = "Disabled"
@@ -8471,6 +9103,13 @@ def telegram_polling_worker():
                         parts_cmd = text.split(None, 1)
                         parts_cmd[0] = parts_cmd[0].split("@")[0]
                         text = " ".join(parts_cmd)
+                    _msg_id_raw = msg.get("message_id")
+                    if text.lower().startswith(("/unlock", "/login")):
+                        if _msg_id_raw:
+                            try:
+                                _tg_api_post(token, "deleteMessage", {"chat_id": chat_id, "message_id": _msg_id_raw}, timeout=8)
+                            except Exception:
+                                pass
                     pending_msgs.append((chat_id, text))
 
             if max_uid > int(STATE["telegram_last_update_id"]):
@@ -8489,6 +9128,29 @@ def telegram_polling_worker():
                     continue
 
                 low_t = text.lower()
+                if STRONGBOX.is_enabled():
+                    if low_t.startswith(("/unlock", "/login")):
+                        parts_u = text.split()
+                        if len(parts_u) < 3:
+                            _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "🔐 Usage: /unlock <username> <password> [6-digit-2FA]\n(Your message is auto-deleted immediately.)"}, timeout=10)
+                            continue
+                        _u_tg, _p_tg = parts_u[1], parts_u[2]
+                        _c_tg = parts_u[3] if len(parts_u) >= 4 else ""
+                        _r_tg = STRONGBOX.authorize_telegram_chat(chat_id, _u_tg, _p_tg, totp_code=_c_tg)
+                        if _r_tg.get("ok"):
+                            if _r_tg.get("unsealed"):
+                                _after_strongbox_unseal_refresh()
+                            _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"🔓 Strongbox unlocked for {_r_tg.get('username')} (Telegram session valid 60m). Use /lock anytime."}, timeout=10)
+                        else:
+                            _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"🛑 Unlock failed: {_r_tg.get('error', 'Invalid credentials')}"}, timeout=10)
+                        continue
+                    if low_t in ("/lock", "/logout"):
+                        STRONGBOX.lock_vault()
+                        _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "🔒 Strongbox locked — all keys & memories sealed on disk."}, timeout=10)
+                        continue
+                    if not STRONGBOX.is_telegram_chat_authorized(chat_id):
+                        _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "🔒 AetherVault Strongbox is locked. Unlock in Studio Web UI or send: /unlock <username> <password> [2FA] (auto-deleted)."}, timeout=10)
+                        continue
                 if text.startswith("__ARGO_CB__:"):
                     _, mid_s, argo_cmd = text.split(":", 2)
                     mid_i = int(mid_s) if mid_s.isdigit() else 0
@@ -8991,17 +9653,28 @@ app = FastAPI(
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    tb = traceback.format_exc()
+    cid = avs_error_hub.normalize_correlation_id(
+        request.headers.get(avs_error_hub.CORRELATION_ID_HEADER.lower())
+        or avs_error_hub.get_correlation_id(create_if_missing=True)
+    )
+    tb = avs_error_hub.scrub_secrets(traceback.format_exc())
+    safe_exc = avs_error_hub.scrub_secrets(str(exc))
     STATE["last_debug"]["error"] = tb
-    err_card = format_predetermined_error("ERR_ENGINE_CRASH", str(exc))
+    err_card = format_predetermined_error(
+        "ERR_ENGINE_CRASH",
+        f"[{request.method} {request.url.path}] {type(exc).__name__}: {safe_exc}",
+        correlation_id=cid,
+    )
     STATE["generating"] = False
     set_step("Idle")
     return JSONResponse(
         status_code=200,
+        headers={avs_error_hub.CORRELATION_ID_HEADER: err_card["correlation_id"]},
         content={
-            "error": str(exc),
+            "error": safe_exc,
+            "correlation_id": err_card["correlation_id"],
             "issue": err_card,
-            "reply": f"⚠️ **[{err_card['code']}: {err_card['title']}]**\n{err_card['message']}\n💡 *Fix: {err_card['fix']}*"
+            "reply": f"⚠️ **[{err_card['code']}: {err_card['title']}]** (CID: `{err_card['correlation_id'][:8]}`)\n{err_card['message']}\n💡 *Fix: {err_card['fix']}*"
         }
     )
 
@@ -9009,6 +9682,21 @@ def _background_boot_sequence():
     try:
         cleanup_orphaned_temp_sessions()
         set_step("Initializing SQLite Memory Core & .temp_cache...")
+        if STRONGBOX.is_enabled() and not STRONGBOX.is_unlocked():
+            STATE["boot_ready"] = True
+            STATE["active_task_label"] = "Strongbox Locked"
+            _lan_ip_boot = get_local_lan_ip()
+            print(
+                "\n========================================================================\n"
+                f"  🔐 AetherVault Studio v{APP_VERSION} {APP_CODENAME} — STRONGBOX LOCKED\n"
+                f"  💻 Unlock on THIS PC       : http://127.0.0.1:{SERVER_PORT}\n"
+                f"  📱 Unlock on Phone / Wi-Fi : http://{_lan_ip_boot}:{SERVER_PORT}\n"
+                "  🛡️ Keys & SQLite Memory Core remain AES-256-GCM sealed until login.\n"
+                "========================================================================\n",
+                flush=True,
+            )
+            threading.Thread(target=telegram_polling_worker, daemon=True).start()
+            return
         print(f"[BOOT 1/4] Initializing SQLite Memory Core & Local Cache ({TEMP_SESSION_DIR.name})...", flush=True)
         init_db()
         _refresh_priority_cache_from_db()
@@ -9039,6 +9727,12 @@ def _background_boot_sequence():
         threading.Thread(target=idle_sleep_watchdog, daemon=True).start()
         threading.Thread(target=_memory_compactor_watchdog, daemon=True).start()
         threading.Thread(target=bluesky_polling_worker, daemon=True).start()
+        try:
+            _rec_jobs = JOB_QUEUE.resume_all_pending(background=True)
+            if _rec_jobs.get('recovered_count'):
+                print(f"[JOB QUEUE] Recovered & resumed {_rec_jobs['recovered_count']} interrupted job(s) from SQLite checkpoints.", flush=True)
+        except Exception:
+            pass
         def _quiet_startup_update_check():
             time.sleep(6.0)
             if STATE.get("offline_mode") or not bool(WORKSPACE_CFG.get("auto_check_updates", True)):
@@ -9136,35 +9830,73 @@ def is_allowed_lan_or_local_ip(ip_str: str) -> bool:
 async def lan_guard(request: Request, call_next):
     raw_ip = request.client.host if request.client else "127.0.0.1"
     hdr_map = {k.lower(): v for k, v in request.headers.items()}
-    remote_key = avs_rack.load_remote_api_key()
-    if remote_key:
-        ok_rem, code_rem, detail_rem = avs_rack.check_remote_bearer_auth(request.url.path, hdr_map, expected_key=remote_key)
-        if not ok_rem:
-            hdrs_401 = {"WWW-Authenticate": 'Basic realm="AetherVault Studio"'} if request.url.path.lower().startswith("/webdav") else {}
-            return JSONResponse(status_code=code_rem, content={"ok": False, "error": detail_rem}, headers=hdrs_401)
-    else:
-        eff_ip = avs_rack.resolve_effective_client_ip(raw_ip, hdr_map)
-        tok_hdr = request.headers.get("x-avs-token") or ""
-        ok_sec, code_sec, detail_sec = avs_security.check_request_security(
-            client_ip=eff_ip,
-            method=request.method,
-            path=request.url.path,
-            host_header=request.headers.get("host") or "",
-            origin_header=request.headers.get("origin") or "",
-            sec_fetch_site=request.headers.get("sec-fetch-site") or "",
-            avs_token_header=tok_hdr,
-            lan_ip=get_local_lan_ip(),
-        )
-        if not ok_sec:
-            return JSONResponse(status_code=code_sec, content={"ok": False, "error": detail_sec})
-        if avs_rack.is_aries_privileged_mutation(request.url.path, request.method) and (request.headers.get("origin") or request.headers.get("sec-fetch-site")):
-            if tok_hdr != avs_security.BOOT_SESSION_TOKEN:
-                return JSONResponse(status_code=403, content={"ok": False, "error": "Missing or invalid X-AVS-Token on privileged Aries route (reload Studio tab to refresh)."})
-    resp = await call_next(request)
-    for hk, hv in avs_security.SECURITY_RESPONSE_HEADERS.items():
-        if hk not in resp.headers:
-            resp.headers[hk] = hv
-    return resp
+    req_cid = avs_error_hub.normalize_correlation_id(hdr_map.get(avs_error_hub.CORRELATION_ID_HEADER.lower()))
+    cid_tok = avs_error_hub.set_correlation_id(req_cid)
+    try:
+        remote_key = avs_rack.load_remote_api_key()
+        if remote_key:
+            ok_rem, code_rem, detail_rem = avs_rack.check_remote_bearer_auth(request.url.path, hdr_map, expected_key=remote_key)
+            if not ok_rem:
+                hdrs_401 = {avs_error_hub.CORRELATION_ID_HEADER: req_cid}
+                if request.url.path.lower().startswith("/webdav"):
+                    hdrs_401["WWW-Authenticate"] = 'Basic realm="AetherVault Studio"'
+                return JSONResponse(status_code=code_rem, content={"ok": False, "error": detail_rem, "correlation_id": req_cid}, headers=hdrs_401)
+        else:
+            eff_ip = avs_rack.resolve_effective_client_ip(raw_ip, hdr_map)
+            tok_hdr = request.headers.get("x-avs-token") or ""
+            ok_sec, code_sec, detail_sec = avs_security.check_request_security(
+                client_ip=eff_ip,
+                method=request.method,
+                path=request.url.path,
+                host_header=request.headers.get("host") or "",
+                origin_header=request.headers.get("origin") or "",
+                sec_fetch_site=request.headers.get("sec-fetch-site") or "",
+                avs_token_header=tok_hdr,
+                lan_ip=get_local_lan_ip(),
+            )
+            if not ok_sec:
+                return JSONResponse(
+                    status_code=code_sec,
+                    content={"ok": False, "error": detail_sec, "correlation_id": req_cid},
+                    headers={avs_error_hub.CORRELATION_ID_HEADER: req_cid},
+                )
+            if avs_rack.is_aries_privileged_mutation(request.url.path, request.method) and (request.headers.get("origin") or request.headers.get("sec-fetch-site")):
+                if not secrets.compare_digest(str(tok_hdr or ""), avs_security.BOOT_SESSION_TOKEN):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"ok": False, "error": "Missing or invalid X-AVS-Token on privileged Aries route (reload Studio tab to refresh).", "correlation_id": req_cid},
+                        headers={avs_error_hub.CORRELATION_ID_HEADER: req_cid},
+                    )
+        if STRONGBOX.is_enabled():
+            _p_req = request.url.path or "/"
+            _sb_open_paths = {
+                "/", "/logo.svg", "/emblem.svg", "/manifest.webmanifest", "/health/live", "/heartbeat", "/api/auth/token",
+                "/api/strongbox/status", "/api/strongbox/login", "/api/strongbox/recover",
+                "/api/strongbox/inspect_vault",
+            }
+            _is_open = (_p_req in _sb_open_paths) or _p_req.startswith("/avs_ui/") or _p_req.startswith("/static/")
+            if not _is_open:
+                _sb_tok = request.cookies.get("avs_strongbox_session") or request.headers.get("x-avs-strongbox") or ""
+                if not STRONGBOX.verify_session_token(_sb_tok):
+                    return JSONResponse(
+                        status_code=423,
+                        headers={avs_error_hub.CORRELATION_ID_HEADER: req_cid},
+                        content={
+                            "ok": False,
+                            "strongbox_locked": True,
+                            "correlation_id": req_cid,
+                            "error": "AetherVault Strongbox is locked. Authenticate with your Username, Password (+ 2FA) to unlock.",
+                        },
+                    )
+                STRONGBOX.touch_activity()
+        resp = await call_next(request)
+        for hk, hv in avs_security.SECURITY_RESPONSE_HEADERS.items():
+            if hk not in resp.headers:
+                resp.headers[hk] = hv
+        resp.headers[avs_error_hub.CORRELATION_ID_HEADER] = req_cid
+        return resp
+    finally:
+        avs_error_hub.reset_correlation_id(cid_tok)
 
 @app.get("/heartbeat")
 def get_fast_heartbeat():
@@ -9184,9 +9916,11 @@ def get_fast_heartbeat():
         "download": STATE["download"],
         "speed_preset": WORKSPACE_CFG.get("speed_preset", "balanced"),
         "local_ctx_size": int(WORKSPACE_CFG.get("local_ctx_size") or 4096),
-        "ota_update_available": bool((STATE.get("ota_check") or {}).get("update_available", False)),
+        "ota_update_available": bool((STATE.get("ota_check") or {}).get("update_available", False) and not (STATE.get("ota_check") or {}).get("local_ahead", False)),
         "ota_remote_version": str((STATE.get("ota_check") or {}).get("remote_version") or ""),
         "ota_total_changes": int((STATE.get("ota_check") or {}).get("total_changes") or 0),
+        "strongbox_enabled": STRONGBOX.is_enabled(),
+        "strongbox_locked": not STRONGBOX.is_unlocked(),
         "server_time": time.strftime("%H:%M:%S"),
     }
 
@@ -9238,7 +9972,7 @@ def get_status():
         "api_templates": API_PROVIDER_TEMPLATES,
         "telegram_status": STATE["telegram_status"],
         "ota_check": STATE.get("ota_check"),
-        "chromium_browser": (lambda _wv, _p, _c: {"pywebview_installed": _wv, "portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_wv or _p[0] or _c[0]), "name": (_c[1] or _p[1] or ("Native pywebview" if _wv else "Default Browser")), "launch_mode": WORKSPACE_CFG.get("launch_mode", "app"), "client_engine": WORKSPACE_CFG.get("client_engine", "system_chromium"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.is_pywebview_installed(), avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
+        "chromium_browser": (lambda _wv, _p, _c: {"pywebview_installed": _wv, "portable_installed": bool(_p[0]), "portable_label": _p[1], "found": bool(_wv or _p[0] or _c[0]), "name": (_c[1] or _p[1] or ("Native pywebview" if _wv else "Default Browser")), "launch_mode": WORKSPACE_CFG.get("launch_mode", "browser"), "client_engine": WORKSPACE_CFG.get("client_engine", "default_browser"), "background_daemon": bool(WORKSPACE_CFG.get("background_daemon", True))})(avs_platform.is_pywebview_installed(), avs_platform.find_portable_chromium(BASE_DIR), avs_platform.detect_chromium_browser(BASE_DIR)),
         "context_crusher_stats": avs_crusher.get_stats(),
         "telegram_detected_chat_id": STATE.get("telegram_detected_chat_id", ""),
         "telegram_sticker_capture": STATE.get("telegram_sticker_capture_mood", ""),
@@ -9271,17 +10005,23 @@ def get_status():
         "glossary_top": PRIORITY_CACHE["glossary_top_words"][:15],
         "allowed_roots": STATE["allowed_pc_roots"],
         "packages": check_packages_status(),
+        "sqlite_wal": avs_sqlite_wal.get_wal_health(DB_PATH),
+        "portable_paths": avs_portable_paths.get_portability_report(BASE_DIR),
+        "hardware_circuit_breaker": avs_hw._GPU_POLLER.get_breaker_status(),
+        "vram_preflight": STATE.get("last_vram_preflight"),
+        "job_queue": JOB_QUEUE.summary(),
         "predetermined_errors": PREDETERMINED_ERRORS,
         "debug": STATE["last_debug"]
     }
 
 @app.post("/stop_generation")
 def stop_generation():
-    """Real-time Stop Button endpoint! Immediately signals the active token loop to halt cleanly."""
+    """Real-time Stop Button endpoint! Immediately aborts open provider sockets/local GPU streams (< 100 ms) and flags partial turn."""
     STATE["stop_requested"] = True
+    aborted_streams = avs_provider_adapter.abort_active_streams()
     format_predetermined_error("ERR_USER_STOPPED")
     set_step("⏹️ Stop requested by user...")
-    return {"ok": True, "stopped": True}
+    return {"ok": True, "stopped": True, "aborted_streams": aborted_streams}
 
 
 def _check_mcp_auth(request: Request):
@@ -9292,7 +10032,7 @@ def _check_mcp_auth(request: Request):
     x_tok = (request.headers.get("X-MCP-Token") or "").strip()
     q_tok = (request.query_params.get("token") or "").strip()
     token = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else (x_tok or q_tok)
-    if token != expected:
+    if not secrets.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Invalid or missing MCP authentication token.")
 
 MCP_TOOL_DEFINITIONS = [
@@ -9373,25 +10113,59 @@ def run_lore_safe_spellcheck(text: str, lang: str = "auto") -> dict:
 
 @app.get("/api/lang/status")
 def api_lang_status():
-    caps = avs_lang.get_language_capabilities(model_dir=MODEL_DIR, locales_dir=LOCALES_DIR)
+    caps = avs_lang.get_language_capabilities(model_dir=MODEL_DIR, locales_dir=LOCALES_DIR, custom_locales_dir=CUSTOM_LOCALES_DIR)
     caps.update({
         "ui_language": WORKSPACE_CFG.get("ui_language", "en"),
         "speech_locale": WORKSPACE_CFG.get("speech_locale", "en-US"),
         "spellcheck_enabled": bool(WORKSPACE_CFG.get("spellcheck_enabled", True)),
         "translate_bridge_mode": WORKSPACE_CFG.get("translate_bridge_mode", "native"),
+        "languagetool_url": str(WORKSPACE_CFG.get("languagetool_url") or ""),
+        "custom_dictionary_count": len(avs_lang.load_custom_dictionary(BASE_DIR)),
         "lore_whitelist_size": len(_collect_lore_whitelist_words()),
     })
     return caps
 
+@app.get("/api/lang/locales")
+def api_list_locales():
+    return {
+        "ok": True,
+        "active": str(WORKSPACE_CFG.get("ui_language") or "en"),
+        "locales": avs_lang.list_available_locales(LOCALES_DIR, CUSTOM_LOCALES_DIR),
+    }
+
+@app.get("/api/lang/template")
+def api_export_locale_template(code: str = "pt"):
+    return avs_lang.export_locale_template(LOCALES_DIR, target_code=code)
+
 @app.get("/api/lang/locale/{lang_code}")
 def api_get_locale_pack(lang_code: str):
-    return avs_lang.load_locale_pack(LOCALES_DIR, lang_code)
+    return avs_lang.load_locale_pack(LOCALES_DIR, lang_code, custom_locales_dir=CUSTOM_LOCALES_DIR)
 
 @app.post("/api/lang/spellcheck")
 def api_lang_spellcheck(payload: dict):
     txt = str(payload.get("text") or "")
     lang = str(payload.get("lang") or "auto")
     return run_lore_safe_spellcheck(txt, lang=lang)
+
+@app.post("/api/lang/proofread")
+def api_lang_proofread(payload: dict):
+    p = payload or {}
+    txt = str(p.get("text") or "")
+    lang = str(p.get("lang") or WORKSPACE_CFG.get("ui_language") or "auto")
+    lt_url = str(p.get("languagetool_url") if p.get("languagetool_url") is not None else (WORKSPACE_CFG.get("languagetool_url") or "")).strip()
+    return avs_lang.proofread_text(
+        txt,
+        lang=lang,
+        custom_words=_collect_lore_whitelist_words(),
+        base_dir=BASE_DIR,
+        languagetool_url=lt_url,
+        offline_mode=bool(STATE.get("offline_mode", False)),
+    )
+
+@app.post("/api/lang/dictionary/add")
+def api_lang_dictionary_add(payload: dict):
+    word = str((payload or {}).get("word") or "").strip()
+    return avs_lang.add_custom_dictionary_word(BASE_DIR, word)
 
 @app.post("/api/lang/translate")
 def api_lang_translate(payload: dict):
@@ -9637,9 +10411,8 @@ def api_terminal_exec(payload: dict):
             "  /wings [active|plugins|smoke] Full-stack self-check (tools, plugins, API, VRAM & smoke.py)\n"
             "  /gpu                      Perch Vulkan DLL, AMD VRAM fix & 3-Tier Memory status\n"
             "  /cooldown on|off          Unload & close VRAM right after every reply\n"
-            "  /council <topic>          Run the 5-Agent Council (also /parliament <topic>)\n"
             "  /<codename> [args]        Execute any enabled custom tool by codename or tag (or /tool <name> [args])\n"
-            "  /plugins [reload]         List, reload, or toggle Aries custom_tools/ (shows @tag & /codename)\n"
+            "  /plugins [reload]         List, reload, or toggle Aries custom_tools/ (shows @tag & /codename)\n"            "  /themes [reload]          List or rescan stock & custom_themes/ Theme Engine packs\n"            "  /modes [reload]           List or rescan stock & custom_modes/ workspace modes\n"
             "  /rack | /dlna | /webdav   Headless rack probes, Roku DLNA Drop & WebDAV\n"
             "  /vibe [on|off|reset]      Opt-in Roleplay Vibe state inspector\n"
             "  /sh <shell_cmd>           Run host shell command (requires Full PC trust)"
@@ -9736,6 +10509,16 @@ def api_terminal_exec(payload: dict):
         else:
             out_w = run_tool_gauntlet_compact(include_active=False)
         return {"ok": True, "output": out_w}
+    if cmd == "/modes":
+        mm = _get_mode_manager()
+        mm.reload()
+        m_rows = [f"  - {m['id']} ({m['icon']} {m['name']} | base={m['base_engine']} | temp={m['temperature']} | {m['source']})" for m in mm.list_public()]
+        return {"ok": True, "output": f"[MODES v{APP_VERSION}] Active: {WORKSPACE_CFG.get('workspace_mode', 'assistant')} | {len(m_rows)} loaded\n" + "\n".join(m_rows)}
+    if cmd == "/themes":
+        tm = _get_theme_manager()
+        tm.reload()
+        t_rows = [f"  - {t['id']} ({t['icon']} {t['name']} | {t['source']}{' | CSS' if t.get('css') else ''})" for t in tm.list_public()]
+        return {"ok": True, "output": f"[THEMES v{APP_VERSION}] {len(t_rows)} loaded ({len(tm.errors)} error(s))\n" + "\n".join(t_rows)}
     if cmd == "/plugins":
         a_low = arg.lower()
         if a_low in ("reload", "rescan"):
@@ -9908,6 +10691,7 @@ def api_terminal_exec(payload: dict):
         _res_t = _rt_t.invoke_tool(_hit_t["tool"], _args_t, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
         if _res_t.ok:
             return {"ok": True, "output": f"[TOOL {_hit_t['tool']}{(' · ' + _hit_t['codename']) if _hit_t.get('codename') else ''}]\n{str(_res_t.summary or _res_t.data or '(done)')}"}
+        record_unified_error(f"plugin:{_hit_t['tool']}", str(_res_t.error or "Execution failed"), code="ERR-20", title=f"Plugin Command Failed ({_hit_t['tool']})")
         return {"ok": False, "output": f"[TOOL ERROR · {_hit_t['tool']}] {_res_t.error or 'Execution failed'}"}
     if cmd.startswith("/") and len(cmd) > 1:
         _rt_d = _get_plugin_runtime()
@@ -9917,16 +10701,13 @@ def api_terminal_exec(payload: dict):
             _res_d = _rt_d.invoke_tool(_hit_d["tool"], _args_d, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
             if _res_d.ok:
                 return {"ok": True, "output": f"[{cmd}{(' · ' + _hit_d['codename']) if _hit_d.get('codename') else ''} -> {_hit_d['tool']}]\n{str(_res_d.summary or _res_d.data or '(done)')}"}
+            record_unified_error(f"plugin:{_hit_d['tool']}", str(_res_d.error or "Execution failed"), code="ERR-20", title=f"Plugin Slash Command Failed ({cmd})")
             return {"ok": False, "output": f"[{cmd} ERROR] {_res_d.error or 'Execution failed'}"}
     return {"ok": False, "output": f"Unknown command '{cmd}'. Type /help for available commands."}
 
-OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes"}
-OTA_ROOT_FILES = {
-    "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf", "README.md", "manifest.json",
-    ".gitattributes", "Launch.bat", "Launch.sh", "manager.py"
-}
-OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/")
+OTA_TEXT_EXTS = avs_updater.OTA_TEXT_EXTS
+OTA_ROOT_FILES = avs_updater.OTA_ROOT_FILES
+OTA_MANAGED_PREFIXES = avs_updater.OTA_MANAGED_PREFIXES
 
 
 def _is_managed_ota_path(rel_path: str) -> bool:
@@ -10239,8 +11020,7 @@ def api_system_restart():
         try:
             if "DLNA_SERVER" in globals():
                 DLNA_SERVER.stop()
-            with get_db() as conn:
-                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            avs_sqlite_wal.wal_checkpoint_truncate(DB_PATH, reason="system_restart")
         except Exception:
             pass
         env = os.environ.copy()
@@ -10399,7 +11179,11 @@ def api_hf_inspect(repo: str = ""):
 @app.get("/api/custom_tools")
 def api_list_custom_tools(reload: int = 1):
     rt = _get_plugin_runtime()
-    plugins = reload_custom_tools() if (reload or not rt.manifest) else rt.manifest
+    if reload or not rt.manifest:
+        plugins = reload_custom_tools()
+    else:
+        rt.sync_if_changed()
+        plugins = rt.manifest
     return {"ok": True, "plugins": plugins, "counts": rt.summary_counts()}
 
 @app.post("/api/custom_tools/{plugin_name}/toggle")
@@ -10433,11 +11217,53 @@ def api_save_custom_tool_config(plugin_name: str, payload: dict):
     masked = rt.save_plugin_config(plugin_name, vals)
     return {"ok": True, "plugin": plugin_name, "values": masked}
 
+def _resolve_custom_tool_file(plugin_name: str) -> Optional[Path]:
+    """Resolves a Python or Polyglot custom tool file safely inside CUSTOM_TOOLS_DIR."""
+    rt = _get_plugin_runtime()
+    rt.sync_if_changed()
+    root_res = CUSTOM_TOOLS_DIR.resolve()
+    entry = rt.manifest.get(plugin_name) or {}
+    fname = str(entry.get("file") or "").strip()
+    if fname:
+        cand = (CUSTOM_TOOLS_DIR / Path(fname).name).resolve()
+        if root_res in cand.parents and cand.exists() and cand.is_file() and not cand.is_symlink():
+            return cand
+    raw = Path(str(plugin_name or "")).name
+    if raw and not raw.startswith("_"):
+        cand_direct = (CUSTOM_TOOLS_DIR / raw).resolve()
+        if root_res in cand_direct.parents and cand_direct.exists() and cand_direct.is_file() and not cand_direct.is_symlink():
+            return cand_direct
+    safe = re.sub(r"[^a-zA-Z0-9_]", "_", str(plugin_name or "")).strip("_")
+    if not safe or safe.startswith("_"):
+        return None
+    for ext in (".py",) + tuple(avs_tool_sdk.POLYGLOT_EXT_DEFAULTS.keys()):
+        cand = (CUSTOM_TOOLS_DIR / f"{safe}{ext}").resolve()
+        if root_res in cand.parents and cand.exists() and cand.is_file() and not cand.is_symlink():
+            return cand
+    return None
+
+
 @app.post("/api/custom_tools/{plugin_name}/test")
 def api_test_custom_tool(plugin_name: str):
-    safe = re.sub(r"[^a-zA-Z0-9_]", "_", plugin_name).strip("_")
-    target = CUSTOM_TOOLS_DIR / f"{safe}.py"
-    return avs_tool_sdk.verify_plugin_file(target, timeout_sec=20.0)
+    target = _resolve_custom_tool_file(plugin_name)
+    if target is None:
+        return {"ok": False, "file": plugin_name, "error": f"Plugin file for '{plugin_name}' not found."}
+    if target.suffix.lower() == ".py":
+        return avs_tool_sdk.verify_plugin_file(target, timeout_sec=20.0)
+    hdr = avs_tool_sdk.parse_polyglot_header(target)
+    if not hdr:
+        return {"ok": False, "file": target.name, "error": f"Missing or invalid AVS_TOOL_START JSON header in '{target.name}'."}
+    argv = avs_tool_sdk.resolve_polyglot_interpreter(target, preferred=str(hdr.get("interpreter") or ""))
+    sh_rep = avs_script_shield.scan_asset_file(target, asset_kind="tool", base_dir=BASE_DIR)
+    if not argv:
+        return {"ok": False, "file": target.name, "error": f"Interpreter not found on PATH for '{target.name}'."}
+    if sh_rep.get("quarantined"):
+        return {"ok": False, "file": target.name, "error": f"Quarantined by Aries Script Shield ({sh_rep.get('risk_level')} risk)."}
+    return {
+        "ok": True,
+        "file": target.name,
+        "output": f"PASS (Polyglot {hdr.get('interpreter') or target.suffix.lstrip('.')}) · Tag: @{hdr.get('tag') or target.stem} · Shield: {sh_rep.get('risk_level')}",
+    }
 
 @app.post("/api/custom_tools/create")
 def api_create_custom_tool(payload: dict):
@@ -10446,7 +11272,617 @@ def api_create_custom_tool(payload: dict):
         str(payload.get("code") or ""),
         str(payload.get("test_code") or ""),
     )
-    return {"ok": "PASSED sandbox test" in msg, "message": msg, "plugins": CUSTOM_PLUGINS_MANIFEST}
+    ok_flag = ("PASSED Aries Script Shield" in msg) or ("PASSED sandbox test" in msg)
+    return {"ok": ok_flag, "message": msg, "plugins": CUSTOM_PLUGINS_MANIFEST}
+
+
+@app.get("/api/themes")
+def api_list_themes(reload: int = 1):
+    tm = _get_theme_manager()
+    if reload:
+        tm.reload()
+    else:
+        tm.sync_if_changed()
+    items = tm.list_public()
+    return {
+        "ok": True,
+        "themes": items,
+        "errors": dict(tm.errors),
+        "custom_dir": str(tm.custom_dir),
+    }
+
+
+@app.post("/api/themes/export")
+def api_export_custom_theme(payload: dict):
+    tm = _get_theme_manager()
+    p = payload or {}
+    name = str(p.get("name") or "").strip()
+    if not name:
+        return {"ok": False, "error": "Please enter a theme name."}
+    colors = p.get("colors") if isinstance(p.get("colors"), dict) else dict(WORKSPACE_CFG.get("theme_colors") or THEME_PRESETS_BACKEND["aether_violet"])
+    try:
+        return tm.export_custom_theme(
+            name=name,
+            colors=colors,
+            tagline=str(p.get("tagline") or "Custom theme exported from AetherVault Studio"),
+            author=str(p.get("author") or WORKSPACE_CFG.get("user_name") or "Local Creator"),
+            icon=str(p.get("icon") or "🎨"),
+            custom_css=str(p.get("custom_css") or ""),
+            theme_id=str(p.get("id") or ""),
+            preview_gradient=str(p.get("preview_gradient") or ""),
+            preview_text_color=str(p.get("preview_text_color") or ""),
+            preview_border=str(p.get("preview_border") or ""),
+        )
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.delete("/api/themes/{theme_id}")
+def api_delete_custom_theme(theme_id: str):
+    return _get_theme_manager().delete_custom_theme(theme_id)
+
+
+@app.get("/api/aocc")
+def api_get_aocc_guide():
+    aocc_p = CODE_DIR / "AOCC.md"
+    txt = aocc_p.read_text(encoding="utf-8", errors="replace") if aocc_p.exists() else ""
+    return {"ok": bool(txt), "license": "MIT", "path": "AOCC.md", "content": txt}
+
+
+@app.get("/api/modes")
+def api_list_modes(reload: int = 1):
+    mm = _get_mode_manager()
+    if reload:
+        mm.reload()
+    else:
+        mm.sync_if_changed()
+    return {
+        "ok": True,
+        "active": WORKSPACE_CFG.get("workspace_mode", "assistant"),
+        "modes": mm.list_public(),
+        "errors": dict(mm.errors),
+        "custom_dir": str(mm.custom_dir),
+    }
+
+
+@app.post("/api/modes/save")
+def api_save_custom_mode(payload: dict):
+    try:
+        return _get_mode_manager().save_custom_mode(payload or {})
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.delete("/api/modes/{mode_id}")
+def api_delete_custom_mode(mode_id: str):
+    res = _get_mode_manager().delete_custom_mode(mode_id)
+    if res.get("ok") and WORKSPACE_CFG.get("workspace_mode") == res.get("deleted"):
+        WORKSPACE_CFG["workspace_mode"] = "assistant"
+        STATE["workspace_mode"] = "assistant"
+        save_workspace_config(WORKSPACE_CFG)
+    return res
+
+
+@app.post("/api/custom_tools/{plugin_name}/shield")
+def api_shield_custom_tool(plugin_name: str, payload: Optional[dict] = Body(default=None)):
+    p = payload or {}
+    rt = _get_plugin_runtime()
+    rt.sync_if_changed()
+    entry = rt.manifest.get(plugin_name) or {}
+    fname = str(entry.get("file") or "")
+    target = (CUSTOM_TOOLS_DIR / fname).resolve() if fname else (CUSTOM_TOOLS_DIR / f"{re.sub(r'[^a-zA-Z0-9_]', '_', plugin_name).strip('_')}.py").resolve()
+    if CUSTOM_TOOLS_DIR.resolve() not in target.parents or not target.exists():
+        return {"ok": False, "error": f"Script for '{plugin_name}' not found."}
+    rep = avs_script_shield.scan_asset_file(target, asset_kind="tool", base_dir=BASE_DIR)
+    out = {"ok": True, "shield": rep}
+    if bool(p.get("virustotal", False)):
+        vt_key = str(_read_service_secrets_from_vault().get("virustotal_api_key") or "").strip()
+        out["virustotal"] = avs_script_shield.check_virustotal_hash(
+            target, api_key=vt_key, base_dir=BASE_DIR, offline_mode=bool(STATE.get("offline_mode"))
+        )
+    if bool(p.get("av_handoff", False)):
+        custom_av = str(WORKSPACE_CFG.get("custom_av_scanner_path") or "").strip()
+        out["av_handoff"] = avs_script_shield.dispatch_local_av_handoff(target, custom_av_path=custom_av, launch_gui=True)
+    return out
+
+
+@app.post("/api/custom_tools/{plugin_name}/trust")
+def api_trust_custom_tool(plugin_name: str, payload: Optional[dict] = Body(default=None)):
+    p = payload or {}
+    rt = _get_plugin_runtime()
+    entry = rt.manifest.get(plugin_name) or {}
+    fname = str(entry.get("file") or f"{re.sub(r'[^a-zA-Z0-9_]', '_', plugin_name).strip('_')}.py")
+    target = (CUSTOM_TOOLS_DIR / fname).resolve()
+    if CUSTOM_TOOLS_DIR.resolve() not in target.parents or not target.exists():
+        return {"ok": False, "error": f"Script '{fname}' not found."}
+    if bool(p.get("approve", True)):
+        res = avs_script_shield.approve_script_hash(BASE_DIR, target, note=str(p.get("note") or "Approved via Toolbox UI"))
+    else:
+        res = avs_script_shield.revoke_script_hash(BASE_DIR, fname)
+    plugins = reload_custom_tools()
+    return {**res, "plugins": plugins}
+
+
+@app.post("/api/custom_tools/{plugin_name}/install_deps")
+def api_install_plugin_deps(plugin_name: str):
+    rt = _get_plugin_runtime()
+    entry = rt.manifest.get(plugin_name) or {}
+    pkgs = list(entry.get("missing_deps") or entry.get("pip_requires") or [])
+    safe_pkgs = [re.sub(r"[^a-zA-Z0-9_.\-\[\]>=<]", "", str(x)).strip() for x in pkgs if str(x).strip()]
+    if not safe_pkgs:
+        return {"ok": True, "message": "All declared PIP_REQUIRES dependencies are already installed."}
+    if STATE.get("offline_mode"):
+        return {"ok": False, "error": "Offline Mode is ON — disable Offline Mode to pip install dependencies."}
+    try:
+        pip_env = os.environ.copy()
+        pip_cache = TEMP_SESSION_DIR / "pip_cache"
+        pip_cache.mkdir(parents=True, exist_ok=True)
+        pip_env["PIP_CACHE_DIR"] = str(pip_cache)
+        proc = subprocess.run([sys.executable, "-m", "pip", "install"] + safe_pkgs, env=pip_env, capture_output=True, text=True, timeout=180)
+        ok_p = (proc.returncode == 0)
+        plugins = reload_custom_tools()
+        return {
+            "ok": ok_p,
+            "packages": safe_pkgs,
+            "message": f"Installed {', '.join(safe_pkgs)}" if ok_p else f"pip exited {proc.returncode}: {(proc.stderr or proc.stdout)[-400:]}",
+            "plugins": plugins,
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/shield/scan_all")
+def api_shield_scan_all(payload: Optional[dict] = Body(default=None)):
+    p = payload or {}
+    use_vt = bool(p.get("virustotal", False))
+    vt_key = str(_read_service_secrets_from_vault().get("virustotal_api_key") or "").strip() if use_vt else ""
+    results = []
+    vt_calls = 0
+
+    def _scan_one(fpath: Path, kind: str):
+        nonlocal vt_calls
+        rep = avs_script_shield.scan_asset_file(fpath, asset_kind=kind, base_dir=BASE_DIR)
+        if use_vt and vt_key and vt_calls < 4 and not rep.get("whitelisted"):
+            rep["virustotal"] = avs_script_shield.check_virustotal_hash(fpath, vt_key, base_dir=BASE_DIR, offline_mode=bool(STATE.get("offline_mode")))
+            vt_calls += 1
+        results.append(rep)
+
+    if CUSTOM_TOOLS_DIR.exists():
+        for f in sorted(CUSTOM_TOOLS_DIR.iterdir()):
+            if f.is_file() and not f.is_symlink() and not f.name.startswith("_") and (f.suffix.lower() == ".py" or f.suffix.lower() in avs_tool_sdk.POLYGLOT_EXT_DEFAULTS):
+                _scan_one(f, "tool")
+    if CUSTOM_THEMES_DIR.exists():
+        for f in sorted(CUSTOM_THEMES_DIR.rglob("*")):
+            if f.is_file() and not f.is_symlink() and f.suffix.lower() in (".json", ".css"):
+                if not any(part.startswith("_") or part.startswith(".") for part in f.relative_to(CUSTOM_THEMES_DIR).parts):
+                    _scan_one(f, "theme")
+    if CUSTOM_MODES_DIR.exists():
+        for f in sorted(CUSTOM_MODES_DIR.glob("*.json")):
+            if f.is_file() and not f.is_symlink() and not f.name.startswith("_"):
+                _scan_one(f, "mode")
+
+    tdb = avs_script_shield.load_threat_db(BASE_DIR)
+    av_info = avs_script_shield.detect_local_av_tools(str(WORKSPACE_CFG.get("custom_av_scanner_path") or ""))
+    return {
+        "ok": True,
+        "scanned": len(results),
+        "quarantined": sum(1 for r in results if r.get("quarantined")),
+        "whitelisted": sum(1 for r in results if r.get("whitelisted")),
+        "threat_db": {"updated_at": tdb.get("updated_at", "never"), "count": len(tdb.get("hashes") or {})},
+        "vt_cache": avs_script_shield.get_virustotal_cache_status(BASE_DIR),
+        "local_av": av_info,
+        "results": results,
+    }
+
+
+@app.post("/api/shield/update_db")
+def api_shield_update_threat_db():
+    return avs_script_shield.update_local_threat_db(BASE_DIR, offline_mode=bool(STATE.get("offline_mode")))
+
+
+@app.get("/api/shield/vt_status")
+def api_shield_vt_status():
+    return avs_script_shield.get_virustotal_cache_status(BASE_DIR)
+
+
+@app.post("/api/shield/vt_drain")
+def api_shield_vt_drain(payload: Optional[dict] = Body(default=None)):
+    p = payload or {}
+    vt_key = str(_read_service_secrets_from_vault().get("virustotal_api_key") or "").strip()
+    max_items = max(1, min(20, int(p.get("max_items") or 4)))
+    return avs_script_shield.drain_virustotal_queue(
+        BASE_DIR,
+        vt_key,
+        offline_mode=bool(STATE.get("offline_mode")),
+        max_items=max_items,
+    )
+
+
+@app.post("/api/shield/detonate")
+def api_shield_detonate(payload: dict):
+    """Runs Static Aries Script Shield + Contained Behavioral Detonation + optional BYOK VirusTotal Hash Lookup."""
+    p = payload or {}
+    use_vt = bool(p.get("virustotal", False))
+    vt_key = str(_read_service_secrets_from_vault().get("virustotal_api_key") or "").strip() if use_vt else ""
+    rel = str(p.get("path") or "").replace(chr(92), "/").lstrip("/")
+    code_s = str(p.get("code") or "")
+    tout = float(p.get("timeout") or 6.0)
+    if rel:
+        if ".." in rel or not any(rel.startswith(pr) for pr in ("custom_tools/", "custom_themes/", "custom_modes/")):
+            return {"ok": False, "error": "Only files inside custom_tools/, custom_themes/, or custom_modes/ can be detonated."}
+        target = (BASE_DIR / rel).resolve()
+        if BASE_DIR.resolve() not in target.parents or not target.exists():
+            return {"ok": False, "error": f"File not found: {rel}"}
+        return avs_sandbox_lab.detonate_and_analyze(BASE_DIR, file_path=target, virustotal_api_key=vt_key, offline_mode=bool(STATE.get("offline_mode")), timeout_sec=tout)
+    if code_s.strip():
+        return avs_sandbox_lab.detonate_and_analyze(BASE_DIR, code_str=code_s, virustotal_api_key=vt_key, offline_mode=bool(STATE.get("offline_mode")), timeout_sec=tout)
+    return {"ok": False, "error": "Provide 'path' or 'code' to detonate & analyze."}
+
+
+@app.post("/api/shield/av_handoff")
+def api_shield_av_handoff(payload: dict):
+    p = payload or {}
+    rel = str(p.get("path") or "").replace(chr(92), "/").lstrip("/")
+    if not rel or ".." in rel or not any(rel.startswith(pr) for pr in ("custom_tools/", "custom_themes/", "custom_modes/")):
+        return {"ok": False, "error": "Only files inside custom_tools/, custom_themes/, or custom_modes/ can be handed off."}
+    target = (BASE_DIR / rel).resolve()
+    if BASE_DIR.resolve() not in target.parents or not target.exists():
+        return {"ok": False, "error": f"File not found: {rel}"}
+    custom_av = str(WORKSPACE_CFG.get("custom_av_scanner_path") or "").strip()
+    return avs_script_shield.dispatch_local_av_handoff(target, custom_av_path=custom_av, launch_gui=True)
+
+
+@app.get("/api/byok/credentials")
+def api_get_byok_credentials():
+    sec = _read_service_secrets_from_vault()
+    vault = load_api_vault()
+    sp = WORKSPACE_CFG.get("spotify") or {}
+    bs = WORKSPACE_CFG.get("bluesky") or {}
+    cs = WORKSPACE_CFG.get("cloud_sync") or {}
+    tg = WORKSPACE_CFG.get("telegram") or {}
+    p_sec_map = vault.get("plugin_secrets") if isinstance(vault.get("plugin_secrets"), dict) else {}
+    plugin_secrets_summary = []
+    for pname, kv in sorted(p_sec_map.items()):
+        if isinstance(kv, dict):
+            for k, v in kv.items():
+                if str(v or "").strip():
+                    plugin_secrets_summary.append({"plugin": pname, "key": k, "masked": mask_api_key(str(v))})
+
+    def _entry(sec_key: str) -> dict:
+        v = str(sec.get(sec_key) or "").strip()
+        return {"configured": bool(v), "masked": mask_api_key(v) if v else ""}
+
+    return {
+        "ok": True,
+        "vault_file": "api_keys_vault.json",
+        "workspace_config_secret_free": True,
+        "custom_av_scanner_path": str(WORKSPACE_CFG.get("custom_av_scanner_path") or ""),
+        "services": {
+            "spotify": {
+                "client_id": str(sp.get("client_id") or ""),
+                "redirect_uri": str(sp.get("redirect_uri") or "http://127.0.0.1:8000/spotify_callback").replace("http://localhost:", "http://127.0.0.1:"),
+                "client_secret": _entry("spotify_client_secret"),
+            },
+            "telegram": {"enabled": bool(tg.get("enabled", False)), "chat_id": str(tg.get("chat_id") or ""), "bot_token": _entry("telegram_bot_token")},
+            "bluesky": {"enabled": bool(bs.get("enabled", False)), "handle": str(bs.get("handle") or ""), "app_password": _entry("bluesky_app_password")},
+            "brave_search": {"api_key": _entry("brave_api_key")},
+            "virustotal": {"api_key": _entry("virustotal_api_key")},
+            "cloud_sync": {
+                "webdav_url": str(cs.get("webdav_url") or ""),
+                "webdav_user": str(cs.get("webdav_user") or ""),
+                "webdav_password": _entry("webdav_password"),
+                "gdrive_api_key": _entry("gdrive_api_key"),
+                "gdrive_access_token": _entry("gdrive_access_token"),
+            },
+            "github_ota": {"repo": str(WORKSPACE_CFG.get("github_repo") or "EnZeeeRu/AetherVault-Studio"), "token": _entry("github_token")},
+            "mcp": {"token": _entry("mcp_token")},
+        },
+        "plugin_secrets": plugin_secrets_summary,
+    }
+
+
+@app.post("/api/byok/credentials")
+def api_save_byok_credentials(payload: dict):
+    p = payload or {}
+    sec_updates: dict = {}
+    for k in (
+        "spotify_client_secret", "telegram_bot_token", "bluesky_app_password",
+        "brave_api_key", "virustotal_api_key", "webdav_password",
+        "gdrive_api_key", "gdrive_access_token", "github_token", "mcp_token",
+    ):
+        if k in p:
+            val = str(p.get(k) or "").strip()
+            if val == "__CLEAR__":
+                sec_updates[k] = ""
+            elif val:
+                sec_updates[k] = val
+    if sec_updates:
+        _write_service_secrets_to_vault(sec_updates)
+    if "spotify_client_id" in p:
+        WORKSPACE_CFG.setdefault("spotify", {})["client_id"] = str(p.get("spotify_client_id") or "").strip()
+    if "spotify_redirect_uri" in p:
+        ru = str(p.get("spotify_redirect_uri") or "http://127.0.0.1:8000/spotify_callback").strip()
+        WORKSPACE_CFG.setdefault("spotify", {})["redirect_uri"] = ru.replace("http://localhost:", "http://127.0.0.1:")
+    if "bluesky_handle" in p:
+        WORKSPACE_CFG.setdefault("bluesky", {})["handle"] = str(p.get("bluesky_handle") or "").strip()
+    if "webdav_url" in p:
+        WORKSPACE_CFG.setdefault("cloud_sync", {})["webdav_url"] = str(p.get("webdav_url") or "").strip()
+    if "webdav_user" in p:
+        WORKSPACE_CFG.setdefault("cloud_sync", {})["webdav_user"] = str(p.get("webdav_user") or "").strip()
+    if "custom_av_scanner_path" in p:
+        WORKSPACE_CFG["custom_av_scanner_path"] = str(p.get("custom_av_scanner_path") or "").strip()
+    save_workspace_config(WORKSPACE_CFG)
+    return api_get_byok_credentials()
+
+
+@app.post("/api/modpack/export")
+def api_export_modpack(payload: dict):
+    p = payload or {}
+    res = avs_modpack.export_modpack_bytes(
+        BASE_DIR,
+        name=str(p.get("name") or "AetherVault Mod Pack"),
+        author=str(p.get("author") or WORKSPACE_CFG.get("user_name") or "Local Creator"),
+        description=str(p.get("description") or ""),
+        tools=list(p.get("tools") or []),
+        themes=list(p.get("themes") or []),
+        modes=list(p.get("modes") or []),
+    )
+    if not res.get("ok"):
+        return JSONResponse(status_code=400, content={"ok": False, "error": res.get("error") or "Nothing selected."})
+    return Response(
+        content=res["bytes"],
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{res["filename"]}"'},
+    )
+
+
+@app.post("/api/modpack/inspect")
+async def api_inspect_modpack(file: UploadFile = File(...)):
+    raw = await file.read()
+    return avs_modpack.inspect_modpack_bytes(raw, BASE_DIR)
+
+
+@app.post("/api/modpack/install")
+async def api_install_modpack(file: UploadFile = File(...), approve_escalation: str = Form(default="0")):
+    raw = await file.read()
+    allow_esc = str(approve_escalation or "").strip().lower() in ("1", "true", "yes", "on")
+    res = avs_modpack.install_modpack_bytes(raw, BASE_DIR, approve_capability_escalation=allow_esc)
+    if res.get("ok"):
+        reload_custom_tools()
+        _get_theme_manager().reload()
+        _get_mode_manager().reload()
+    elif res.get("reapproval_required"):
+        reload_custom_tools()
+    return res
+
+
+@app.get("/api/models/overview")
+def api_models_overview():
+    gpu_vram_gb = 0.0
+    ram_total_gb = 0.0
+    ram_free_gb = 0.0
+    try:
+        sp_s = avs_hw.get_cached_static_specs() or {}
+        ram_d = sp_s.get("ram") or {}
+        ram_total_gb = float(ram_d.get("total_gb") or 0.0)
+        gpus = sp_s.get("gpus") or []
+        if gpus:
+            gpu_vram_gb = max(float(g.get("vram_total_gb") or g.get("memory_total_gb") or 0.0) for g in gpus)
+    except Exception:
+        pass
+    try:
+        import psutil as _psutil
+        vm = _psutil.virtual_memory()
+        if ram_total_gb <= 0:
+            ram_total_gb = round(vm.total / (1024 ** 3), 2)
+        ram_free_gb = round(vm.available / (1024 ** 3), 2)
+    except Exception:
+        pass
+
+    cur_m = str(STATE.get("current_model") or "")
+    pool_keys = set((STATE.get("llm_pool") or {}).keys())
+    pin_a = str(WORKSPACE_CFG.get("assistant_model") or "")
+    pin_r = str(WORKSPACE_CFG.get("roleplay_model") or "")
+    stock_models_dir = BASE_DIR / "stock_vault" / "models"
+    items = []
+    for m_name in list_local_models():
+        mp = MODEL_DIR / m_name
+        if not mp.exists():
+            for alt_root in (MODEL_DIR, stock_models_dir, HF_CACHE_DIR):
+                if alt_root.exists():
+                    hit = next((x for x in alt_root.rglob(m_name) if x.is_file()), None)
+                    if hit is not None:
+                        mp = hit
+                        break
+        sz_gb = round(mp.stat().st_size / (1024 ** 3), 2) if mp.exists() else 0.0
+        q_m = re.search(r"(Q[2-8]_[A-Z0-9_]+|IQ[1-4]_[A-Z0-9_]+|FP16|BF16|F16|MXFP4)", m_name, re.IGNORECASE)
+        quant = q_m.group(1).upper() if q_m else "GGUF"
+        est_mem = round(sz_gb * 1.18 + 0.6, 2)
+        if gpu_vram_gb > 0 and est_mem <= gpu_vram_gb * 0.92:
+            fit, fit_lbl = "fits_vram", f"🟢 Fits GPU VRAM (~{est_mem} GB)"
+        elif gpu_vram_gb > 0 and est_mem <= (gpu_vram_gb + ram_free_gb) * 0.85:
+            fit, fit_lbl = "partial_gpu", f"🟡 Partial GPU + RAM (~{est_mem} GB)"
+        elif ram_total_gb > 0 and est_mem <= ram_total_gb * 0.78:
+            fit, fit_lbl = "cpu_ok", f"🔵 CPU / RAM Fit (~{est_mem} GB)"
+        else:
+            fit, fit_lbl = "tight", f"🟠 Tight Memory (~{est_mem} GB)"
+        pins = []
+        if m_name == pin_a:
+            pins.append("Assistant")
+        if m_name == pin_r:
+            pins.append("Roleplay")
+        items.append({
+            "filename": m_name, "size_gb": sz_gb, "quant": quant,
+            "active": (m_name == cur_m), "in_pool": (m_name in pool_keys),
+            "pins": pins, "fit": fit, "fit_label": fit_lbl,
+        })
+    return {
+        "ok": True, "models_dir": str(MODEL_DIR), "current_model": cur_m,
+        "brain_mode": WORKSPACE_CFG.get("brain_mode", "local_only"),
+        "dual_model_preload": bool(WORKSPACE_CFG.get("dual_model_preload", False)),
+        "assistant_model": pin_a, "roleplay_model": pin_r,
+        "hardware": {"gpu_vram_gb": round(gpu_vram_gb, 2), "ram_total_gb": round(ram_total_gb, 2), "ram_free_gb": round(ram_free_gb, 2)},
+        "models": items,
+    }
+
+
+def _after_strongbox_unseal_refresh():
+    global WORKSPACE_CFG
+    try:
+        init_db()
+        WORKSPACE_CFG = load_workspace_config()
+        _refresh_priority_cache_from_db()
+        sync_memory_vault_file()
+        sync_priority_files(force=True)
+        sync_pseudo_memory_and_index()
+        reload_custom_tools()
+        vc = WORKSPACE_CFG.get("vault_cloud") or {}
+        if "DLNA_SERVER" in globals() and vc.get("dlna_enabled"):
+            DLNA_SERVER.start(vc.get("dlna_name") or "AetherVault Media")
+        STATE["active_task_label"] = "Ready"
+    except Exception:
+        pass
+
+
+# [MODULAR ROUTER] Strongbox routes mounted via avs/routers/strongbox_routes.py
+
+
+@app.get("/api/transparency")
+def api_transparency_audit():
+    disk_cfg = {}
+    if CONFIG_PATH.exists():
+        try:
+            disk_cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            disk_cfg = {}
+    _, leaked = _extract_secrets_from_cfg(disk_cfg)
+    sec = _read_service_secrets_from_vault()
+    rt = _get_plugin_runtime()
+    rt.sync_if_changed()
+    tdb = avs_script_shield.load_threat_db(BASE_DIR)
+    return {
+        "ok": True,
+        "app_version": f"v{APP_VERSION} {APP_CODENAME}",
+        "zero_telemetry": True,
+        "offline_mode": bool(STATE.get("offline_mode", False)),
+        "remote_hijack_lock": {
+            "host_dns_rebinding_guard": True,
+            "csrf_boot_token_enforced": True,
+            "strict_user_direction_for_full_pc": True,
+            "polyglot_env_secret_stripping": True,
+        },
+        "key_custody": {
+            "owner": "100% Local User — zero keys ever leave your device unless sent to the provider you configured",
+            "vault_file": "api_keys_vault.json (excluded from default .ZIP exports)",
+            "secrets_in_workspace_config": len(leaked),
+            "configured_service_keys": sum(1 for v in sec.values() if str(v or "").strip()),
+        },
+        "strongbox": STRONGBOX.get_public_status(),
+        "script_shield": {
+            "offline_scanner": "Python AST + Polyglot + Theme CSS + Mode Hijack + Trojan Source BiDi + Entropy",
+            "official_whitelist_verified": "SHA-256 verified against manifest.json (1-byte tamper revokes trust)",
+            "quarantined_scripts": sum(1 for v in rt.manifest.values() if v.get("quarantined")),
+            "local_threat_db_hashes": len(tdb.get("hashes") or {}),
+            "virustotal_mode": "Strictly Opt-In BYOK Hash-Only (0 bytes of source code uploaded)",
+            "recommended_local_av": "Malwarebytes Free (GUI Handoff / Vault) or ClamAV / Custom AV",
+        },
+        "mit_as_is": (
+            "THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. "
+            "Every action taken by the AI agent occurs strictly by direction of its user. The author (Enzeru / EnZeeeRu) "
+            "accepts NO responsibility or liability for misuse, mishandling, unauthorized remote access, data loss, or third-party mods."
+        ),
+        "media_license": "CC BY 4.0 (Brand Logos, Release Emblems, Stock Themes & User Manual — monetized Reels/videos welcome with attribution).",
+    }
+
+
+@app.get("/api/xray")
+def api_get_xray_snapshot():
+    """Live X-Ray Dev Inspector snapshot: assembled system prompt, active mode/gear, hooks, @/ directive & tool RPC traces."""
+    active_m = _get_active_mode_profile()
+    rt = _get_plugin_runtime()
+    return {
+        "ok": True,
+        "timestamp": time.strftime("%H:%M:%S"),
+        "app_version": f"v{APP_VERSION} {APP_CODENAME}",
+        "active_mode": active_m,
+        "plugin_counts": rt.summary_counts(),
+        "last_debug": dict(STATE.get("last_debug") or {}),
+        "xray": dict(STATE.get("last_xray") or {}),
+    }
+
+
+@app.get("/api/custom_tools/{plugin_name}/source")
+def api_get_custom_tool_source(plugin_name: str):
+    target = _resolve_custom_tool_file(plugin_name)
+    if target is None:
+        raise HTTPException(404, f"Plugin file for '{plugin_name}' not found.")
+    return {"ok": True, "name": target.stem, "file": target.name, "code": target.read_text(encoding="utf-8", errors="replace")}
+
+
+@app.post("/api/custom_tools/save")
+def api_save_custom_tool_source(payload: dict):
+    p = payload or {}
+    raw_in = str(p.get("name") or "").strip()
+    ext = ".py"
+    allowed_exts = (".py",) + tuple(avs_tool_sdk.POLYGLOT_EXT_DEFAULTS.keys())
+    for cand_ext in allowed_exts:
+        if raw_in.lower().endswith(cand_ext):
+            ext = cand_ext
+            raw_in = raw_in[:-len(cand_ext)]
+            break
+    safe = re.sub(r"[^a-zA-Z0-9_]", "_", raw_in).strip("_").lower()
+    code = str(p.get("code") or "")
+    if not safe or safe.startswith("_"):
+        return {"ok": False, "error": "Plugin filename must start with a letter or digit (cannot start with '_')."}
+    if not code.strip():
+        return {"ok": False, "error": "Plugin code cannot be empty."}
+    CUSTOM_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+    target = (CUSTOM_TOOLS_DIR / f"{safe}{ext}").resolve()
+    if CUSTOM_TOOLS_DIR.resolve() not in target.parents:
+        return {"ok": False, "error": "Invalid target path."}
+    tmp_test = (TEMP_SESSION_DIR / f"forge_verify_{safe}{ext}").resolve()
+    TEMP_SESSION_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        tmp_test.write_text(code, encoding="utf-8", newline="\n")
+        sh_rep = avs_script_shield.scan_asset_file(tmp_test, asset_kind="tool", base_dir=BASE_DIR)
+        if sh_rep.get("risk_level") == "CRITICAL":
+            f_lines = "; ".join(f"L{x['line']}: {x['message']}" for x in (sh_rep.get("findings") or [])[:4])
+            record_unified_error("script_shield", f"Blocked {safe}{ext}: {f_lines}", code="ERR-21", title="Aries Script Shield Blocked CRITICAL Script", fix="Inspect the flagged lines before saving or trusting.")
+            return {"ok": False, "error": f"Blocked by Aries Script Shield (CRITICAL risk — 0 live files touched): {f_lines}", "shield": sh_rep}
+        if ext == ".py":
+            ver = avs_tool_sdk.verify_plugin_file(tmp_test, timeout_sec=20.0)
+        else:
+            hdr = avs_tool_sdk.parse_polyglot_header(tmp_test)
+            ver = {"ok": bool(hdr), "output": f"Polyglot {ext} header + Shield ({sh_rep.get('risk_level')}) verified!" if hdr else "", "error": "" if hdr else "Missing AVS_TOOL_START JSON header."}
+    finally:
+        try:
+            tmp_test.unlink(missing_ok=True)
+        except Exception:
+            pass
+    if not ver.get("ok") and not bool(p.get("allow_draft", False)):
+        return {"ok": False, "error": ver.get("error") or "Sandbox verification failed.", "verify": ver}
+    _atomic_write_text(target, code)
+    plugins = reload_custom_tools()
+    return {
+        "ok": True,
+        "name": safe,
+        "file": target.name,
+        "verify": ver,
+        "shield": sh_rep,
+        "plugins": plugins,
+        "counts": _get_plugin_runtime().summary_counts(),
+    }
+
+
+@app.delete("/api/custom_tools/{plugin_name}")
+def api_delete_custom_tool_file(plugin_name: str):
+    target = _resolve_custom_tool_file(plugin_name)
+    if target is None or target.name.startswith("_"):
+        return {"ok": False, "error": f"Plugin '{plugin_name}' not found or protected."}
+    deleted_name = target.name
+    target.unlink()
+    plugins = reload_custom_tools()
+    return {"ok": True, "deleted": deleted_name, "plugins": plugins, "counts": _get_plugin_runtime().summary_counts()}
 
 @app.get("/v1/models")
 def openai_v1_models():
@@ -10546,36 +11982,52 @@ def api_toolbox_manifest():
 @app.get("/mcp")
 def mcp_info(request: Request):
     _check_mcp_auth(request)
-    return {"protocol": "MCP (JSON-RPC 2.0)", "version": APP_VERSION, "notes": "POST JSON-RPC 2.0 to /mcp; use an HTTPS tunnel (ngrok/Cloudflare) for Gemini Desktop / remote custom app clients."}
+    return {
+        "protocol": "MCP (JSON-RPC 2.0)",
+        "protocol_version": avs_mcp_bridge.MCP_PROTOCOL_VERSION,
+        "version": APP_VERSION,
+        "notes": "POST JSON-RPC 2.0 to /mcp with MCP-Protocol-Version: 2026-07-28; use an HTTPS tunnel for remote clients.",
+    }
 
 @app.post("/mcp")
 async def mcp_jsonrpc(request: Request):
     _check_mcp_auth(request)
+    req_proto = (request.headers.get("mcp-protocol-version") or avs_mcp_bridge.MCP_PROTOCOL_VERSION).strip()
+    resp_hdrs = {"MCP-Protocol-Version": req_proto}
     body = await request.json()
     req_id = body.get("id")
     method = (body.get("method") or "").strip()
     params = body.get("params") if isinstance(body.get("params"), dict) else {}
     if method == "notifications/initialized" or req_id is None:
-        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": {"ok": True}})
+        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": {"ok": True}}, headers=resp_hdrs)
     if method == "initialize":
-        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "AetherVault-Studio-MCP", "version": APP_VERSION}}})
+        neg_ver = str(params.get("protocolVersion") or req_proto or avs_mcp_bridge.MCP_PROTOCOL_VERSION)
+        return JSONResponse(
+            content={"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": neg_ver, "capabilities": {"tools": {}}, "serverInfo": {"name": "AetherVault-Studio-MCP", "version": APP_VERSION}}},
+            headers={"MCP-Protocol-Version": neg_ver},
+        )
     if method == "tools/list":
-        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOL_DEFINITIONS}})
+        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOL_DEFINITIONS}}, headers=resp_hdrs)
     if method == "tools/call":
-        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": _run_mcp_tool((params.get("name") or "").strip(), params.get("arguments") or {})})
-    return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}})
+        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": _run_mcp_tool((params.get("name") or "").strip(), params.get("arguments") or {})}, headers=resp_hdrs)
+    return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}, headers=resp_hdrs)
+
+
+# [MODULAR ROUTERS] MCP, Workspace/Preset, VRAM Pre-Flight, Chat Tree & Background Job routes mounted via avs/routers/
 
 @app.get("/about_info")
 def get_about_info():
     return {
         "project_name": "AetherVault Studio",
-        "version": f"v{APP_VERSION} {APP_CODENAME} (Cloud Lore Sync, Telegram File Drop, Evergreen-Speed KV Core & Commands Hub)",
+        "version": f"v{APP_VERSION} {APP_CODENAME} (Contained Behavioral Detonation Sandbox, Official Forge Coder Plugin, Full AI Workbench Parity, Retro-Compat Importer & Encrypted Strongbox)",
         "credits": "Made with ❤️ in Argentina by Enzeru, with the collaboration of Google Gemini.",
         "legal_addendum": (
             "All rights reserved to their respective owners. Every Python package (pip module) installed by the user, "
             "external API integration (Spotify Web API, DuckDuckGo Search, Telegram Bot API, Hugging Face Hub, OSWorld/PyAutoGUI), "
             "runtime inference library (llama.cpp / GGML), and AI model checkpoint (.gguf / diffusion weights) "
-            "indexed or executed within AetherVault Studio is the copyrighted intellectual property of its respective creator and license holder."
+            "indexed or executed within AetherVault Studio is the copyrighted intellectual property of its respective creator and license holder. "
+            "Source code is provided AS-IS under the MIT License without warranty of any kind; the author accepts no liability for misuse, mishandling, or third-party mods. "
+            "Original artwork, emblems, stock themes, and manuals are licensed under CC BY 4.0 (attribution to Enzeru / EnZeeeRu)."
         ),
         "indexed_models": list_local_models(),
         "model_presets": MODEL_BAG,
@@ -10857,7 +12309,7 @@ def get_workspace_transfer_status():
 
 
 @app.get("/workspace/export_zip")
-def export_workspace_zip(include_keys: int = 0):
+def export_workspace_zip(include_keys: int = 0, scope: str = "full"):
     stamp = time.strftime("%Y%m%d_%H%M%S")
     safe_ai = re.sub(r"[^a-zA-Z0-9_-]", "_", WORKSPACE_CFG.get("ai_name", "Aether"))
     zip_path = BACKUPS_DIR / f"AetherVault_{safe_ai}_{stamp}.zip"
@@ -10868,24 +12320,78 @@ def export_workspace_zip(include_keys: int = 0):
         started_ts=t0, message="", error="",
     )
     try:
+        # Flush WAL journals across all SQLite databases before packing so 0 recent writes are lost!
+        _wal_dbs_to_flush = [
+            DB_PATH,
+            BASE_DIR / "stock_vault" / "job_queue.db",
+            BASE_DIR / "stock_vault" / "vt_cache.db",
+        ]
+        _ws_root_exp = BASE_DIR / "workspaces"
+        if _ws_root_exp.exists() and _ws_root_exp.is_dir():
+            for _wdb in sorted(_ws_root_exp.rglob("*.db")):
+                if _wdb.is_file() and not _wdb.is_symlink():
+                    _wal_dbs_to_flush.append(_wdb)
+        for _fdb in _wal_dbs_to_flush:
+            if _fdb.exists() and _fdb.is_file():
+                try:
+                    avs_sqlite_wal.wal_checkpoint_truncate(_fdb, reason="export_zip")
+                except Exception:
+                    pass
+
         export_list = [DB_PATH, CONFIG_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH, PLUGIN_CONFIG_PATH, VIBE_STATE_PATH, ERROR_AUDIT_LOG_PATH, MANUAL_PDF_PATH, CUSTOM_REQS_PATH, STICKERS_PATH, SKILLS_PATH, CODE_DIR / "aethervault_logo.svg"]
-        if include_keys and API_VAULT_PATH.exists():
-            export_list.append(API_VAULT_PATH)
+        _stock_vault_rel_files = (
+            "stock_vault/mcp_trust.json",
+            "stock_vault/script_trust.json",
+            "stock_vault/job_queue.db",
+            "stock_vault/vt_cache.db",
+        )
+        _sc = str(scope or "full").strip().lower()
+        if _sc == "mods":
+            export_list = [PLUGIN_CONFIG_PATH]
+            _stock_vault_rel_files = ("stock_vault/script_trust.json", "stock_vault/mcp_trust.json")
+        elif _sc == "lore":
+            export_list = [DB_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH]
+            _stock_vault_rel_files = ()
+        if include_keys and _sc == "full":
+            if API_VAULT_PATH.exists():
+                export_list.append(API_VAULT_PATH)
+            _sp_cache = BASE_DIR / ".spotify_token_cache"
+            if _sp_cache.exists():
+                export_list.append(_sp_cache)
         items_to_pack = []
+        _seen_arcs = set()
         for single_file in export_list:
-            if single_file.exists() and single_file.is_file():
+            if single_file.exists() and single_file.is_file() and single_file.name not in _seen_arcs:
                 items_to_pack.append((single_file, single_file.name))
-        for folder in (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR):
+                _seen_arcs.add(single_file.name)
+        for _sv_rel in _stock_vault_rel_files:
+            _sv_fp = BASE_DIR / _sv_rel
+            if _sv_fp.exists() and _sv_fp.is_file() and not _sv_fp.is_symlink() and _sv_rel not in _seen_arcs:
+                items_to_pack.append((_sv_fp, _sv_rel))
+                _seen_arcs.add(_sv_rel)
+        _presets_dir_exp = BASE_DIR / "presets"
+        _exp_dirs = (
+            (CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, _presets_dir_exp) if _sc == "mods"
+            else ((PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, _ws_root_exp) if _sc == "lore"
+                  else (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, _ws_root_exp, _presets_dir_exp))
+        )
+        for folder in _exp_dirs:
             if folder.exists():
-                for f in folder.rglob("*"):
-                    if f.is_file():
-                        items_to_pack.append((f, f.relative_to(BASE_DIR).as_posix()))
+                for f in sorted(folder.rglob("*")):
+                    if f.is_file() and not f.is_symlink():
+                        if f.name.endswith(("-wal", "-shm")):
+                            continue
+                        arc = f.relative_to(BASE_DIR).as_posix()
+                        if arc not in _seen_arcs:
+                            items_to_pack.append((f, arc))
+                            _seen_arcs.add(arc)
 
         total_n = max(1, len(items_to_pack))
         bytes_acc = 0
         _set_transfer_state(phase=f"Compressing {len(items_to_pack)} files into {zip_path.name}...", files_total=len(items_to_pack), percent=8)
 
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        tmp_zip_path = zip_path.with_suffix(".zip.tmp")
+        with zipfile.ZipFile(tmp_zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             for idx_f, (src_f, arc_n) in enumerate(items_to_pack, 1):
                 try:
                     bytes_acc += int(src_f.stat().st_size)
@@ -10899,17 +12405,41 @@ def export_workspace_zip(include_keys: int = 0):
                         bytes_processed=bytes_acc, phase=f"Packing {idx_f}/{len(items_to_pack)}: {arc_n[:46]}",
                     )
 
+        if tmp_zip_path.exists():
+            os.replace(str(tmp_zip_path), str(zip_path))
         zip_mb = round(zip_path.stat().st_size / (1024 * 1024), 2) if zip_path.exists() else 0.0
         msg = f"Packed {len(items_to_pack)} files into {zip_path.name} ({zip_mb} MB in {round(time.time() - t0, 1)}s)"
         _set_transfer_state(active=False, status="done", phase="Export complete!", percent=100, files_done=len(items_to_pack), current_item=zip_path.name, message=msg)
+        if STRONGBOX.is_enabled() and STRONGBOX.is_unlocked():
+            wrapped = STRONGBOX.wrap_export_zip(zip_path.read_bytes())
+            if wrapped:
+                vault_path = zip_path.with_suffix(".avsvault")
+                _atomic_write_bytes(vault_path, wrapped)
+                try:
+                    zip_path.unlink(missing_ok=True)
+                except Exception:
+                    pass
+                return FileResponse(str(vault_path), filename=vault_path.name, media_type="application/octet-stream", headers={"X-AVS-Export-Files": str(len(items_to_pack)), "X-AVS-Encrypted": "avsvault-v1"})
         return FileResponse(str(zip_path), filename=zip_path.name, media_type="application/zip", headers={"X-AVS-Export-Files": str(len(items_to_pack))})
     except Exception as exp_err:
+        try:
+            _tmp_cleanup = zip_path.with_suffix(".zip.tmp")
+            if _tmp_cleanup.exists():
+                _tmp_cleanup.unlink(missing_ok=True)
+        except Exception:
+            pass
+        record_unified_error("export_zip", str(exp_err), code="ERR-17", title="Workspace Backup Export Failed", fix="Check disk space and folder permissions.", detail=str(zip_path.name))
         _set_transfer_state(active=False, status="error", phase="Export failed", error=str(exp_err))
         raise HTTPException(500, f"Workspace export failed: {exp_err}")
 
 
 @app.post("/workspace/import_zip")
-async def import_workspace_zip(file: UploadFile = File(...)):
+async def import_workspace_zip(
+    file: UploadFile = File(...),
+    vault_username: str = Form(default=""),
+    vault_password: str = Form(default=""),
+    vault_recovery_code: str = Form(default=""),
+):
     global WORKSPACE_CFG
     t0 = time.time()
     temp_zip = BACKUPS_DIR / f"import_{int(time.time())}.zip"
@@ -10920,35 +12450,84 @@ async def import_workspace_zip(file: UploadFile = File(...)):
     )
     try:
         content = await file.read()
+        if avs_strongbox.is_avsvault_bytes(content):
+            hdr_info = avs_strongbox.inspect_avsvault_header(content)
+            if not (vault_password.strip() or vault_recovery_code.strip()):
+                _set_transfer_state(active=False, status="idle", phase="Encrypted .avsvault requires credentials.")
+                return JSONResponse(status_code=401, content={
+                    "ok": False, "vault_encrypted": True, "username": hdr_info.get("username", ""),
+                    "error": "This backup is AES-256-GCM encrypted (.avsvault). Enter your Strongbox Username & Password (or an offline Recovery Code) to decrypt and import.",
+                })
+            ok_dec, dec_zip, dec_msg = avs_strongbox.decrypt_avsvault_bytes(
+                content, username=vault_username or hdr_info.get("username", ""),
+                password=vault_password, recovery_code=vault_recovery_code,
+            )
+            if not ok_dec:
+                _set_transfer_state(active=False, status="error", error=dec_msg)
+                return JSONResponse(status_code=401, content={"ok": False, "vault_encrypted": True, "username": hdr_info.get("username", ""), "error": dec_msg})
+            content = dec_zip
         temp_zip.write_bytes(content)
         _set_transfer_state(phase="Inspecting .ZIP archive...", percent=22, bytes_processed=len(content))
 
         base_res = BASE_DIR.resolve()
         extracted_n = 0
         with zipfile.ZipFile(temp_zip, "r") as zf:
-            members = [m for m in zf.namelist() if not (".." in m or m.startswith("/") or m.startswith("\\") or ":" in m)]
-            total_m = max(1, len(members))
-            _set_transfer_state(phase=f"Extracting {len(members)} files...", files_total=len(members), percent=26)
-            for idx_m, member in enumerate(members, 1):
-                target_out = (BASE_DIR / member).resolve()
+            import stat as _zstat
+            raw_infos = [
+                zi for zi in zf.infolist()
+                if not zi.filename.endswith("/")
+                and not (".." in zi.filename or zi.filename.startswith("/") or zi.filename.startswith("\\") or ":" in zi.filename)
+                and not _zstat.S_ISLNK((zi.external_attr >> 16) & 0xFFFF)
+            ]
+            # Retro-compat: unwrap legacy single-root wrapper folder (e.g. `MyOldAVS_v4/memory_core.db`)
+            strip_prefix = ""
+            top_roots = {zi.filename.replace("\\", "/").split("/", 1)[0] for zi in raw_infos if "/" in zi.filename.replace("\\", "/")}
+            has_root_files = any("/" not in zi.filename.replace("\\", "/") for zi in raw_infos)
+            _known_dirs = {"priority_pdfs", "memory_vault", "chat_logs", "custom_assets", "custom_tools", "custom_themes", "custom_modes", "vault_files", "downloaded_media", "coded_projects", "generated_images", "generated_audio", "workspaces", "presets", "stock_vault"}
+            if not has_root_files and len(top_roots) == 1:
+                only_root = next(iter(top_roots))
+                if only_root not in _known_dirs:
+                    strip_prefix = only_root + "/"
+            total_m = max(1, len(raw_infos))
+            _set_transfer_state(phase=f"Extracting {len(raw_infos)} files...", files_total=len(raw_infos), percent=26)
+            for idx_m, zi in enumerate(raw_infos, 1):
+                rel_m = zi.filename.replace("\\", "/")
+                if strip_prefix and rel_m.startswith(strip_prefix):
+                    rel_m = rel_m[len(strip_prefix):]
+                if not rel_m or ".." in rel_m or rel_m.startswith("/"):
+                    continue
+                target_out = (BASE_DIR / rel_m).resolve()
                 if base_res not in target_out.parents and target_out != base_res:
                     continue
-                zf.extract(member, BASE_DIR)
+                target_out.parent.mkdir(parents=True, exist_ok=True)
+                _atomic_write_bytes(target_out, zf.read(zi.filename))
                 extracted_n += 1
-                if idx_m == len(members) or (idx_m % 5 == 0):
+                if idx_m == len(raw_infos) or (idx_m % 5 == 0):
                     pct = min(78, 26 + int((idx_m / total_m) * 52))
                     _set_transfer_state(
-                        files_done=idx_m, percent=pct, current_item=member,
-                        phase=f"Extracting {idx_m}/{len(members)}: {member[:46]}",
+                        files_done=idx_m, percent=pct, current_item=rel_m,
+                        phase=f"Extracting {idx_m}/{len(raw_infos)}: {rel_m[:46]}",
                     )
 
         _set_transfer_state(phase="Syncing Database, Memory Vault & Lore index...", percent=84)
         init_db()
         WORKSPACE_CFG = load_workspace_config()
+        save_workspace_config(WORKSPACE_CFG)  # Auto-migrates legacy secrets -> api_keys_vault.json & normalizes 127.0.0.1!
+        run_silent_legacy_migration()
         sync_memory_vault_file()
         sync_priority_files(force=True)
         sync_pseudo_memory_and_index()
         reload_custom_tools()
+        _get_theme_manager().reload()
+        _get_mode_manager().reload()
+        try:
+            STRONGBOX.sync_encrypted_keys_mirror()
+        except Exception:
+            pass
+        try:
+            JOB_QUEUE.recover_interrupted_jobs()
+        except Exception:
+            pass
         vc = WORKSPACE_CFG.get("vault_cloud") or {}
         if "DLNA_SERVER" in globals():
             if vc.get("dlna_enabled"):
@@ -10959,6 +12538,7 @@ async def import_workspace_zip(file: UploadFile = File(...)):
         _set_transfer_state(active=False, status="done", phase="Import complete!", percent=100, files_done=extracted_n, message=done_msg)
         return {"ok": True, "files_imported": extracted_n, "elapsed_sec": round(time.time() - t0, 1), "message": done_msg}
     except Exception as imp_err:
+        record_unified_error("import_zip", str(imp_err), code="ERR-17", title="Workspace Backup Import Failed", fix="Verify the .zip or .avsvault archive and credentials.")
         _set_transfer_state(active=False, status="error", phase="Import failed", error=str(imp_err))
         return {"ok": False, "error": f"Import failed: {imp_err}"}
     finally:
@@ -10976,15 +12556,23 @@ def import_legacy_folder(payload: dict):
 
     imported_items = []
     try:
-        if (src / "priority_pdfs").exists() or (src / "memory_core.db").exists():
-            for fname in ("memory_core.db", "workspace_config.json", "glossary_index.json"):
+        if (src / "priority_pdfs").exists() or (src / "memory_core.db").exists() or (src / "workspace_config.json").exists():
+            for fname in (
+                "memory_core.db", "workspace_config.json", "user_profile_card.json",
+                "glossary_index.json", "telegram_stickers.json", "custom_skills.json",
+                "custom_tools_config.json", "partner_evolution.json", "api_keys_vault.json",
+            ):
                 f_src = src / fname
-                if f_src.exists():
+                if f_src.exists() and f_src.is_file() and not f_src.is_symlink():
                     shutil.copy2(f_src, BASE_DIR / fname)
                     imported_items.append(fname)
-            for dname in ("priority_pdfs", "memory_vault", "chat_logs", "custom_assets"):
+            for dname in (
+                "priority_pdfs", "memory_vault", "chat_logs", "custom_assets",
+                "custom_tools", "custom_themes", "custom_modes", "vault_files",
+                "downloaded_media", "coded_projects", "generated_images", "generated_audio",
+            ):
                 d_src = src / dname
-                if d_src.exists() and d_src.is_dir():
+                if d_src.exists() and d_src.is_dir() and not d_src.is_symlink():
                     shutil.copytree(d_src, BASE_DIR / dname, dirs_exist_ok=True)
                     imported_items.append(f"/{dname}")
         else:
@@ -11000,8 +12588,14 @@ def import_legacy_folder(payload: dict):
 
         init_db()
         WORKSPACE_CFG = load_workspace_config()
+        save_workspace_config(WORKSPACE_CFG)
+        run_silent_legacy_migration()
         sync_memory_vault_file()
         sync_priority_files(force=True)
+        sync_pseudo_memory_and_index()
+        reload_custom_tools()
+        _get_theme_manager().reload()
+        _get_mode_manager().reload()
         return {"ok": True, "imported": imported_items}
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -11272,8 +12866,14 @@ def manual_delete_memory(payload: dict):
 def get_session_messages(session_id: str):
     with get_db() as conn:
         c = conn.cursor()
-        c.execute("SELECT id, role, content, COALESCE(thought_trace, '') AS thought_trace, timestamp FROM chat_messages WHERE session_id = ? ORDER BY id ASC", (session_id,))
+        c.execute(
+            "SELECT id, role, content, COALESCE(thought_trace, '') AS thought_trace, "
+            "COALESCE(is_partial, 0) AS is_partial, COALESCE(token_est, 0) AS token_est, timestamp "
+            "FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
+            (session_id,),
+        )
         msgs = []
+        total_tokens = 3
         for r in c.fetchall():
             trace_obj = None
             raw_tr = (r["thought_trace"] or "").strip()
@@ -11282,14 +12882,18 @@ def get_session_messages(session_id: str):
                     trace_obj = json.loads(raw_tr)
                 except Exception:
                     trace_obj = None
+            te = int(r["token_est"] or 0) or avs_chat_store.estimate_tokens(r["content"] or "")
+            total_tokens += te + avs_chat_store.MESSAGE_ROLE_OVERHEAD_TOKENS
             msgs.append({
                 "id": r["id"],
                 "role": r["role"],
                 "content": r["content"],
                 "thought_trace": trace_obj,
-                "timestamp": r["timestamp"]
+                "is_partial": bool(r["is_partial"]),
+                "token_est": te,
+                "timestamp": r["timestamp"],
             })
-    return {"messages": msgs}
+    return {"messages": msgs, "total_tokens": total_tokens}
 
 @app.get("/session/{session_id}/export_md")
 def export_session_markdown(session_id: str):
@@ -11325,7 +12929,7 @@ def new_session(payload: dict):
         conn.execute("INSERT OR REPLACE INTO chat_sessions (id, title, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)", (session_id, title))
         conn.execute("INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'assistant', ?)", (session_id, greeting))
         conn.commit()
-    export_chats_to_txt_files()
+    threading.Thread(target=export_chats_to_txt_files, args=(session_id,), daemon=True).start()
     return {"session_id": session_id}
 
 @app.post("/session/delete")
@@ -11346,7 +12950,7 @@ def api_rename_session(payload: dict):
     with get_db() as conn:
         conn.execute("UPDATE chat_sessions SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (title, session_id))
         conn.commit()
-    export_chats_to_txt_files()
+    threading.Thread(target=export_chats_to_txt_files, args=(session_id,), daemon=True).start()
     return {"ok": True, "session_id": session_id, "title": title}
 
 @app.post("/toggle_auto_web")
@@ -11376,7 +12980,7 @@ def api_test_pin_weather(payload: dict):
     return {"ok": ("LIVE WEATHER FOR" in out), "result": out}
 
 @app.post("/chat_stream")
-def chat_stream(payload: dict):
+async def chat_stream(request: Request, payload: dict):
     def event_generator():
         ai_name = WORKSPACE_CFG.get("ai_name", "Aether")
         user_name = WORKSPACE_CFG.get("user_name", "Creator")
@@ -11473,6 +13077,7 @@ def chat_stream(payload: dict):
                 _record_trace("workbench_io", tool=tool, code=c_s, output=o_s)
                 return json.dumps({"type": "workbench_io", "tool": tool, "code": c_s, "output": o_s}) + "\n"
 
+            active_branch_id = str(payload.get("branch_id") or "main").strip() or "main"
             with get_db() as conn:
                 c = conn.cursor()
                 c.execute("SELECT id, title FROM chat_sessions WHERE id = ?", (session_id,))
@@ -11482,14 +13087,28 @@ def chat_stream(payload: dict):
                     c.execute("INSERT INTO chat_sessions (id, title) VALUES (?, ?)", (session_id, short_title))
                 elif row["title"] in ("New Conversation", "Main Workspace", "Hanging Out"):
                     c.execute("UPDATE chat_sessions SET title = ? WHERE id = ?", (short_title, session_id))
-
-                _u_media = payload.get("attached_media_urls") or []
-                _u_trace_s = json.dumps({"image_url": _u_media[0] if _u_media else None, "media_urls": _u_media}, ensure_ascii=False) if _u_media else ""
-                c.execute("INSERT INTO chat_messages (session_id, role, content, thought_trace) VALUES (?, 'user', ?, ?)", (session_id, user_msg, _u_trace_s))
                 conn.commit()
 
-                c.execute("SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 6", (session_id,))
-                recent_turns = [{"role": r["role"], "content": r["content"]} for r in reversed(c.fetchall())]
+            _u_media = payload.get("attached_media_urls") or []
+            _u_trace_s = json.dumps({"image_url": _u_media[0] if _u_media else None, "media_urls": _u_media}, ensure_ascii=False) if _u_media else ""
+            _u_turn = avs_conv_tree.append_branch_turn(
+                DB_PATH, session_id, active_branch_id, "user", user_msg, thought_trace=_u_trace_s
+            )
+            if not _u_turn.get("ok"):
+                _u_turn = avs_conv_tree.append_branch_turn(
+                    DB_PATH, session_id, "main", "user", user_msg, thought_trace=_u_trace_s
+                )
+            active_branch_id = str(_u_turn.get("branch_id") or active_branch_id)
+            _user_msg_id = _u_turn.get("id")
+
+            _tl = avs_conv_tree.get_branch_timeline(DB_PATH, session_id, active_branch_id)
+            if _tl.get("ok") and _tl.get("messages"):
+                recent_turns = [{"role": m["role"], "content": m["content"]} for m in _tl["messages"][-6:]]
+            else:
+                with get_db() as conn:
+                    c = conn.cursor()
+                    c.execute("SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 6", (session_id,))
+                    recent_turns = [{"role": r["role"], "content": r["content"]} for r in reversed(c.fetchall())]
 
             # Evergreen-Speed Hot Path: classify immediately; run passive memory harvest & pseudo-index sync asynchronously!
             gear, gear_reason = classify_task_gear(user_msg, attached_name, recent_turns)
@@ -11522,9 +13141,47 @@ def chat_stream(payload: dict):
                     yield emit_workbench_io("auto_web_search", f"vault.web({q_g1!r})", g1_res[:900])
                     reflex_web_ctx = f"[LIVE WEB RESULTS FOR '{q_g1}' — ANSWER USING THESE REAL FACTS]:\n{g1_res}"
                     g1_web_ran = True
+                _g1_mode_cfg = _get_active_mode_profile()
+                _g1_hooks_fired = []
+                _g1_hook_errors = []
+                if _g1_mode_cfg.get("system_prompt"):
+                    reflex_web_ctx = f"[{_g1_mode_cfg.get('icon', '🎛️')} MODE: {_g1_mode_cfg.get('name', 'Custom')}]\n{_g1_mode_cfg['system_prompt']}\n\n{reflex_web_ctx}".strip()
+                try:
+                    _g1_rt = _get_plugin_runtime()
+                    _g1_rt.sync_if_changed()
+                    _g1_hpre = _g1_rt.run_hooks("before_prompt_build", {
+                        "user_msg": user_msg,
+                        "workspace_mode": WORKSPACE_CFG.get("workspace_mode", "assistant"),
+                        "mode_profile": _g1_mode_cfg,
+                        "is_operator": False,
+                        "session_id": session_id,
+                    })
+                    _g1_hooks_fired.extend([f"before_prompt_build:{x}" for x in (_g1_hpre.get("ran") or [])])
+                    _g1_hook_errors.extend(_g1_hpre.get("errors") or [])
+                    if _g1_hpre.get("extra_context"):
+                        reflex_web_ctx = f"{reflex_web_ctx}\n{_g1_hpre['extra_context']}".strip()
+                except Exception:
+                    pass
                 messages = build_safe_messages(reflex_sys, reflex_web_ctx, recent_turns, max_turns=3)
                 prompt_chars = sum(len(m["content"]) for m in messages)
                 STATE["last_debug"]["prompt_chars"] = prompt_chars
+                STATE["last_xray"] = {
+                    "timestamp": time.strftime("%H:%M:%S"),
+                    "session_id": session_id,
+                    "mode_id": _g1_mode_cfg.get("id", "assistant"),
+                    "mode_name": _g1_mode_cfg.get("name", "Assistant"),
+                    "base_engine": _g1_mode_cfg.get("base_engine", "assistant"),
+                    "gear": "reflex",
+                    "gear_reason": gear_reason,
+                    "directive": "",
+                    "directive_arg": "",
+                    "prompt_chars": prompt_chars,
+                    "hooks_fired": list(_g1_hooks_fired),
+                    "hook_errors": list(_g1_hook_errors),
+                    "system_prompt_preview": reflex_sys[:4500],
+                    "dynamic_context_preview": reflex_web_ctx[:3500],
+                    "trace_items": list(turn_trace_items[-20:]),
+                }
                 cfg = get_governor_settings("reflex", prompt_chars)
 
                 accel_tag = "🔥 Vulkan GPU" if STATE["gpu_offload"] else f"💻 CPU ({cfg['threads']}T)"
@@ -11539,15 +13196,23 @@ def chat_stream(payload: dict):
                 if True:
                     _g1_hints = avs_model_polish.provider_profile_hints(
                         STATE.get("active_api_label") or STATE.get("current_model") or WORKSPACE_CFG.get("brain_mode", ""),
-                        WORKSPACE_CFG.get("workspace_mode", "assistant")
+                        _g1_mode_cfg.get("base_engine", "assistant")
                     )
-                    stream_iter = dispatch_brain_stream(
-                        messages=messages,
-                        max_tokens=cfg["max_tokens"],
-                        temperature=_g1_hints["temperature"],
+                    _g1_temp = float(_g1_mode_cfg["temperature"]) if (_g1_mode_cfg.get("id") not in ("assistant", "roleplay") and _g1_mode_cfg.get("temperature") is not None) else _g1_hints["temperature"]
+                    _g1_samp = _resolve_active_preset_samplers(
+                        temperature=_g1_temp,
                         top_p=_g1_hints["top_p"],
                         min_p=0.12,
                         repeat_penalty=1.15,
+                        max_tokens=cfg["max_tokens"],
+                    )
+                    stream_iter = dispatch_brain_stream(
+                        messages=messages,
+                        max_tokens=_g1_samp["max_tokens"],
+                        temperature=_g1_samp["temperature"],
+                        top_p=_g1_samp["top_p"],
+                        min_p=_g1_samp["min_p"],
+                        repeat_penalty=_g1_samp["repeat_penalty"],
                         stop=["<START>", f"\n{user_name}:", "\nUser:", "[INST]", "[/INST]"]
                     )
                     _g1_chunks = []
@@ -11633,7 +13298,7 @@ def chat_stream(payload: dict):
                         r_out = search_web(rq)[:1400]
                         yield emit_workbench_io("uncertainty_web_rescue", f"vault.web({rq!r})", r_out[:900])
                         clean_reflex = synthesize_tool_followup(reflex_sys, recent_turns[-3:], clean_reflex, f"[Auto-Web Knowledge Rescue Results for '{rq}']:\n{r_out}", cfg, user_name, ai_name)
-                    _is_asst_g1 = (WORKSPACE_CFG.get("workspace_mode", "assistant") == "assistant")
+                    _is_asst_g1 = (_get_active_mode_profile().get("base_engine") == "assistant")
                     if _active_gr.get("output_polisher", True):
                         clean_reflex = avs_model_polish.normalize_model_output(clean_reflex, ai_name=ai_name, user_name=user_name, is_assistant_mode=_is_asst_g1)
                     _g1_warns = []
@@ -11641,27 +13306,46 @@ def chat_stream(payload: dict):
                         _g1_fin = avs_turn_pipeline.finalize_turn_reply(clean_reflex, ai_name=ai_name, user_name=user_name, evidence_pool=f"{PRIORITY_CACHE.get('core_rules_text', '')} {WORKSPACE_CFG.get('persona_prompt', '')}")
                         clean_reflex, _g1_warns = referee_lore_and_grounding(_g1_fin["reply"], user_msg, ai_name, "")
                     STATE["last_debug"]["referee_warnings"] = _g1_warns
-                    def _bg_post_g1(_u=user_msg, _r=clean_reflex):
+                    def _bg_post_g1(_u=user_msg, _r=clean_reflex, _sid=session_id):
                         try:
                             harvest_passive_user_notes(_u)
                             update_partner_evolution(_u, _r)
                             sync_pseudo_memory_and_index()
-                            export_chats_to_txt_files()
+                            _ul = WORKSPACE_CFG.get("user_name", "User")
+                            _al = WORKSPACE_CFG.get("ai_name", "AI")
+                            avs_chat_store.append_chat_log_delta(CHAT_LOG_DIR, _sid, "user", _u, user_label=_ul, ai_label=_al)
+                            avs_chat_store.append_chat_log_delta(CHAT_LOG_DIR, _sid, "assistant", _r, user_label=_ul, ai_label=_al)
                         except Exception:
                             pass
                     threading.Thread(target=_bg_post_g1, daemon=True).start()
                     if STATE["stop_requested"]:
                         clean_reflex = f"{clean_reflex} *(⏹️ Stopped)*".strip()
+                    try:
+                        _g1_hpost = _get_plugin_runtime().run_hooks("after_model_reply", {
+                            "user_msg": user_msg,
+                            "reply": clean_reflex,
+                            "workspace_mode": WORKSPACE_CFG.get("workspace_mode", "assistant"),
+                            "session_id": session_id,
+                        })
+                        if isinstance(STATE.get("last_xray"), dict):
+                            STATE["last_xray"]["hooks_fired"] = list(STATE["last_xray"].get("hooks_fired") or []) + [f"after_model_reply:{x}" for x in (_g1_hpost.get("ran") or [])]
+                            STATE["last_xray"]["hook_errors"] = list(STATE["last_xray"].get("hook_errors") or []) + list(_g1_hpost.get("errors") or [])
+                            STATE["last_xray"]["trace_items"] = list(turn_trace_items[-25:])
+                        if isinstance(_g1_hpost.get("reply"), str) and _g1_hpost["reply"].strip():
+                            clean_reflex = _g1_hpost["reply"]
+                    except Exception:
+                        pass
                     if not clean_reflex:
                         clean_reflex = "..."
                     _g1_trace = _build_trace_payload(None, None)
                     _g1_trace_json = json.dumps(_g1_trace, ensure_ascii=False)
-                    with get_db() as conn:
-                        cur_g1 = conn.execute("INSERT INTO chat_messages (session_id, role, content, thought_trace) VALUES (?, 'assistant', ?, ?)", (session_id, clean_reflex, _g1_trace_json))
-                        saved_g1_id = cur_g1.lastrowid
-                        conn.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (session_id,))
-                        conn.commit()
-                    yield json.dumps({"type": "done", "reply": clean_reflex, "image_url": None, "message_id": saved_g1_id, "thought_trace": _g1_trace}) + "\n"
+                    _g1_partial = 1 if STATE.get("stop_requested") else 0
+                    _g1_app = avs_conv_tree.append_branch_turn(
+                        DB_PATH, session_id, active_branch_id, "assistant", clean_reflex,
+                        parent_id=_user_msg_id, thought_trace=_g1_trace_json, is_partial=_g1_partial,
+                    )
+                    saved_g1_id = _g1_app.get("id")
+                    yield json.dumps({"type": "done", "reply": clean_reflex, "image_url": None, "message_id": saved_g1_id, "branch_id": active_branch_id, "partial": bool(_g1_partial), "thought_trace": _g1_trace}) + "\n"
                     return
                 else:
                     yield emit_step("🧠 Model self-escalated from Reflex -> Gear 2 (Deep Mode)! Loading full Lore & Tools...")
@@ -11753,13 +13437,10 @@ def chat_stream(payload: dict):
                         dynamic_turn_context += "[@py NOTE]: No Python code provided after @py. Ask the user what snippet they want to run.\n"
                 elif dir_prefix == "@" and dir_cmd == "handoff":
                     at_handled = True
-                    tgt_m = "roleplay" if any(k in dir_arg.lower() for k in ("roleplay", "rp", "lore")) else "assistant"
-                    WORKSPACE_CFG["workspace_mode"] = tgt_m
-                    STATE["workspace_mode"] = tgt_m
-                    save_workspace_config(WORKSPACE_CFG)
-                    STATE["ui_sync_needed"] = True
-                    yield emit_step(f"🔄 @handoff — Switched Studio workspace mode to '{tgt_m}'")
-                    dynamic_turn_context += f"[SYSTEM ACTION COMPLETED]: Workspace mode is now '{tgt_m}'. Confirm the switch cleanly.\n"
+                    _ho_msg = apply_studio_toggle("workspace_mode", dir_arg or "assistant")
+                    _ho_m = _get_active_mode_profile()
+                    yield emit_step(f"🔄 @handoff — {_ho_msg}")
+                    dynamic_turn_context += f"[SYSTEM ACTION COMPLETED]: {_ho_msg} (base={_ho_m.get('base_engine')}). Confirm the switch cleanly.\n"
                 elif dir_prefix == "@" and dir_cmd == "spotify":
                     dynamic_turn_context += f"[@spotify DIRECTIVE]: Use `vault.spotify(...)` in ```workbench to fulfill the user's Spotify request: {dir_arg or 'show current track'}\n"
                 elif not (dir_prefix == "@" and dir_cmd in ("gauntlet", "wings")):
@@ -11770,20 +13451,27 @@ def chat_stream(payload: dict):
                         _tool_nm = _hit_at["tool"]
                         _cn_lbl = f" ({_hit_at['codename']})" if _hit_at.get("codename") else ""
                         _p_args = _build_plugin_args_from_text(_rt_at, _tool_nm, dir_arg)
-                        if _tool_nm == "consult_council" and not _p_args.get("topic"):
-                            _p_args = {"topic": "Evaluate the current question from all 5 Council perspectives."}
-                        yield emit_step(f"🧩 {dir_prefix}{dir_cmd} — Executing custom tool '{_tool_nm}'{_cn_lbl}...")
+                        if not _p_args and _hit_at.get("default_arg"):
+                            _p_args = _build_plugin_args_from_text(_rt_at, _tool_nm, _hit_at["default_arg"])
+                        yield emit_step(f"🧩 {dir_prefix}{dir_cmd} — Executing Toolbox tool '{_tool_nm}'{_cn_lbl}...")
                         _p_res = _rt_at.invoke_tool(_tool_nm, _p_args, trust_level=WORKSPACE_CFG.get("workbench_trust", "safe_auto"))
+                        if not _p_res.ok:
+                            record_unified_error(f"plugin:{_tool_nm}", str(_p_res.error or "Execution failed"), code="ERR-20", title=f"Plugin Command Failed ({dir_prefix}{dir_cmd})")
                         _p_out = str(_p_res.summary or _p_res.data or "") if _p_res.ok else f"[Plugin Error] {_p_res.error or 'Execution failed'}"
                         yield emit_workbench_io(f"plugin:{_tool_nm}", f"vault.call_tool({_tool_nm!r}, {_p_args!r})", _p_out[:3500])
-                        _extra_inst = (
-                            "Present the key takeaways from the 5 advisors (Pros, Cons, Expansionist, Outsider, Executor), highlight the sharpest tension, and give a clear final recommendation."
-                            if _tool_nm == "consult_council"
-                            else "Present this real custom script output clearly and concisely."
-                        )
+                        try:
+                            _h_tr = _get_plugin_runtime().run_hooks("on_tool_result", {"tool": _tool_nm, "args": _p_args, "output": _p_out[:3500], "ok": bool(_p_res.ok)})
+                            if _h_tr.get("extra_context"):
+                                dynamic_turn_context += f"\n{_h_tr['extra_context']}\n"
+                        except Exception:
+                            pass
+                        _ai_guide = str(_hit_at.get("ai_instructions") or "").strip()
+                        _extra_inst = _hit_at.get("synthesis_hint") or "Present this real custom Toolbox output clearly and concisely."
+                        _guide_line = f"Plugin Guide: {_ai_guide}\n" if _ai_guide else ""
                         dynamic_turn_context += (
                             f"[SYSTEM TOOL EXECUTED — CUSTOM SCRIPT '{dir_prefix}{dir_cmd}' -> '{_tool_nm}' ALREADY COMPLETE (DO NOT RE-RUN!)]:\n"
                             f"{_p_out}\n"
+                            f"{_guide_line}"
                             f"Instruction: {_extra_inst}\n"
                         )
 
@@ -12002,6 +13690,50 @@ def chat_stream(payload: dict):
                     yield emit_step(f"📖 Pulled Sanitized Knowledge Chunks: {', '.join(lore_labels)}")
                     dynamic_turn_context += f"=== RELEVANT KNOWLEDGE EXCERPTS ===\n{retrieved_lore}\n"
 
+            _active_ws_id = str(WORKSPACE_CFG.get("active_workspace") or "default").strip() or "default"
+            if (not is_operator or _active_ws_id != "default") and not is_capability_or_api_query(user_msg):
+                try:
+                    _ws_rag_res = WORKSPACE_RAG.query_workspace(_active_ws_id, user_msg, top_k=3)
+                    _ws_hits = list((_ws_rag_res or {}).get("results") or [])
+                    if _ws_hits:
+                        _ws_lbls = [f"{_active_ws_id}:{h['doc_name']}#{h['chunk_index']}" for h in _ws_hits]
+                        for _h in _ws_hits:
+                            _record_runtime_source("workspace_rag", f"{_active_ws_id}:{_h['doc_name']}#{_h['chunk_index']}", path=str(_h["doc_name"]))
+                        STATE["last_debug"]["workspace_rag_pulled"] = _ws_lbls
+                        yield emit_step(f"🗂️ Workspace RAG [{_active_ws_id}]: {', '.join(_ws_lbls)}")
+                        _ws_body = "\n\n".join(f"[{h['doc_name']} #{h['chunk_index']}]\n{h['content']}" for h in _ws_hits)
+                        dynamic_turn_context += f"=== ISOLATED WORKSPACE RAG ({_active_ws_id}) ===\n{_ws_body}\n"
+                except Exception:
+                    pass
+
+            _active_mode_cfg = _get_active_mode_profile()
+            _xray_hooks_fired = []
+            _xray_hook_errors = []
+            if _active_mode_cfg.get("system_prompt"):
+                dynamic_turn_context = f"[{_active_mode_cfg.get('icon', '🎛️')} MODE: {_active_mode_cfg.get('name', 'Custom')}]\n{_active_mode_cfg['system_prompt']}\n\n{dynamic_turn_context}".strip()
+            if _active_mode_cfg.get("enable_lore") and is_operator and not at_handled:
+                try:
+                    _ml_txt, _ml_lbls = retrieve_relevant_lore(user_msg, top_k=3)
+                    if _ml_txt:
+                        dynamic_turn_context = f"{dynamic_turn_context}\n=== MODE LORE EXCERPTS ({', '.join(_ml_lbls)}) ===\n{_ml_txt}".strip()
+                except Exception:
+                    pass
+            try:
+                _g2_rt = _get_plugin_runtime()
+                _g2_rt.sync_if_changed()
+                _h_pre = _g2_rt.run_hooks("before_prompt_build", {
+                    "user_msg": user_msg,
+                    "workspace_mode": WORKSPACE_CFG.get("workspace_mode", "assistant"),
+                    "mode_profile": _active_mode_cfg,
+                    "is_operator": bool(is_operator),
+                    "session_id": session_id,
+                })
+                _xray_hooks_fired.extend([f"before_prompt_build:{x}" for x in (_h_pre.get("ran") or [])])
+                _xray_hook_errors.extend(_h_pre.get("errors") or [])
+                if _h_pre.get("extra_context"):
+                    dynamic_turn_context = f"{dynamic_turn_context}\n{_h_pre['extra_context']}".strip()
+            except Exception:
+                pass
             pc_anchor = build_pc_reality_anchor()
             if is_operator:
                 static_sys_prompt = build_assistant_workbench_system_prompt(ai_name, user_name, mem_context)
@@ -12021,7 +13753,7 @@ def chat_stream(payload: dict):
                     f"=== PRIORITY 1.5: BOOT INDEX & PSEUDO-MEMORY DIGEST ===\n"
                     f"{PRIORITY_CACHE.get('pseudo_notes_digest', '')}"
                 )
-                if bool(WORKSPACE_CFG.get("vibe_state_enabled", False)) and WORKSPACE_CFG.get("workspace_mode", "assistant") == "roleplay":
+                if bool(WORKSPACE_CFG.get("vibe_state_enabled", False)) and bool(_active_mode_cfg.get("enable_vibe", _active_mode_cfg.get("base_engine") == "roleplay")):
                     try:
                         _v_st = avs_vibe.step_vibe_from_turn(BASE_DIR, user_msg, enabled=True, workspace_mode="roleplay", is_tool_turn=False)
                         _v_cue = avs_vibe.build_vibe_prompt_cue(_v_st, enabled=True, workspace_mode="roleplay", is_tool_turn=False)
@@ -12033,6 +13765,23 @@ def chat_stream(payload: dict):
                 messages = build_safe_messages(static_sys_prompt, dynamic_turn_context, recent_turns, max_turns=6)
             prompt_chars = sum(len(m["content"]) for m in messages)
             STATE["last_debug"]["prompt_chars"] = prompt_chars
+            STATE["last_xray"] = {
+                "timestamp": time.strftime("%H:%M:%S"),
+                "session_id": session_id,
+                "mode_id": _active_mode_cfg.get("id", "assistant"),
+                "mode_name": _active_mode_cfg.get("name", "Assistant"),
+                "base_engine": _active_mode_cfg.get("base_engine", "assistant"),
+                "gear": gear,
+                "gear_reason": gear_reason,
+                "directive": f"{dir_prefix}{dir_cmd}" if dir_cmd else "",
+                "directive_arg": dir_arg[:240] if dir_cmd else "",
+                "prompt_chars": prompt_chars,
+                "hooks_fired": list(_xray_hooks_fired),
+                "hook_errors": list(_xray_hook_errors),
+                "system_prompt_preview": static_sys_prompt[:4500],
+                "dynamic_context_preview": dynamic_turn_context[:3500],
+                "trace_items": list(turn_trace_items[-20:]),
+            }
             cfg = get_governor_settings("deep", prompt_chars)
 
             accel_tag = "🔥 Vulkan GPU" if STATE["gpu_offload"] else f"💻 CPU ({cfg['threads']}T)"
@@ -12045,7 +13794,14 @@ def chat_stream(payload: dict):
 
             try:
                 agent_messages = list(messages)
-                active_tools = None if is_gauntlet_req else (AETHER_TOOL_SCHEMAS if (is_operator or not STATE["offline_mode"]) else None)
+                if is_gauntlet_req:
+                    active_tools = None
+                elif is_operator or not STATE["offline_mode"]:
+                    _base_t = [t for t in AETHER_TOOL_SCHEMAS if _is_tool_allowed_by_active_preset((t.get("function") or {}).get("name", ""))[0]]
+                    _mcp_t = _get_approved_mcp_tool_schemas()
+                    active_tools = (_base_t + _mcp_t) or None
+                else:
+                    active_tools = None
                 uncapped_now = is_unrestricted_tokens_enabled()
                 max_rounds = 1 if is_gauntlet_req else (8 if uncapped_now else 5)
                 last_failed_wb_sig = ""
@@ -12064,19 +13820,27 @@ def chat_stream(payload: dict):
 
                     _g2_hints = avs_model_polish.provider_profile_hints(
                         STATE.get("active_api_label") or STATE.get("current_model") or WORKSPACE_CFG.get("brain_mode", ""),
-                        WORKSPACE_CFG.get("workspace_mode", "assistant")
+                        _active_mode_cfg.get("base_engine", "assistant")
                     )
-                    _g2_temp = (_g2_hints["temperature"] if (agent_round > 0 or is_gauntlet_req) else min(0.42, _g2_hints["temperature"])) if is_operator else _g2_hints["temperature"]
+                    _g2_base_t = float(_active_mode_cfg["temperature"]) if (_active_mode_cfg.get("id") not in ("assistant", "roleplay") and _active_mode_cfg.get("temperature") is not None) else _g2_hints["temperature"]
+                    _g2_temp = (_g2_base_t if (agent_round > 0 or is_gauntlet_req) else min(0.42, _g2_base_t)) if is_operator else _g2_base_t
                     _ctx_lim = int(STATE["llm"].n_ctx()) if (STATE.get("llm") is not None and hasattr(STATE["llm"], "n_ctx") and callable(STATE["llm"].n_ctx)) else int(cfg.get("n_ctx") or 4096)
                     if WORKSPACE_CFG.get("brain_mode", "local_only") == "local_only" or STATE.get("llm") is not None:
                         agent_messages = _trim_messages_to_ctx_budget(agent_messages, max_ctx_tokens=_ctx_lim, reserve_output=min(1024, max(512, int(cfg.get("max_tokens") or 768))))
-                    stream_iter = dispatch_brain_stream(
-                        messages=agent_messages,
-                        max_tokens=cfg["max_tokens"],
+                    _g2_samp = _resolve_active_preset_samplers(
                         temperature=_g2_temp,
                         top_p=_g2_hints["top_p"],
                         min_p=0.12,
                         repeat_penalty=1.15,
+                        max_tokens=cfg["max_tokens"],
+                    )
+                    stream_iter = dispatch_brain_stream(
+                        messages=agent_messages,
+                        max_tokens=_g2_samp["max_tokens"],
+                        temperature=_g2_samp["temperature"],
+                        top_p=_g2_samp["top_p"],
+                        min_p=_g2_samp["min_p"],
+                        repeat_penalty=_g2_samp["repeat_penalty"],
                         stop=["<START>", f"\n{user_name}:", "\nUser:", "[INST]", "[/INST]"],
                         tools=active_tools if agent_round < (max_rounds - 1) else None,
                         tool_choice="auto" if (active_tools and agent_round < (max_rounds - 1)) else None
@@ -12221,7 +13985,21 @@ def chat_stream(payload: dict):
                                 generated_img_url = t_img
                             if t_aud:
                                 generated_audio_url = t_aud
-                            obs_blocks.append(f"[TOOL RESULT: {pc['name']}]\n{avs_turn_pipeline.compact_observations([obs_txt], max_chars=obs_char_cap)}")
+                            _hook_extra = ""
+                            try:
+                                _h_wtr = _get_plugin_runtime().run_hooks("on_tool_result", {
+                                    "tool": pc["name"],
+                                    "args": pc.get("arguments") or {},
+                                    "output": (obs_txt or "")[:3500],
+                                    "ok": not any_tool_failed,
+                                })
+                                _xray_hooks_fired.extend([f"on_tool_result:{x}" for x in (_h_wtr.get("ran") or [])])
+                                _xray_hook_errors.extend(_h_wtr.get("errors") or [])
+                                if _h_wtr.get("extra_context"):
+                                    _hook_extra = f"\n{_h_wtr['extra_context']}"
+                            except Exception:
+                                pass
+                            obs_blocks.append(f"[TOOL RESULT: {pc['name']}]\n{avs_turn_pipeline.compact_observations([obs_txt], max_chars=obs_char_cap)}{_hook_extra}")
 
                         # Duplicate-failure loop breaker so a small model never retries the exact same broken snippet twice
                         if any_tool_failed and round_fail_sig and round_fail_sig == last_failed_wb_sig:
@@ -12276,7 +14054,7 @@ def chat_stream(payload: dict):
                             seg_iter = dispatch_brain_stream(
                                 messages=cont_msgs,
                                 max_tokens=cfg["max_tokens"],
-                                temperature=0.72,
+                                temperature=_g2_temp,
                                 top_p=0.94,
                                 min_p=0.12,
                                 repeat_penalty=1.15,
@@ -12472,7 +14250,7 @@ def chat_stream(payload: dict):
                             ai_name
                         )
 
-                    _is_asst_g2 = (WORKSPACE_CFG.get("workspace_mode", "assistant") == "assistant")
+                    _is_asst_g2 = (_get_active_mode_profile().get("base_engine") == "assistant")
                     if _active_gr.get("output_polisher", True):
                         full_reply = avs_model_polish.normalize_model_output(full_reply, ai_name=ai_name, user_name=user_name, is_assistant_mode=_is_asst_g2)
                         full_reply = clean_assistant_theatrics(full_reply, is_assistant_mode=_is_asst_g2)
@@ -12485,6 +14263,21 @@ def chat_stream(payload: dict):
                     STATE["last_debug"]["model_family"] = _g2_hints.get("family", "general") if "_g2_hints" in locals() else "general"
                     if STATE["stop_requested"]:
                         full_reply = f"{full_reply} *(⏹️ Stopped)*".strip()
+                    try:
+                        _h_post = _get_plugin_runtime().run_hooks("after_model_reply", {
+                            "user_msg": user_msg,
+                            "reply": full_reply,
+                            "workspace_mode": WORKSPACE_CFG.get("workspace_mode", "assistant"),
+                            "session_id": session_id,
+                        })
+                        if isinstance(STATE.get("last_xray"), dict):
+                            STATE["last_xray"]["hooks_fired"] = list(STATE["last_xray"].get("hooks_fired") or []) + [f"after_model_reply:{x}" for x in (_h_post.get("ran") or [])]
+                            STATE["last_xray"]["hook_errors"] = list(STATE["last_xray"].get("hook_errors") or []) + list(_h_post.get("errors") or [])
+                            STATE["last_xray"]["trace_items"] = list(turn_trace_items[-25:])
+                        if isinstance(_h_post.get("reply"), str) and _h_post["reply"].strip():
+                            full_reply = _h_post["reply"]
+                    except Exception:
+                        pass
                     if not full_reply:
                         full_reply = "..."
             finally:
@@ -12494,27 +14287,31 @@ def chat_stream(payload: dict):
 
             _g2_trace = _build_trace_payload(generated_img_url, generated_audio_url)
             _g2_trace_json = json.dumps(_g2_trace, ensure_ascii=False)
-            with get_db() as conn:
-                cur_g2 = conn.execute("INSERT INTO chat_messages (session_id, role, content, thought_trace) VALUES (?, 'assistant', ?, ?)", (session_id, full_reply, _g2_trace_json))
-                saved_g2_id = cur_g2.lastrowid
-                conn.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (session_id,))
-                conn.commit()
+            _g2_partial = 1 if STATE.get("stop_requested") else 0
+            _g2_app = avs_conv_tree.append_branch_turn(
+                DB_PATH, session_id, active_branch_id, "assistant", full_reply,
+                parent_id=_user_msg_id, thought_trace=_g2_trace_json, is_partial=_g2_partial,
+            )
+            saved_g2_id = _g2_app.get("id")
 
-            def _bg_post_g2(_u=user_msg, _r=full_reply):
+            def _bg_post_g2(_u=user_msg, _r=full_reply, _sid=session_id):
                 try:
                     harvest_passive_user_notes(_u)
                     update_partner_evolution(_u, _r)
                     sync_pseudo_memory_and_index()
-                    export_chats_to_txt_files()
+                    _ul = WORKSPACE_CFG.get("user_name", "User")
+                    _al = WORKSPACE_CFG.get("ai_name", "AI")
+                    avs_chat_store.append_chat_log_delta(CHAT_LOG_DIR, _sid, "user", _u, user_label=_ul, ai_label=_al)
+                    avs_chat_store.append_chat_log_delta(CHAT_LOG_DIR, _sid, "assistant", _r, user_label=_ul, ai_label=_al)
                 except Exception:
                     pass
             threading.Thread(target=_bg_post_g2, daemon=True).start()
-            yield json.dumps({"type": "done", "reply": full_reply, "image_url": generated_img_url, "audio_url": generated_audio_url, "message_id": saved_g2_id, "thought_trace": _g2_trace}) + "\n"
+            yield json.dumps({"type": "done", "reply": full_reply, "image_url": generated_img_url, "audio_url": generated_audio_url, "message_id": saved_g2_id, "branch_id": active_branch_id, "partial": bool(_g2_partial), "thought_trace": _g2_trace}) + "\n"
 
         except Exception as e:
             tb = traceback.format_exc()
             STATE["last_debug"]["error"] = tb
-            err_card = format_predetermined_error("ERR_ENGINE_CRASH", str(e))
+            err_card = format_predetermined_error("ERR_ENGINE_CRASH", f"{e} | {tb[-260:]}")
             yield json.dumps({"type": "issue", "issue": err_card}) + "\n"
             yield json.dumps({
                 "type": "done",
@@ -12534,7 +14331,103 @@ def chat_stream(payload: dict):
                 pass
             set_step("Idle")
 
-    return StreamingResponse(event_generator(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    async def _disconnect_aware_stream():
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue = asyncio.Queue()
+        _SENTINEL = object()
+        worker_done = threading.Event()
+        partial_tokens: list = []
+        done_seen = False
+        active_sid = str((payload or {}).get("session_id") or "session_main").strip() or "session_main"
+
+        def _producer():
+            gen = event_generator()
+            try:
+                for item in gen:
+                    loop.call_soon_threadsafe(q.put_nowait, item)
+            except BaseException as prod_exc:
+                loop.call_soon_threadsafe(q.put_nowait, prod_exc)
+            finally:
+                try:
+                    gen.close()
+                except Exception:
+                    pass
+                worker_done.set()
+                loop.call_soon_threadsafe(q.put_nowait, _SENTINEL)
+
+        threading.Thread(target=_producer, daemon=True).start()
+
+        def _trigger_disconnect_abort() -> None:
+            STATE["stop_requested"] = True
+            try:
+                avs_provider_adapter.abort_active_streams()
+            except Exception:
+                pass
+
+        try:
+            while True:
+                if hasattr(request, "is_disconnected"):
+                    try:
+                        if await request.is_disconnected():
+                            _trigger_disconnect_abort()
+                            break
+                    except Exception:
+                        pass
+                try:
+                    item = await asyncio.wait_for(q.get(), timeout=0.04)
+                except asyncio.TimeoutError:
+                    continue
+                if item is _SENTINEL:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                try:
+                    evt_obj = json.loads(item)
+                    if isinstance(evt_obj, dict):
+                        et = evt_obj.get("type")
+                        if et == "token" and evt_obj.get("text"):
+                            partial_tokens.append(str(evt_obj["text"]))
+                        elif et == "done":
+                            done_seen = True
+                except Exception:
+                    pass
+                yield item
+        except (asyncio.CancelledError, GeneratorExit):
+            _trigger_disconnect_abort()
+            raise
+        finally:
+            if not done_seen:
+                _trigger_disconnect_abort()
+                # Wait briefly for producer's own partial save to land before fallback commit
+                deadline = time.monotonic() + 0.25
+                while not worker_done.is_set() and time.monotonic() < deadline:
+                    await asyncio.sleep(0.01)
+                # Check if producer already wrote a done event while shutting down
+                while not q.empty():
+                    try:
+                        rem = q.get_nowait()
+                        if isinstance(rem, str) and '"type": "done"' in rem:
+                            done_seen = True
+                    except Exception:
+                        break
+                if not done_seen and partial_tokens:
+                    partial_txt = "".join(partial_tokens).strip()
+                    if partial_txt:
+                        try:
+                            avs_conv_tree.append_branch_turn(
+                                DB_PATH,
+                                active_sid,
+                                str((payload or {}).get("branch_id") or "main"),
+                                "assistant",
+                                f"{partial_txt} *(⏹️ Disconnected)*",
+                                is_partial=1,
+                            )
+                        except Exception:
+                            pass
+                STATE["generating"] = False
+                set_step("Idle")
+
+    return StreamingResponse(_disconnect_aware_stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # =====================================================================
@@ -12543,55 +14436,12 @@ def chat_stream(payload: dict):
 # =====================================================================
 PSEUDO_INDEX_JSON_PATH = BASE_DIR / "pseudo_memory_index.json"
 PSEUDO_NOTES_TXT_PATH = MEMORY_DIR / "pseudo_memory_notes.txt"
-ERROR_AUDIT_LOG_PATH = BASE_DIR / "error_audit.log"
-
-PREDETERMINED_ERRORS["ERR_INDEX_SYNC"] = {
-    "code": "ERR-11",
-    "title": "Pseudo-Memory & Boot Index Auto-Healed",
-    "message": "A file or chat log had malformed characters during boot indexing, so I skipped the bad block and rebuilt pseudo_memory_index.json cleanly.",
-    "fix": "Handled automatically. Check error_audit.log if a specific file needs attention."
-}
-PREDETERMINED_ERRORS["ERR_FILE_PARSE"] = {
-    "code": "ERR-12",
-    "title": "Corrupted PDF / Knowledge File Skipped",
-    "message": "One file in /priority_pdfs could not be parsed and was quarantined so the rest of your Knowledge Tree stays online.",
-    "fix": "Verify that the PDF/text file is not password-protected or 0 bytes."
-}
-PREDETERMINED_ERRORS["ERR_VULKAN_LEGACY_APU"] = {
-    "code": "ERR-13",
-    "title": "Vulkan GPU Driver Incompatible (Auto-Switched to Safe CPU Mode)",
-    "message": "Your GPU/APU driver (e.g. legacy AMD Radeon R5/R7 or older integrated graphics) rejected Vulkan offload, so AetherVault automatically switched to Safe CPU Mode.",
-    "fix": "In the Bootstrapper (manager.py), click 'Switch Engine (Vulkan GPU vs Safe CPU)' -> Safe CPU Build, set Governor to 'Laptop 2015 (Fast)', and refer to Section 4 of the Built-In Manual (📖 Manual button) for legacy hardware tuning."
-}
-PREDETERMINED_ERRORS["ERR_HARDWARE_BELOW_SPEC"] = {
-    "code": "ERR-14",
-    "title": "Model Too Heavy for Current CPU / RAM Tier",
-    "message": "The selected GGUF model is too large for this machine's CPU core count or available RAM, causing slow generation or a load abort.",
-    "fix": "Switch to a 1.5B Q4_K_M model (DeepSeek-R1-1.5B or Qwen2.5-1.5B), set Governor to 'Laptop 2015 (Fast)', and open 📖 Manual -> Section 6 (Minimum Hardware Specs & Legacy Guide) for full reference."
-}
-
 STATE.setdefault("error_history", [])
-
-_orig_format_err = format_predetermined_error
-def format_predetermined_error(err_key: str, extra_detail: str = "") -> dict:
-    info = _orig_format_err(err_key, extra_detail)
-    try:
-        STATE.setdefault("error_history", []).insert(0, info)
-        STATE["error_history"] = STATE["error_history"][:25]
-        log_line = (
-            f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [{info.get('code')}] "
-            f"{info.get('title')} | {info.get('message')} | Detail: {info.get('detail', 'None')}\n"
-        )
-        with open(ERROR_AUDIT_LOG_PATH, "a", encoding="utf-8") as lf:
-            lf.write(log_line)
-    except Exception:
-        pass
-    return info
 
 UNIVERSAL_CAPABILITY_LOCK = (
     "[BUILT-IN CAPABILITIES & TOOL TAGS (ALWAYS AVAILABLE REGARDLESS OF MODEL OR PERSONA)]:\n"
-    f"- You run locally inside AetherVault Studio v{APP_VERSION} with session-scoped %TEMP% dynamic caching, full Cross-Chat Recall, Self-Code/Log Inspection, a Knowledge Tree (/priority_pdfs), Local PC/Drive file access, Live Web Search, Spotify control, Specialist Image & Music Managers (Cashier-to-Manager swap), and OSWorld Desktop GUI control.\n"
-    "- Live Python Workbench: To actually play music, check real weather, search the web, or inspect the PC while staying in character, output a ```workbench block (`vault.spotify('play', 'song')`, `vault.spotify('next')`, `vault.weather('City')`, `vault.web('query')`, `vault.pc_info()`).\n"
+    f"- You run locally inside AetherVault Studio v{APP_VERSION} with session-scoped %TEMP% dynamic caching, Cross-Chat Recall, Unified Error Audit (ERR-01..22), Knowledge Tree (/priority_pdfs), Local PC/Drive & Guarded FS access, Live Web Search, Spotify, Image/Music Managers, OSWorld Desktop control, Coder Studio, Behavioral Sandbox, Strongbox Security, and Aries Custom Plugins.\n"
+    "- Live Python Workbench (` ```workbench `): Call `vault.help('topic')` for the complete 100% API reference (topics: web, weather, files, fs, pc, spotify, memory, knowledge, sessions, studio, media, language, coder, sandbox, modding, plugins, cloud, security, diagnostics, gauntlet) and `vault.toolbox.schema('tool')` for any plugin's full schema + on-demand instructions.\n"
     "- Optional Tool Tags you can emit anytime: [[CHATS:list|]] | [[CHATS:search|topic]] | [[CHATS:read|session]] | "
     "[[SELF:tree|]] | [[SELF:errors|]] | [[SELF:search|term]] | [[SELF:read|file:1-60]] | "
     "[[SELF:propose_fix|filename|exact_old_snippet|exact_new_snippet]] (NEVER overwrites core files directly — stages a syntax-verified patch in /self_heal_staging for explicit user approval!) | "
@@ -12835,6 +14685,11 @@ atexit.register(cleanup_session_temp_cache)
 
 @app.on_event("shutdown")
 def on_shutdown():
+    try:
+        if STRONGBOX.is_enabled() and STRONGBOX.is_unlocked():
+            STRONGBOX.lock_vault()
+    except Exception:
+        pass
     cleanup_session_temp_cache()
 
 _TEMP_CACHE_STATS_MEM = {"ts": 0.0, "data": None}
@@ -12844,13 +14699,26 @@ def get_temp_cache_stats(force: bool = False) -> dict:
     if not force and _TEMP_CACHE_STATS_MEM["data"] is not None and (now - _TEMP_CACHE_STATS_MEM["ts"]) < 8.0:
         return _TEMP_CACHE_STATS_MEM["data"]
     TEMP_SESSION_DIR.mkdir(parents=True, exist_ok=True)
-    files = [f for f in TEMP_SESSION_DIR.rglob("*") if f.is_file()]
-    total_kb = round(sum(f.stat().st_size for f in files) / 1024.0, 1)
+    file_count = 0
+    total_bytes = 0
+    sample_names = []
+    try:
+        for f in TEMP_SESSION_DIR.rglob("*"):
+            try:
+                if f.is_file():
+                    total_bytes += f.stat().st_size
+                    file_count += 1
+                    if len(sample_names) < 10:
+                        sample_names.append(f.name)
+            except OSError:
+                continue
+    except OSError:
+        pass
     out = {
         "session_temp_dir": str(TEMP_SESSION_DIR),
-        "cached_files": len(files),
-        "size_kb": total_kb,
-        "file_names": [f.name for f in files[:10]]
+        "cached_files": file_count,
+        "size_kb": round(total_bytes / 1024.0, 1),
+        "file_names": sample_names
     }
     _TEMP_CACHE_STATS_MEM.update({"ts": now, "data": out})
     return out
@@ -13146,8 +15014,7 @@ def generate_music_tool(prompt: str, duration_sec: int = 8) -> dict:
 
     return synthesize_procedural_music_wav(clean_p, fpath, duration_sec=duration_sec)
 
-# Enhance generate_image_tool with Cashier-to-Manager local diffusers support + offline procedural canvas fallback
-_orig_generate_image_tool = generate_image_tool
+# Unified generate_image_tool: Cashier-to-Manager local diffusers -> SD WebUI / Bridge -> Offline procedural canvas fallback
 def generate_image_tool(prompt: str) -> dict:
     clean_p = (prompt or "cyberpunk studio").strip()
     local_img_dirs = [p for p in IMG_MODEL_DIR.iterdir() if p.is_dir() and (p / "model_index.json").exists()] if IMG_MODEL_DIR.exists() else []
@@ -13169,7 +15036,7 @@ def generate_image_tool(prompt: str) -> dict:
         except Exception as e:
             print(f"[IMAGE MANAGER FALLBACK] Local diffusers raised {e}; trying SD WebUI / Bridge.", flush=True)
 
-    res = _orig_generate_image_tool(clean_p)
+    res = _generate_image_sd_or_bridge(clean_p)
     if res.get("ok"):
         return res
 
@@ -13369,7 +15236,7 @@ def load_partner_evolution() -> dict:
             return {**default_evo, **saved}
         except Exception:
             pass
-    PARTNER_EVOLUTION_PATH.write_text(json.dumps(default_evo, indent=2, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_text(PARTNER_EVOLUTION_PATH, json.dumps(default_evo, indent=2, ensure_ascii=False))
     return default_evo
 
 def update_partner_evolution(user_msg: str = "", ai_reply: str = "") -> dict:
@@ -13388,7 +15255,7 @@ def update_partner_evolution(user_msg: str = "", ai_reply: str = "") -> dict:
                 proj = m["fact"][:90]
                 if proj not in evo["active_projects"]:
                     evo["active_projects"] = (evo["active_projects"] + [proj])[-10:]
-    PARTNER_EVOLUTION_PATH.write_text(json.dumps(evo, indent=2, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_text(PARTNER_EVOLUTION_PATH, json.dumps(evo, indent=2, ensure_ascii=False))
     PRIORITY_CACHE["partner_digest"] = (
         f"Partner Bond ({evo['relationship_stage']}, {evo['interaction_count']} turns): "
         f"Vibe={evo['preferred_vibe']} | Projects={', '.join(evo['active_projects'][:3]) or 'General Studio'} | "
@@ -13656,7 +15523,7 @@ def api_regenerate_last(payload: dict):
         for mid in ids_to_delete:
             c.execute("DELETE FROM chat_messages WHERE id = ?", (mid,))
         conn.commit()
-    export_chats_to_txt_files()
+    threading.Thread(target=export_chats_to_txt_files, args=(session_id,), daemon=True).start()
     return {"ok": True, "user_message": last_user_msg}
 
 @app.post("/chat/edit")
@@ -13674,8 +15541,42 @@ def api_edit_user_message(payload: dict):
             if row:
                 c.execute("DELETE FROM chat_messages WHERE session_id = ? AND id >= ?", (session_id, row["id"]))
         conn.commit()
-    export_chats_to_txt_files()
+    threading.Thread(target=export_chats_to_txt_files, args=(session_id,), daemon=True).start()
     return {"ok": True}
+
+
+@app.post("/chat/message/update")
+def api_update_single_chat_message(payload: dict):
+    """Incremental single-row SQLite delta edit (updates ONLY the affected row in < 15 ms)."""
+    p = payload or {}
+    session_id = str(p.get("session_id") or "session_main").strip() or "session_main"
+    msg_id = p.get("message_id")
+    if msg_id is None:
+        return {"ok": False, "error": "Missing message_id."}
+    res = avs_chat_store.update_turn_delta(
+        DB_PATH,
+        session_id,
+        int(msg_id),
+        str(p.get("content") or ""),
+    )
+    if res.get("ok"):
+        threading.Thread(target=export_chats_to_txt_files, args=(session_id,), daemon=True).start()
+    return res
+
+
+@app.post("/api/tokens/estimate")
+async def api_estimate_tokens(payload: dict):
+    """Async per-message memoized token estimation (< 20 ms pre-generation overhead)."""
+    p = payload or {}
+    if isinstance(p.get("messages"), list):
+        out = await avs_chat_store.estimate_messages_tokens_async(p["messages"])
+        return {"ok": True, **out}
+    if p.get("session_id"):
+        return avs_chat_store.get_session_token_summary(DB_PATH, str(p["session_id"]))
+    txt = str(p.get("text") or "")
+    t0 = time.perf_counter()
+    toks = avs_chat_store.estimate_tokens(txt)
+    return {"ok": True, "tokens": toks, "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3)}
 
 
 # =====================================================================
@@ -13958,15 +15859,37 @@ def api_verify_all_core_files():
         except Exception as e:
             results.append({"file": "workspace_config.json", "ok": False, "detail": str(e)})
 
+    for _vr in results:
+        if not _vr.get("ok"):
+            record_unified_error("self_heal_verify", f"{_vr.get('file')}: {_vr.get('detail')}", code="ERR-16", title="Core File Integrity Check Failed", fix="Inspect the failing file in the Bugfixing tab or restore a Golden Backup.")
     return {"ok": all(r["ok"] for r in results), "results": results}
 
-@app.post("/self_heal/clear_errors")
-def api_clear_error_audit_log():
-    STATE["error_history"] = []
-    STATE["last_debug"]["last_issue"] = None
-    if ERROR_AUDIT_LOG_PATH.exists():
-        ERROR_AUDIT_LOG_PATH.write_text("", encoding="utf-8")
-    return {"ok": True}
+@app.get("/api/capabilities/summary")
+def api_capabilities_summary():
+    rt = _get_plugin_runtime()
+    rt.sync_if_changed()
+    enabled_tools = []
+    guided_tools = 0
+    for pname, entry in sorted((rt.manifest or {}).items()):
+        if not entry.get("ok") or not entry.get("enabled"):
+            continue
+        for t in (entry.get("tools") or []):
+            enabled_tools.append(t.get("name"))
+            if t.get("ai_instructions") or t.get("examples") or entry.get("ai_instructions"):
+                guided_tools += 1
+    return {
+        "ok": True,
+        "version": APP_VERSION,
+        "codename": APP_CODENAME,
+        "workbench_help_topics": sorted(WORKBENCH_HELP_TOPICS.keys()),
+        "workbench_help_topic_count": len(WORKBENCH_HELP_TOPICS),
+        "enabled_plugin_tools": enabled_tools,
+        "guided_plugin_tools": guided_tools,
+        "error_codes_registered": len(PREDETERMINED_ERRORS),
+    }
+
+
+# [MODULAR ROUTER] Unified Error & Support Ticket routes mounted via avs/routers/error_ticket_routes.py
 
 @app.post("/self_heal/command_fix")
 def api_command_ai_self_fix(payload: dict):
@@ -14061,13 +15984,28 @@ def serve_favicon():
 
 @app.post("/workspace/mode")
 def api_set_workspace_mode(payload: dict):
+    active_mode_obj = _get_active_mode_profile()
     if "workspace_mode" in payload:
-        wm = (payload.get("workspace_mode") or "assistant").strip().lower()
-        if wm not in ("assistant", "roleplay"):
-            wm = "assistant"
+        mm = _get_mode_manager()
+        mm.reload()
+        req_wm = avs_mode_kit.sanitize_mode_id(payload.get("workspace_mode") or "assistant")
+        active_mode_obj = mm.get_mode(req_wm)
+        wm = active_mode_obj["id"]
         WORKSPACE_CFG["workspace_mode"] = wm
         STATE["workspace_mode"] = wm
-        ensure_mode_model_active(wm, async_if_cold=True)
+        # Optional pinned model or base_engine specialist handoff
+        pin_m = str(active_mode_obj.get("model_pin") or "").strip()
+        if pin_m and pin_m in list_local_models() and STATE.get("current_model") != pin_m:
+            threading.Thread(target=lambda _pm=pin_m: load_local_model(_pm), daemon=True).start()
+        else:
+            ensure_mode_model_active(active_mode_obj.get("base_engine", "assistant"), async_if_cold=True)
+        # Optional theme override declared by custom mode
+        th_ov = str(active_mode_obj.get("theme_override") or "").strip()
+        if th_ov:
+            _t_hit = _get_theme_manager().get_theme(th_ov)
+            if _t_hit:
+                WORKSPACE_CFG["theme_preset"] = _t_hit["id"]
+                WORKSPACE_CFG["theme_colors"] = dict(_t_hit["colors"])
     if "workbench_trust" in payload:
         wt = (payload.get("workbench_trust") or "safe_auto").strip().lower()
         if wt not in ("safe_auto", "full_pc"):
@@ -14078,6 +16016,7 @@ def api_set_workspace_mode(payload: dict):
     return {
         "ok": True,
         "workspace_mode": WORKSPACE_CFG["workspace_mode"],
+        "active_mode": active_mode_obj,
         "workbench_trust": WORKSPACE_CFG["workbench_trust"],
         "current_model": STATE.get("current_model"),
         "llm_pool": list((STATE.get("llm_pool") or {}).keys()),
@@ -14189,6 +16128,18 @@ def api_workbench_rpc(request: Request, payload: dict):
         raise HTTPException(403, "Invalid Workbench RPC token.")
     return execute_workbench_rpc_action(payload.get("action") or "", payload.get("args") or {})
 
+
+@app.get("/api/rpc/contracts")
+def api_get_rpc_contracts():
+    schema = avs_rpc_contracts.load_contracts_schema()
+    return {
+        "ok": True,
+        "schema_version": str(schema.get("schema_version") or "1.0.0"),
+        "rpc_method_count": len(schema.get("rpc_methods") or {}),
+        "error_code_count": len(schema.get("errors") or {}),
+        "schema": schema,
+    }
+
 @app.post("/brain/mode")
 def api_set_brain_mode(payload: dict):
     mode = (payload.get("brain_mode") or "local_only").strip()
@@ -14291,6 +16242,21 @@ def api_vault_move_slot(payload: dict):
     save_api_vault(vault)
     return {"ok": True, "api_vault": get_masked_api_vault()}
 
+@app.post("/api_vault/probe")
+def api_vault_probe_connection(payload: dict):
+    """Pre-flight connection probe diagnosing DNS, port collisions, CORS rejections, and strict Host-header 403s."""
+    p = payload or {}
+    return avs_provider_adapter.probe_provider_connection(
+        str(p.get("base_url") or ""),
+        provider=str(p.get("provider") or ""),
+        api_key=str(p.get("api_key") or ""),
+        auth_type=str(p.get("auth_type") or "bearer"),
+        origin=str(p.get("origin") or f"http://127.0.0.1:{SERVER_PORT}"),
+        custom_host_header=str(p.get("host_header") or ""),
+        timeout_sec=float(p.get("timeout_sec") or 4.0),
+    )
+
+
 @app.post("/api_vault/test_models")
 def api_vault_test_and_fetch_models(payload: dict):
     """Tests a custom API key & endpoint live and fetches available model IDs from GET /v1/models."""
@@ -14357,8 +16323,7 @@ def api_safe_save_and_shutdown():
         try:
             if "DLNA_SERVER" in globals():
                 DLNA_SERVER.stop()
-            with get_db() as conn:
-                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            avs_sqlite_wal.wal_checkpoint_truncate(DB_PATH, reason="safe_shutdown")
         except Exception:
             pass
         for _pf in (BASE_DIR / "stock_vault" / "server.pid", BASE_DIR / "stock_vault" / "server.port"):
@@ -14406,10 +16371,12 @@ if not getattr(avs_cloud_files.get_cloud_roots, "_aries_dlna_wrapped", False):
     avs_cloud_files.get_cloud_roots = _aries_get_cloud_roots
 
 def _get_effective_cloud_roots(is_local_client: bool = True) -> list:
-    return avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=is_local_client)
+    base_roots = avs_cloud_files.get_cloud_roots(BASE_DIR, WORKSPACE_CFG, is_local_client=is_local_client)
+    return avs_rack.augment_cloud_roots_with_dlna_drop(BASE_DIR, base_roots)
 
 def _resolve_effective_cloud_path(root_id: str, rel_path: str = "", is_local_client: bool = True):
-    if str(root_id or "").strip() == avs_rack.DLNA_DROP_ROOT_ID:
+    rid = str(root_id or "").strip()
+    if rid == avs_rack.DLNA_DROP_ROOT_ID:
         drop_root = avs_rack.augment_cloud_roots_with_dlna_drop(BASE_DIR, [])[0]
         rdir = Path(drop_root["path"]).resolve()
         clean_rel = avs_cloud_files.sanitize_rel(rel_path or "")
@@ -14417,7 +16384,18 @@ def _resolve_effective_cloud_path(root_id: str, rel_path: str = "", is_local_cli
         if target != rdir and rdir not in target.parents:
             return None, None, "Path traversal blocked."
         return drop_root, target, ""
-    return _resolve_effective_cloud_path(root_id, rel_path, is_local_client=is_local_client)
+    if hasattr(avs_cloud_files, "resolve_cloud_path"):
+        return avs_cloud_files.resolve_cloud_path(BASE_DIR, WORKSPACE_CFG, rid, rel_path or "", is_local_client=is_local_client)
+    roots = _get_effective_cloud_roots(is_local_client=is_local_client)
+    root_obj = next((r for r in roots if str((r or {}).get("id") or "") == rid), None)
+    if not root_obj or not root_obj.get("path"):
+        return None, None, f"Cloud root '{rid}' not found or not accessible."
+    rdir = Path(root_obj["path"]).resolve()
+    clean_rel = avs_cloud_files.sanitize_rel(rel_path or "")
+    target = (rdir / clean_rel).resolve() if clean_rel else rdir
+    if target != rdir and rdir not in target.parents:
+        return None, None, "Path traversal blocked."
+    return root_obj, target, ""
 
 def _get_dlna_roots() -> list:
     vc = WORKSPACE_CFG.get("vault_cloud") or {}
@@ -15667,7 +17645,7 @@ def api_launch_chromium_app_window(request: Request):
     if not _is_local_request(request):
         return {"ok": False, "error": "Standalone desktop app window can only be launched on the host PC."}
     url = f"http://127.0.0.1:{SERVER_PORT}"
-    ce = str(WORKSPACE_CFG.get("client_engine") or "system_chromium")
+    ce = str(WORKSPACE_CFG.get("client_engine") or "default_browser")
     ok, msg = avs_platform.launch_chromium_app_window(
         url, BASE_DIR / "stock_vault" / "app_profile", prefer_app_mode=True, base_dir=BASE_DIR,
         client_engine=ce, python_exe=sys.executable,
@@ -15675,6 +17653,34 @@ def api_launch_chromium_app_window(request: Request):
         backdrop=str(WORKSPACE_CFG.get("window_backdrop") or "none"),
     )
     return {"ok": ok, "message": msg}
+
+
+@app.post("/api/system/launch_manager")
+def api_launch_manager_control_center(request: Request):
+    """Summons the AetherVault Aries Command Deck (manager.py --manager) on the host PC."""
+    if HEADLESS_MODE:
+        return {"ok": False, "error": "Desktop Manager GUI is disabled in Headless Server-Rack Mode."}
+    if not _is_local_request(request):
+        return {"ok": False, "error": "Manager Control Center can only be summoned on the host PC."}
+    mgr_script = (CODE_DIR / "manager.py").resolve()
+    if not mgr_script.exists():
+        return {"ok": False, "error": "manager.py not found in workspace root."}
+    py_exe = Path(sys.executable)
+    if os.name == "nt":
+        pyw = py_exe.parent / "pythonw.exe"
+        if pyw.exists():
+            py_exe = pyw
+    try:
+        kwargs = {"cwd": str(BASE_DIR)}
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen([str(py_exe), str(mgr_script), "--manager"], **kwargs)
+        return {"ok": True, "message": "Summoned AetherVault Aries Command Deck (manager.py --manager)!"}
+    except Exception as exc:
+        record_unified_error("manager_launch", str(exc), code="ERR-10", title="Failed to Summon Manager")
+        return {"ok": False, "error": f"Could not launch manager.py: {exc}"}
 
 
 @app.post("/api/system/install_pywebview")
@@ -15911,8 +17917,7 @@ def _handle_rack_shutdown_signal(signum, _frame):
     except Exception:
         pass
     try:
-        with get_db() as conn:
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        avs_sqlite_wal.wal_checkpoint_truncate(DB_PATH, reason="atexit_shutdown")
     except Exception:
         pass
     try:
@@ -15921,6 +17926,34 @@ def _handle_rack_shutdown_signal(signum, _frame):
             STATE["current_model"] = None
     except Exception:
         pass
+
+# =====================================================================
+# MODULAR FASTAPI ROUTER MOUNT (AVS-910-A5: avs/routers/*.py)
+# =====================================================================
+_MOUNTED_ROUTERS = avs_routers.mount_all_routers(app, {
+    "state": STATE,
+    "get_cfg": lambda: WORKSPACE_CFG,
+    "save_cfg": save_workspace_config,
+    "strongbox": STRONGBOX,
+    "mcp_bridge": MCP_BRIDGE,
+    "workspace_rag": WORKSPACE_RAG,
+    "job_queue": JOB_QUEUE,
+    "db_path": DB_PATH,
+    "base_dir": BASE_DIR,
+    "error_log_path": ERROR_AUDIT_LOG_PATH,
+    "predetermined_errors": PREDETERMINED_ERRORS,
+    "app_version": APP_VERSION,
+    "app_codename": APP_CODENAME,
+    "get_server_port": lambda: SERVER_PORT,
+    "llm_lock": LLM_LOCK,
+    "record_unified_error": record_unified_error,
+    "after_strongbox_unseal_refresh": _after_strongbox_unseal_refresh,
+    "iter_active_vault_secrets": _iter_active_vault_secrets,
+    "resolve_local_model_path": resolve_local_model_path,
+    "load_api_vault": load_api_vault,
+    "atomic_write_text": _atomic_write_text,
+})
+
 
 if __name__ == "__main__":
     if sys.stdin is None:

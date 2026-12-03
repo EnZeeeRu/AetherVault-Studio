@@ -19,8 +19,33 @@ DLNA_DROP_ROOT_ID = "dlna_media"
 SUBTITLE_EXTS = (".srt", ".vtt")
 ARIES_EXTRA_PRIVILEGED_PREFIXES = (
     "/api/custom_tools/",
+    "/api/themes/",
+    "/api/modes/",
+    "/api/byok/",
+    "/api/modpack/",
+    "/api/shield/",
+    "/api/strongbox/",
     "/api/webdav/",
     "/api/vibe/",
+    "/api/mcp/",
+    "/api/workspaces/",
+    "/api/presets/",
+    "/api/chat/",
+    "/api/jobs/",
+    "/api/errors/",
+    "/api/system/launch_manager",
+    "/api/web_search/open_external",
+    "/api/web_search/upgrade_ddgs",
+    "/open_folder",
+    "/api/cloud_files/",
+    "/api/cloud_sync/",
+    "/api/lang/install_pack",
+    "/api/lang/dictionary/",
+    "/api/bluesky/",
+    "/pc_roots/",
+    "/delete_priority_file",
+    "/upload_priority_file",
+    "/upload_asset",
 )
 
 _DRAIN_LOCK = threading.Lock()

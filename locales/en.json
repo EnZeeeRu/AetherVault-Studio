@@ -51,7 +51,7 @@
     "tab_diagnostics": "🛠️ Bugfix & Self-Heal",
     "tab_manual": "📖 Visual Manual",
     "tab_about": "About & Copyrights",
-    "manual_title": "📖 AetherVault Studio v8.0.0 Aries — Visual Interactive Manual",
+    "manual_title": "📖 AetherVault Studio v9.1.0 Compass — Visual Interactive Manual",
     "manual_subtitle": "Complete illustrated guide with SVG diagrams, Workbench cheat sheets & troubleshooting — also indexed into your AI via [[SELF:manual|...]]!",
     "manual_search_ph": "🔍 Filter manual sections (e.g. voice, spellcheck, Argos, Bluesky, Workbench, ERR-04)...",
     "manual_open_pdf": "📄 Open PDF in New Tab",
@@ -59,6 +59,20 @@
     "mode_assistant": "🛠️ Assistant & Workbench",
     "mode_roleplay": "🎭 Roleplay & Lore",
     "mem_placeholder": "Add persistent fact or state...",
-    "lang_card_title": "🌐 Multi-Language, Offline Spellcheck & Argos Translate"
+    "lang_card_title": "🌐 Multi-Language, Offline Spellcheck & Argos Translate",
+    "btn_proofread": "Proofread",
+    "btn_split_eval": "Split",
+    "btn_panic_lock": "Panic",
+    "btn_report_ticket": "Report Ticket",
+    "lbl_workspace": "Workspace",
+    "lbl_portable_browser": "Portable Chromium Browser Path"
+  },
+  "manager": {
+    "deck_subtitle": "Compass Command Deck",
+    "launch_studio": "Launch AetherVault Studio",
+    "stop_server": "Stop Studio Server",
+    "check_updates": "Check GitHub Updates",
+    "run_smoke": "Run Smoke Self-Test",
+    "open_folder": "Open Workspace Folder"
   }
 }

@@ -1,0 +1,24 @@
+{
+  "id": "retro_2000s",
+  "name": "2000s Web 2.0 Portal",
+  "icon": "🌐",
+  "category": "era",
+  "featured": true,
+  "has_fx": true,
+  "css_file": "retro_2000s.css",
+  "order": 14,
+  "tagline": "Mid-2000s portal chrome & RSS orange",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(180deg,#4b83c7 0%,#2b5c9e 54%,#f3f7fc 55%,#e6eef7 100%)",
+  "preview_text_color": "#1b2a41",
+  "preview_border": "1.5px solid #2b5c9e",
+  "colors": {
+    "bg": "#e6eef7",
+    "sidebar": "#f3f7fc",
+    "panel": "#ffffff",
+    "accent": "#2b5c9e",
+    "accent_soft": "#f97316",
+    "text": "#1b2a41",
+    "border": "#b4c9e0"
+  }
+}

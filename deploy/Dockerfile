@@ -2,6 +2,9 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PYTHONUTF8=1 \
+    PYTHONIOENCODING=utf-8 \
+    AVS_ROOT=/app \
     AVS_HEADLESS=1 \
     AVS_HOST=0.0.0.0 \
     AVS_PORT=8000
@@ -9,10 +12,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd -m -u 1000 aethervault && mkdir -p /app && chown -R aethervault:aethervault /app
 WORKDIR /app
 
-# Install headless runtime core dependencies (no GUI/pyautogui needed in container)
-RUN pip install --no-cache-dir \
+# Copy pinned lockfile first for optimal Docker layer caching
+COPY --chown=aethervault:aethervault requirements.lock.txt ./
+
+# Install headless runtime core dependencies pinned via requirements.lock.txt (no GUI/pyautogui in container)
+RUN pip install --no-cache-dir -c requirements.lock.txt \
     fastapi uvicorn python-multipart pymupdf huggingface_hub \
-    ddgs spotipy requests pillow psutil beautifulsoup4
+    ddgs spotipy requests pillow psutil beautifulsoup4 reportlab cryptography
 
 # Optional: uncomment to bake CPU llama-cpp-python wheel for local offline GGUF inference inside container
 # RUN pip install --no-cache-dir llama-cpp-python --only-binary=llama-cpp-python --index-url https://abetlen.github.io/llama-cpp-python/whl/cpu

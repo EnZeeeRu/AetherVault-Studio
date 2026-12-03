@@ -22,6 +22,10 @@ PLUGIN_META = {
     "icon": "🏛️",
     "category": "reasoning",
     "description": "Convenes 5 orthogonal advisors (Pros, Cons, Expansionist, Outsider, Executor) for structured Stage 1 pitches and Stage 2 cross-exam rounds before final synthesis.",
+    "default_arg": "Evaluate the current question from all 5 Council perspectives.",
+    "synthesis_hint": "Present the key takeaways from the 5 advisors (Pros, Cons, Expansionist, Outsider, Executor), highlight the sharpest tension, and give a clear final recommendation.",
+    "ai_instructions": "Call consult_council at most once per user turn with a focused topic string. Summarize the 5 perspectives cleanly instead of pasting raw walls of text.",
+    "examples": ["vault.call_tool('consult_council', {'topic': 'Should we migrate our notes to SQLite?', 'rounds': 1})"],
 }
 
 CONFIG_SCHEMA = [

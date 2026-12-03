@@ -1,0 +1,21 @@
+{
+  "id": "aether_violet",
+  "name": "Aether Violet",
+  "icon": "⚡",
+  "category": "classic",
+  "featured": true,
+  "order": 1,
+  "tagline": "Flagship dark glass cockpit",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#0d0e12,#7c3aed)",
+  "preview_text_color": "#ffffff",
+  "colors": {
+    "bg": "#0d0e12",
+    "sidebar": "#14151c",
+    "panel": "#1b1d27",
+    "accent": "#7c3aed",
+    "accent_soft": "#a78bfa",
+    "text": "#e5e7eb",
+    "border": "#2b2e3d"
+  }
+}

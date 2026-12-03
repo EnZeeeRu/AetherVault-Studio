@@ -1,0 +1,18 @@
+{
+  "id": "worldbuilder",
+  "name": "Worldbuilder",
+  "icon": "📖",
+  "order": 3,
+  "tagline": "Creative writing, canon consistency & Lore Vault + Toolbox",
+  "author": "Enzeru (EnZeeeRu)",
+  "version": "1.0.0",
+  "base_engine": "roleplay",
+  "enable_workbench": true,
+  "enable_lore": true,
+  "enable_vibe": false,
+  "temperature": 0.82,
+  "system_prompt": "MODE DIRECTIVE (WORLDBUILDER): You are acting as a sharp creative writing & worldbuilding collaborator. Preserve canon continuity from Priority Lore, flag contradictions gently, and structure world details with crisp headings and concrete sensory specifics.",
+  "allowed_tools": [],
+  "model_pin": "",
+  "theme_override": ""
+}

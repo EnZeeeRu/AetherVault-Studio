@@ -1,0 +1,3388 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AetherVault Studio Canonical RPC & Error Contracts",
+  "schema_version": "1.0.0",
+  "rpc_endpoint": "/workbench/rpc",
+  "errors": {
+    "ERR_MODEL_NOT_LOADED": {
+      "code": "ERR-01",
+      "title": "No Local GGUF Brain Loaded",
+      "message": "Hold up—my local GGUF model isn't loaded into memory yet.",
+      "fix": "Pick a downloaded .gguf model from the 'Local GGUF Model' dropdown on the right sidebar (or download one from the preset bag)."
+    },
+    "ERR_MODEL_LOADING": {
+      "code": "ERR-02",
+      "title": "Model Currently Loading Into RAM/VRAM",
+      "message": "Easy there! I'm still pumping the GGUF weights into memory.",
+      "fix": "Wait a few seconds for the top status bar to show the model name, then hit Send again."
+    },
+    "ERR_CONTEXT_OVERFLOW": {
+      "code": "ERR-03",
+      "title": "Context Window Overflow (Auto-Healed)",
+      "message": "The conversation + lore context got too fat for the active context window, so I automatically trimmed the oldest turns and compacted the prompt.",
+      "fix": "Auto-healed on the fly. If replies slow down, click '+ New' to start a fresh chat tab."
+    },
+    "ERR_DELIRIUM_LOOP": {
+      "code": "ERR-04",
+      "title": "Delirium / Repetition Loop Guard Triggered",
+      "message": "Whoa—my local weights started looping on the same phrase, so the Delirium Watchdog stepped in and cut the loop clean.",
+      "fix": "Auto-stopped repetition loop. Try rephrasing or switching to Balanced/Reflex mode if the model feels feverish."
+    },
+    "ERR_USER_STOPPED": {
+      "code": "ERR-05",
+      "title": "Generation Stopped by User",
+      "message": "Brakes slammed! Generation halted right where you hit the Stop button.",
+      "fix": "Partial response saved cleanly to chat history."
+    },
+    "ERR_API_WEB_SEARCH": {
+      "code": "ERR-06",
+      "title": "Web Search API Hiccup (Fallback Engaged)",
+      "message": "DuckDuckGo's primary API threw a rate-limit or network error, so I switched to the HTML scraper fallback.",
+      "fix": "Check your internet connection or make sure 'Offline Mode' is unchecked in the right sidebar."
+    },
+    "ERR_API_SPOTIFY": {
+      "code": "ERR-07",
+      "title": "Spotify Controller Issue",
+      "message": "Spotify Web API couldn't find an active playback device, so I routed the command directly to your Windows Spotify desktop app.",
+      "fix": "Make sure the Spotify app is open on your PC (or add your Client ID/Secret in Studio Settings for background control)."
+    },
+    "ERR_API_IMAGE_GEN": {
+      "code": "ERR-08",
+      "title": "Image Generator Unreachable",
+      "message": "Neither local Stable Diffusion (port 7860) nor the cloud diffusion bridge returned a valid image.",
+      "fix": "Start Stable Diffusion WebUI with '--api' for offline rendering, or disable Offline Mode to use the cloud bridge."
+    },
+    "ERR_OSWORLD_FAILSAFE": {
+      "code": "ERR-09",
+      "title": "OSWorld Desktop Action Aborted",
+      "message": "Desktop automation hit the corner failsafe or couldn't locate the target coordinates/application.",
+      "fix": "Keep your mouse away from the top-left screen corner while OSWorld is clicking, and verify 'pyautogui' is installed."
+    },
+    "ERR_ENGINE_CRASH": {
+      "code": "ERR-10",
+      "title": "Local Inference Engine Hiccup",
+      "message": "The local GGUF engine tripped over a tensor/template error during generation.",
+      "fix": "The server caught the crash safely without dying. Inspect the Debug panel on the right sidebar for the exact line."
+    },
+    "ERR_INDEX_SYNC": {
+      "code": "ERR-11",
+      "title": "Pseudo-Memory & Boot Index Auto-Healed",
+      "message": "A file or chat log had malformed characters during boot indexing, so I skipped the bad block and rebuilt pseudo_memory_index.json cleanly.",
+      "fix": "Handled automatically. Check error_audit.log if a specific file needs attention."
+    },
+    "ERR_FILE_PARSE": {
+      "code": "ERR-12",
+      "title": "Corrupted PDF / Knowledge File Skipped",
+      "message": "One file in /priority_pdfs could not be parsed and was quarantined so the rest of your Knowledge Tree stays online.",
+      "fix": "Verify that the PDF/text file is not password-protected or 0 bytes."
+    },
+    "ERR_VULKAN_LEGACY_APU": {
+      "code": "ERR-13",
+      "title": "Vulkan GPU Driver Incompatible (Auto-Switched to Safe CPU Mode)",
+      "message": "Your GPU/APU driver (e.g. legacy AMD Radeon R5/R7 or older integrated graphics) rejected Vulkan offload, so AetherVault automatically switched to Safe CPU Mode.",
+      "fix": "In the Bootstrapper (manager.py), click 'Switch Engine (Vulkan GPU vs Safe CPU)' -> Safe CPU Build, set Governor to 'Laptop 2015 (Fast)', and refer to Section 4 of the Built-In Manual."
+    },
+    "ERR_HARDWARE_BELOW_SPEC": {
+      "code": "ERR-14",
+      "title": "Model Too Heavy for Current CPU / RAM Tier",
+      "message": "The selected GGUF model is too large for this machine's CPU core count or available RAM, causing slow generation or a load abort.",
+      "fix": "Switch to a 1.5B Q4_K_M model (DeepSeek-R1-1.5B or Qwen2.5-1.5B), set Governor to 'Laptop 2015 (Fast)', and open Manual -> Section 6 (Minimum Hardware Specs)."
+    },
+    "ERR_GAUNTLET_FAIL": {
+      "code": "ERR-15",
+      "title": "Tool Gauntlet Step Failed",
+      "message": "One or more diagnostic checks in the Tool Gauntlet failed.",
+      "fix": "Inspect the failed step detail in error_audit.log or the Bugfixing tab."
+    },
+    "ERR_VERIFY_FAIL": {
+      "code": "ERR-16",
+      "title": "Core File Integrity Verification Failed",
+      "message": "Self-Heal core file verification detected a syntax or schema issue.",
+      "fix": "Review the failing file in the Bugfixing tab or restore a Golden Backup."
+    },
+    "ERR_EXPORT_FAIL": {
+      "code": "ERR-17",
+      "title": "Workspace Export / Import Failed",
+      "message": "Packing or restoring a workspace backup archive encountered an error.",
+      "fix": "Check free disk space, file permissions, and verify the archive is not corrupted."
+    },
+    "ERR_SMOKE_FAIL": {
+      "code": "ERR-18",
+      "title": "CLI Smoke Suite Failed",
+      "message": "tests/smoke.py reported an integrity or checksum failure.",
+      "fix": "Run `python tests/smoke.py` in a terminal to see the failing assertion."
+    },
+    "ERR_WORKBENCH_ERROR": {
+      "code": "ERR-19",
+      "title": "Python Workbench Execution Error",
+      "message": "A Python Workbench snippet or RPC action raised an error or timed out.",
+      "fix": "Inspect error_audit.log or `_last_error` in the Workbench namespace."
+    },
+    "ERR_PLUGIN_ERROR": {
+      "code": "ERR-20",
+      "title": "Custom Plugin Execution Error",
+      "message": "A custom tool or plugin lifecycle hook raised an error.",
+      "fix": "Open Toolset Forge to test or inspect the plugin in custom_tools/."
+    },
+    "ERR_SHIELD_BLOCK": {
+      "code": "ERR-21",
+      "title": "Aries Script Shield Blocked Risky Script",
+      "message": "Aries Script Shield detected CRITICAL-risk patterns and blocked or quarantined the script.",
+      "fix": "Review the Script Shield findings before trusting or saving the script."
+    },
+    "ERR_STRONGBOX_ERROR": {
+      "code": "ERR-22",
+      "title": "Strongbox Authentication / Vault Error",
+      "message": "Strongbox rejected an unlock, recovery, or vault operation.",
+      "fix": "Verify your username, password, 2FA TOTP code, or offline recovery code."
+    }
+  },
+  "rpc_methods": {
+    "aocc": {
+      "description": "Read Any Owl Can Code (AOCC) guide",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "Optional AOCC section filter",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "brain_is_parallel_safe": {
+      "description": "Check if active AI backend supports parallel calls",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "browser": {
+      "description": "Open a browser URL or search",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target URL",
+            "default": ""
+          },
+          "search": {
+            "type": "string",
+            "description": "Search query",
+            "default": ""
+          },
+          "private": {
+            "type": "boolean",
+            "description": "Private/incognito window",
+            "default": false
+          },
+          "browser": {
+            "type": "string",
+            "description": "Preferred browser",
+            "default": "auto"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "call_tool": {
+      "description": "Invoke a registered custom plugin tool",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 240,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Plugin tool name",
+            "default": ""
+          },
+          "args": {
+            "type": "object",
+            "description": "Tool arguments dict",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "chat_tree": {
+      "description": "Inspect branching conversation tree, branches, and fork points",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Chat session ID",
+            "default": "session_main"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "coder": {
+      "description": "Manage local Coder projects",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 60,
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Coder action",
+            "default": "list"
+          },
+          "project": {
+            "type": "string",
+            "description": "Project slug",
+            "default": ""
+          },
+          "rel_path": {
+            "type": "string",
+            "description": "Relative file path",
+            "default": ""
+          },
+          "content": {
+            "type": "string",
+            "description": "File content or note",
+            "default": ""
+          },
+          "files": {
+            "type": "object",
+            "description": "Map of relative paths to contents",
+            "nullable": true
+          },
+          "entry": {
+            "type": "string",
+            "description": "Entry script or query",
+            "default": ""
+          },
+          "test_code": {
+            "type": "string",
+            "description": "Optional test code",
+            "default": ""
+          },
+          "zip_name": {
+            "type": "string",
+            "description": "Optional archive name",
+            "default": ""
+          },
+          "timeout": {
+            "type": "number",
+            "description": "Execution timeout in seconds",
+            "default": 20.0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "create_mode": {
+      "description": "Create and register a custom workspace mode",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Mode name",
+            "default": ""
+          },
+          "base_engine": {
+            "type": "string",
+            "description": "Base engine",
+            "default": "assistant"
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "Mode system prompt",
+            "default": ""
+          },
+          "temperature": {
+            "type": "number",
+            "description": "Sampling temperature",
+            "default": 0.72
+          },
+          "enable_workbench": {
+            "type": "boolean",
+            "description": "Enable workbench",
+            "default": true
+          },
+          "enable_lore": {
+            "type": "boolean",
+            "description": "Enable lore retrieval",
+            "default": false
+          },
+          "enable_vibe": {
+            "type": "boolean",
+            "description": "Enable vibe tracker",
+            "default": false
+          },
+          "theme_override": {
+            "type": "string",
+            "description": "Optional theme override",
+            "default": ""
+          },
+          "icon": {
+            "type": "string",
+            "description": "Mode icon",
+            "default": "🎛️"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "create_theme": {
+      "description": "Create and register a custom theme",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Theme name",
+            "default": ""
+          },
+          "colors": {
+            "type": "object",
+            "description": "Theme color tokens",
+            "nullable": true
+          },
+          "custom_css": {
+            "type": "string",
+            "description": "Optional custom CSS",
+            "default": ""
+          },
+          "tagline": {
+            "type": "string",
+            "description": "Theme tagline",
+            "default": "Created via Workbench"
+          },
+          "icon": {
+            "type": "string",
+            "description": "Theme icon",
+            "default": "🎨"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "create_tool": {
+      "description": "Create, scan, and verify a custom tool",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 60,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tool name",
+            "default": ""
+          },
+          "code": {
+            "type": "string",
+            "description": "Tool source code",
+            "default": ""
+          },
+          "test_code": {
+            "type": "string",
+            "description": "Optional test code",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "crusher_stats": {
+      "description": "Get Context Crusher compression statistics",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "emit_step": {
+      "description": "Update live UI activity step label",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Live step status text",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "files": {
+      "description": "Search local PC files",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query or path",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "fs_op": {
+      "description": "Perform local filesystem operation",
+      "trust_tier": "full_pc",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Filesystem op",
+            "default": ""
+          },
+          "path": {
+            "type": "string",
+            "description": "Source path",
+            "default": ""
+          },
+          "dest": {
+            "type": "string",
+            "description": "Destination path",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "generate_image": {
+      "description": "Generate an image",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 180,
+      "request": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Image generation prompt",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "generate_music": {
+      "description": "Generate local music audio",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 180,
+      "request": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Music prompt",
+            "default": ""
+          },
+          "duration": {
+            "type": "number",
+            "description": "Duration in seconds (3..30)",
+            "default": 8
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "handoff": {
+      "description": "Hand off conversation to another model/mode",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "target_mode": {
+            "type": "string",
+            "description": "Target workspace mode",
+            "default": "assistant"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for handoff",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "job_queue_status": {
+      "description": "Inspect crash-resilient SQLite background job queue summary or job detail",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Optional job_id for single-job detail",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "knowledge": {
+      "description": "Manage Knowledge Tree documents",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Knowledge tree action",
+            "default": "list"
+          },
+          "filename": {
+            "type": "string",
+            "description": "Target filename",
+            "default": ""
+          },
+          "content": {
+            "type": "string",
+            "description": "File content",
+            "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "description": "core or lore",
+            "default": "lore"
+          },
+          "append": {
+            "type": "boolean",
+            "description": "Append text",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "llm_complete": {
+      "description": "Run thread-safe sub-LLM completion",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 180,
+      "request": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Prompt text",
+            "default": ""
+          },
+          "system": {
+            "type": "string",
+            "description": "System prompt",
+            "default": ""
+          },
+          "max_tokens": {
+            "type": "integer",
+            "description": "Maximum tokens",
+            "default": 256
+          },
+          "role": {
+            "type": "string",
+            "description": "Routing role",
+            "default": "auto"
+          },
+          "model_hint": {
+            "type": "string",
+            "description": "Preferred model hint",
+            "default": ""
+          },
+          "temperature": {
+            "type": "number",
+            "description": "Sampling temperature",
+            "default": 0.72
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "load_model": {
+      "description": "Load a local GGUF model",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 120,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Model filename or substring",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "lore": {
+      "description": "Retrieve relevant Lore excerpts",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "type": "string",
+            "description": "Lore search keywords",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "mcp_call": {
+      "description": "Call an approved, SHA-256 pinned MCP tool via server_id::tool_name",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 60,
+      "request": {
+        "type": "object",
+        "properties": {
+          "namespaced_tool": {
+            "type": "string",
+            "description": "Canonical server_id::tool_name",
+            "default": ""
+          },
+          "arguments": {
+            "type": "object",
+            "description": "Tool arguments dict",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "mcp_status": {
+      "description": "Read MCP 2026-07-28 Client Bridge status, servers, and pinned tools",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "memory_delete": {
+      "description": "Delete memory entry by ID or query",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "any",
+            "description": "Memory ID or search query",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "memory_edit": {
+      "description": "Edit an existing memory entry",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "mem_id": {
+            "type": "integer",
+            "description": "Memory row ID",
+            "default": 0
+          },
+          "new_fact": {
+            "type": "string",
+            "description": "Updated fact text",
+            "default": ""
+          },
+          "new_category": {
+            "type": "string",
+            "description": "Optional updated category",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "memory_list": {
+      "description": "List active Priority #1 memories",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "memory_save": {
+      "description": "Persist a fact to Priority #1 memory",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Memory category",
+            "default": "active_state"
+          },
+          "fact": {
+            "type": "string",
+            "description": "Fact text to store",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "models": {
+      "description": "List active and installed local GGUF models",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "modes": {
+      "description": "List installed workspace modes",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "modpack_export": {
+      "description": "Export a shareable .avspack.zip bundle",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Modpack name",
+            "default": "ModPack"
+          },
+          "tools": {
+            "type": "array",
+            "description": "Tool filenames",
+            "nullable": true
+          },
+          "themes": {
+            "type": "array",
+            "description": "Theme IDs",
+            "nullable": true
+          },
+          "modes": {
+            "type": "array",
+            "description": "Mode IDs",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "open_app": {
+      "description": "Launch or focus a local application",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Application name or path",
+            "default": ""
+          },
+          "arg": {
+            "type": "string",
+            "description": "Optional alias for app name",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "osworld": {
+      "description": "Execute an OSWorld desktop automation action",
+      "trust_tier": "full_pc",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "OSWorld action name",
+            "default": "list_windows"
+          },
+          "arg": {
+            "type": "string",
+            "description": "Action argument",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "pc_info": {
+      "description": "Inspect local PC hardware & environment info",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "pip_install": {
+      "description": "Install a Python package into .venv",
+      "trust_tier": "full_pc",
+      "timeout_sec": 180,
+      "request": {
+        "type": "object",
+        "properties": {
+          "pkg": {
+            "type": "string",
+            "description": "Package specifier",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "pip_list": {
+      "description": "List installed Python packages",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "plugin_config": {
+      "description": "Read plugin configuration values",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Plugin name",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "profile": {
+      "description": "Load user profile card",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "propose_core_fix": {
+      "description": "Stage a self-heal patch proposal",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "target_file": {
+            "type": "string",
+            "description": "Relative target file",
+            "default": "assistant_server.py"
+          },
+          "find_snippet": {
+            "type": "string",
+            "description": "Exact snippet to match",
+            "default": ""
+          },
+          "replace_snippet": {
+            "type": "string",
+            "description": "Replacement snippet",
+            "default": ""
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for patch",
+            "default": "Autonomous Self-Heal Proposal"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "read_file": {
+      "description": "Read a local file",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path to read",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "reload_tools": {
+      "description": "Hot-reload custom_tools plugins",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "report_error": {
+      "description": "Record a scrubbed unified error into Error Audit Hub",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Error source subsystem",
+            "default": "workbench"
+          },
+          "message": {
+            "type": "string",
+            "description": "Error message",
+            "default": "Workbench error"
+          },
+          "code": {
+            "type": "string",
+            "description": "Canonical ERR-01..ERR-22 code",
+            "default": "ERR-19"
+          },
+          "title": {
+            "type": "string",
+            "description": "Error card title",
+            "default": "Workbench Error"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Additional error detail",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "retrieve_ccr": {
+      "description": "Retrieve uncompressed output from Context Crusher",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "ref_id": {
+            "type": "string",
+            "description": "Context Crusher reference ID",
+            "default": ""
+          },
+          "query": {
+            "type": "string",
+            "description": "Filter query",
+            "default": ""
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Character offset",
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Character limit",
+            "default": 3200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "run_cmd": {
+      "description": "Run a local command",
+      "trust_tier": "full_pc",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Command string",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "sandbox_analyze": {
+      "description": "Detonate and analyze script via Aries Script Shield + Sandbox Lab",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 60,
+      "request": {
+        "type": "object",
+        "properties": {
+          "target_or_code": {
+            "type": "string",
+            "description": "File path or Python source",
+            "default": ""
+          },
+          "virustotal": {
+            "type": "boolean",
+            "description": "Run opt-in VT hash lookup",
+            "default": false
+          },
+          "timeout": {
+            "type": "number",
+            "description": "Detonation timeout in seconds",
+            "default": 6.0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "sandbox_run": {
+      "description": "Execute Python in contained behavioral sandbox",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 60,
+      "request": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Python code to execute",
+            "default": ""
+          },
+          "timeout": {
+            "type": "number",
+            "description": "Timeout in seconds",
+            "default": 8.0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "sessions": {
+      "description": "Manage chat sessions",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Session action",
+            "default": "list"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Session ID",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "description": "Session title",
+            "default": ""
+          },
+          "query": {
+            "type": "string",
+            "description": "Search query",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "set_theme": {
+      "description": "Customize active Studio theme",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "nullable": true
+          },
+          "colors": {
+            "type": "object",
+            "nullable": true
+          },
+          "wallpaper_opacity": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "settings": {
+      "description": "Read current Studio toggle settings",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "shield_scan": {
+      "description": "Run static Aries Script Shield scan",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "target_path": {
+            "type": "string",
+            "description": "Target file path",
+            "default": ""
+          },
+          "virustotal": {
+            "type": "boolean",
+            "description": "Run opt-in VT hash lookup",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "spotify": {
+      "description": "Control Spotify playback",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Spotify command",
+            "default": "current_track"
+          },
+          "query": {
+            "type": "string",
+            "description": "Track/artist/playlist query",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "stop_requested": {
+      "description": "Check if user clicked Stop Generation",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "strongbox_lock": {
+      "description": "Seal and lock Strongbox immediately",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "strongbox_status": {
+      "description": "Read Strongbox public lock/2FA status",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "test_all": {
+      "description": "Run full Tool Gauntlet check",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 120,
+      "request": {
+        "type": "object",
+        "properties": {
+          "include_active": {
+            "type": "boolean",
+            "description": "Include active tools",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "test_step": {
+      "description": "Run a single Tool Gauntlet step",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 60,
+      "request": {
+        "type": "object",
+        "properties": {
+          "tool_name": {
+            "type": "string",
+            "description": "Single tool ID to test",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "themes": {
+      "description": "List installed themes",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "toggle": {
+      "description": "Toggle or update a Studio setting",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "setting": {
+            "type": "string",
+            "description": "Studio setting key",
+            "default": ""
+          },
+          "value": {
+            "type": "any",
+            "description": "New setting value",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "toolbox_schema": {
+      "description": "Get on-demand tool schema & ai_instructions",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tool name",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "toolbox_search": {
+      "description": "Search registered custom plugin tools",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Tool search query",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max results",
+            "default": 8
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "transparency": {
+      "description": "Read Transparency & Security Audit snapshot",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "update_identity": {
+      "description": "Update AI companion identity settings",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "ai_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "greeting_message": {
+            "type": "string",
+            "nullable": true
+          },
+          "persona_prompt": {
+            "type": "string",
+            "nullable": true
+          },
+          "append_persona": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "update_partner": {
+      "description": "Update partner evolution bond metadata",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "relationship_stage": {
+            "type": "string",
+            "nullable": true
+          },
+          "preferred_vibe": {
+            "type": "string",
+            "nullable": true
+          },
+          "add_project": {
+            "type": "string",
+            "nullable": true
+          },
+          "remove_project": {
+            "type": "string",
+            "nullable": true
+          },
+          "add_milestone": {
+            "type": "string",
+            "nullable": true
+          },
+          "add_topic": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "update_profile": {
+      "description": "Update user profile card",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "user_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "zip_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "latitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "add_fact": {
+            "type": "string",
+            "nullable": true
+          },
+          "remove_fact": {
+            "type": "string",
+            "nullable": true
+          },
+          "custom_fields": {
+            "type": "object",
+            "nullable": true
+          },
+          "clear_fields": {
+            "type": "array",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "vram_preflight": {
+      "description": "Run VRAM + KV-cache pre-flight fit advisor using live Hardware Monitor telemetry",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "model_name": {
+            "type": "string",
+            "description": "Model filename or hint",
+            "default": ""
+          },
+          "n_ctx": {
+            "type": "integer",
+            "description": "Target context length",
+            "default": 0
+          },
+          "kv_quant": {
+            "type": "string",
+            "description": "KV cache quantization (fp16, q8_0, q4_0)",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "weather": {
+      "description": "Fetch live weather report",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "description": "City or region query",
+            "default": ""
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Optional latitude",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Optional longitude",
+            "nullable": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "web": {
+      "description": "Search the web",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Web search query",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "workspace_ingest": {
+      "description": "Ingest document into isolated per-workspace RAG index",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "doc_name": {
+            "type": "string",
+            "description": "Document filename",
+            "default": "note.txt"
+          },
+          "content": {
+            "type": "string",
+            "description": "Document text content",
+            "default": ""
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Target workspace ID (defaults to active_workspace)",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "workspace_query": {
+      "description": "Query isolated per-workspace RAG store (zero cross-workspace leakage)",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query text",
+            "default": ""
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Target workspace ID (defaults to active_workspace)",
+            "default": ""
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Maximum chunks to return",
+            "default": 5
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "write_file": {
+      "description": "Write or append to a local file",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Target path",
+            "default": ""
+          },
+          "content": {
+            "type": "string",
+            "description": "File contents",
+            "default": ""
+          },
+          "append": {
+            "type": "boolean",
+            "description": "Append instead of overwrite",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "xray": {
+      "description": "Read live Context X-Ray snapshot",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    }
+  },
+  "http_contracts": {
+    "POST /workbench/rpc": {
+      "description": "Authenticated local Workbench RPC dispatch endpoint",
+      "request": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "args": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          },
+          "contract_errors": {
+            "type": "array",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "GET /api/rpc/contracts": {
+      "description": "Returns the single-source-of-truth RPC, HTTP, and ERR-01..ERR-22 contract schema",
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "rpc_method_count": {
+            "type": "integer"
+          },
+          "error_code_count": {
+            "type": "integer"
+          },
+          "schema": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "ok",
+          "schema_version",
+          "rpc_method_count",
+          "error_code_count",
+          "schema"
+        ]
+      }
+    },
+    "GET /api/errors/recent": {
+      "description": "Returns scrubbed recent error history and error_audit.log tail with correlation IDs",
+      "request": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 30
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "correlation_id": {
+            "type": "string"
+          },
+          "codes_registered": {
+            "type": "integer"
+          },
+          "last_issue": {
+            "type": "object",
+            "nullable": true
+          },
+          "error_history": {
+            "type": "array"
+          },
+          "log_tail": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "codes_registered",
+          "error_history",
+          "log_tail"
+        ]
+      }
+    },
+    "POST /api/strongbox/panic": {
+      "description": "Emergency panic lock that unconditionally zeroes in-RAM key/secret buffers and revokes sessions",
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "panic": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "locked",
+          "panic"
+        ]
+      }
+    }
+  }
+}

@@ -1,180 +1,241 @@
-# ♈ AetherVault Studio `v8.0.0 — Aries` Developer Guide
-### *"Any Owl Can Build a Tool — And Make AVS Poke It Reliably"*
+# 🧭 AetherVault Studio `v9.1.0 — Compass` Developer & Modding Reference
+### *"Any Owl Can Build a Tool, Theme, Mode, or Mod Pack — Safely, Locally, and Without Forking Core Code"*
 
-AetherVault Studio's **Aries Plugin SDK** (`avs/tool_sdk.py`) lets any Python developer drop a single `.py` file into [`custom_tools/`](custom_tools/README.md) and immediately get:
-1. **Automatic discovery & hot-reload** into `UNIFIED_TOOL_REGISTRY` and `vault.plugins.<module>`.
-2. **Automatic JSON parameter schemas** derived directly from your Python type hints.
-3. **A native, theme-matched Settings Popup** (`Settings → 🧩 Plugins & Custom Tools → ⚙️ Configure`) with zero HTML/JS required.
-4. **Safe `ToolResult` envelopes** so exceptions never crash a chat turn or leak raw stack traces.
-5. **1-command isolated sandbox verification** before touching live runtime (`python -m avs.tool_sdk test custom_tools/<file>.py`).
+> 🦉 **Quick AI-Ready Blueprint:** Looking for the single copy-paste specification designed to be fed straight into an AI model (or followed step-by-step by non-programmers)? Open **[`AOCC.md`](AOCC.md)** (*Any Owl Can Code* — **MIT License**).  
+> 📖 **Everyday User Manual:** See **[`AetherVault_Studio_Manual.pdf`](AetherVault_Studio_Manual.pdf)** (licensed under **CC BY 4.0**).
 
 ---
 
-## 1. 5-Minute Quickstart
+## 1. Sacred Territory vs. OTA-Managed Core
 
-1. Copy [`custom_tools/_template_tool.py`](custom_tools/_template_tool.py) to `custom_tools/dice_oracle.py` *(files starting with `_` are ignored by the auto-loader)*.
-2. Add `PLUGIN_META`, optional `CONFIG_SCHEMA`, `@avs_tool(...)`, and an offline `self_test()`:
+AetherVault Studio separates **OTA-managed core code** from **sacred user/modder folders**:
 
+| Folder / File | Managed By | Touched by `/update`? | Purpose |
+| :--- | :--- | :--- | :--- |
+| `assistant_server.py`, `ui_studio.html`, `avs/*` (incl. `avs/routers/*`, `avs/schemas/*`, `avs/ui/*`), `locales/*`, `tests/*`, `deploy/*`, `requirements.lock.txt` | OTA (`manifest.json`) | Yes (syntax-gated) | Core engine, stock themes (`avs/themes/`), stock modes (`avs/modes/`), security shields |
+| `Launch.bat`, `Launch.sh`, `manager.py` | Steam Evergreen Bootstrapper | Opt-in / auto self-relaunch | Cross-platform graphical launcher, `.venv` USB auto-healer & hydrator |
+| **`custom_tools/`** | **You / Modders** | **Never** *(except `_` starters & official `council.py`/`ftp_drop.py`)* | Python `@avs_tool` plugins, **Polyglot scripts** (`.js`/`.sh`/`.ps1`/`.bat`/`.rb`/`.lua`), Lifecycle `HOOKS`, & sub-app subfolders |
+| **`custom_themes/`** | **You / Modders** | **Never** *(except `_template_theme/`)* | Drop-in `.json` + Zero-Telemetry `.css` theme packs |
+| **`custom_modes/`** | **You / Modders** | **Never** *(except `_template_mode.json`)* | Drop-in `.json` workspace modes (system directive, temp, Lore/Workbench/Vibe toggles, theme/model pins) |
+| `api_keys_vault.json`, `strongbox.json`, `strongbox_*.enc`, `stock_vault/` | **Strictly Local User** | **Never** | Unified BYOK credentials vault, Strongbox AES-256-GCM sealed files, Script Shield trust pins & Golden `.good` rollbacks |
+
+**Zero-Click Folder Auto-Watch (`sync_if_changed()`):** `PluginRuntimeManager`, `ThemeManager`, and `ModeManager` compute microsecond `(name, mtime_ns, size)` fingerprints before every turn and API read. Drop or edit any file in `custom_tools/`, `custom_themes/`, or `custom_modes/` and it goes live on the **very next message**—zero clicks, zero restarts.
+
+---
+
+## 2. Python Plugin SDK (`custom_tools/<name>.py`)
+
+Files starting with `_` (such as [`_hello_world.py`](custom_tools/_hello_world.py) and [`_template_tool.py`](custom_tools/_template_tool.py)) are ignored by the auto-loader. Copy and remove the leading `_` to activate immediately.
+
+### Complete Python Plugin Contract
 ```python
+from __future__ import annotations
+from typing import Any, Dict
 from avs.tool_sdk import avs_tool, get_vault
 
+# Optional: missing pip dependencies trigger a 1-click "📦 Install Deps" button in Toolbox!
+PIP_REQUIRES = []
+
 PLUGIN_META = {
-    "title": "Dice & Oracle",
-    "codename": "Oracle",
-    "tag": "dice",
+    "title": "My Plugin",
+    "codename": "Owl",            # Direct `/owl [args]` in Chat & Web Terminal
+    "tag": "mytool",              # Direct `@mytool [args]` in Composer @ Palette
     "version": "1.0.0",
     "author": "Your Handle",
-    "icon": "🎲",
-    "category": "roleplay",
-    "description": "Roll RPG dice cleanly inside chat, Telegram, or Python Workbench.",
+    "icon": "🦉",
+    "category": "utility",
+    "description": "Concise 1-sentence description for UI cards and AI routing.",
+    "default_arg": "",
+    "synthesis_hint": "",
 }
 
+# Tier 1 Declarative Config Popup (`Settings -> Toolbox -> Configure`)
+# Field types: text | textarea | number | slider | toggle | select | model_picker | folder_picker | secret
+# NOTE: "secret" fields are automatically stored masked in local `api_keys_vault.json` (and sealed by Strongbox!).
 CONFIG_SCHEMA = [
-    {"key": "default_sides", "type": "slider", "label": "Default Dice Sides", "min": 4, "max": 100, "step": 1, "default": 20},
+    {"key": "prefix", "type": "text", "label": "Output Prefix", "default": "Owl"},
+    {"key": "api_secret", "type": "secret", "label": "Optional Secret", "default": ""},
 ]
 
 @avs_tool(
-    name="roll_dice",
-    description="Roll N dice with S sides and return individual rolls plus total. Call whenever the user asks to roll dice.",
-    trust_tier="safe_auto",
-    aliases=("dice", "roll"),
-    category="roleplay",
-    timeout=15,
-    tag="dice",
+    name="run_my_tool",
+    description="What it does and when AVS should invoke it.",
+    trust_tier="safe_auto",       # "safe_auto" (read-only/safe) or "full_pc" (OS/network/writes)
+    aliases=("mytool", "owl"),
+    category="utility",
+    timeout=30,
+    tag="mytool",
 )
-def roll_dice(count: int = 1, sides: int = 0, vault=None) -> dict:
-    import random
+def run_my_tool(query: str = "World", vault: Any = None) -> Dict[str, Any]:
     v = vault or get_vault()
-    cfg = v.plugin_config("dice_oracle") if (v and hasattr(v, "plugin_config")) else {}
-    s = max(2, int(sides or cfg.get("default_sides") or 20))
-    n = max(1, min(20, int(count or 1)))
-    rolls = [random.randint(1, s) for _ in range(n)]
-    return {
-        "ok": True,
-        "rolls": rolls,
-        "total": sum(rolls),
-        "summary": f"Rolled {n}d{s}: {rolls} (Total: {sum(rolls)})",
-    }
+    cfg = v.plugin_config("my_plugin") if (v and hasattr(v, "plugin_config")) else {}
+    msg = f"{cfg.get('prefix', 'Owl')}: {query}"
+    return {"ok": True, "summary": msg, "result": msg}
 
 def self_test() -> str:
-    res = roll_dice(count=2, sides=6)
-    assert res["ok"] and len(res["rolls"]) == 2
-    return "DICE_ORACLE_OK"
+    res = run_my_tool("ping")
+    assert res.get("ok") and "ping" in res.get("summary", "")
+    return "MY_PLUGIN_OK"
 ```
 
-3. Verify offline in an isolated subprocess:
+### Live `vault` Runtime API Inside Python Plugins
+* `vault.plugin_config("<stem>")` — Merged defaults + saved user config (with runtime secret hydration from `api_keys_vault.json`).
+* `vault.complete(prompt, system="", max_tokens=256, role="auto", model_hint="", temperature=0.72)` — Lock-safe sub-LLM inference through local GGUF pool or Smart API waterfall.
+* `vault.emit_step("🛠️ Working...")` — Streams a live step pill to the Web UI trace and Telegram status bar.
+* `vault.stop_requested()` — Returns `True` when the user clicks **⏹️ Stop**.
+* `vault.brain_is_parallel_safe()` — `True` when Smart API / Hybrid permits concurrent `ThreadPoolExecutor` LLM calls.
+* `vault.call_tool("tool_name", {...})` — Calls another registered Aries tool safely.
+* `vault.toolbox.search("kw")` / `vault.toolbox.schema("name")` — Lazy discovery for small-context 4B models.
+
+---
+
+## 3. Polyglot Scripts (Any Language) & The Subfolder Sub-App Rule
+
+`avs/tool_sdk.py` supports non-Python scripts directly in `custom_tools/`:
+* **Supported Extensions:** `.js`, `.mjs`, `.cjs`, `.ts`, `.sh`, `.ps1`, `.bat`, `.cmd`, `.rb`, `.lua`, `.pl` (see [`custom_tools/_polyglot_demo.js`](custom_tools/_polyglot_demo.js)).
+* **Top-Level Only (Subfolders Reserved for Sub-Apps):** Auto-discovery **strictly scans top-level files** and rejects symlinks. Place supporting modules, assets, or binaries inside `custom_tools/<my_app>/` while exposing one top-level entrypoint file (`custom_tools/<my_app>.js` or `.py`).
+* **Universal JSON Comment Header (`AVS_TOOL_START` … `AVS_TOOL_END`):**
+  ```javascript
+  /* AVS_TOOL_START
+  {
+    "title": "Polyglot Probe",
+    "codename": "Probe",
+    "tag": "probe",
+    "interpreter": "node",
+    "trust_tier": "safe_auto",
+    "description": "Inspect media via Node.js.",
+    "parameters": {"query": "string"}
+  }
+  AVS_TOOL_END */
+  ```
+* **Execution & Secret-Stripped Environment:** AVS passes JSON arguments via `stdin` and `AVS_TOOL_ARGS` with `shell=False` and **strips all `*SECRET*`, `*TOKEN*`, `*KEY*`, `*PASSWORD*`, and `SPOTIPY_*` environment variables** before spawning child interpreters. Return JSON `{"ok": true, "summary": "..."}` or plain text on `stdout`.
+
+---
+
+## 4. Plugin Lifecycle Hooks (`HOOKS`)
+
+Any `custom_tools/*.py` file can declare an optional `HOOKS` dict executed inside isolated try/except envelopes across both Gear 1 Reflex and Gear 2 / Operator turns (visible live in the **`🩻 X-Ray`** drawer):
+
+```python
+def on_before_prompt(ctx: dict, vault=None) -> dict:
+    # ctx: {"user_msg", "workspace_mode", "mode_profile", "is_operator", "session_id"}
+    return {"extra_context": "Active tabletop HP: 18/20"}
+
+def on_tool_result(ctx: dict, vault=None) -> dict:
+    # ctx: {"tool", "args", "output", "ok"}
+    return {}
+
+def on_after_reply(ctx: dict, vault=None) -> dict:
+    # ctx: {"user_msg", "reply", "workspace_mode", "session_id"}
+    return {}  # Optional: return {"reply": modified_text}
+
+HOOKS = {
+    "before_prompt_build": on_before_prompt,
+    "on_tool_result": on_tool_result,
+    "after_model_reply": on_after_reply,
+}
+```
+
+---
+
+## 5. Modular Theme Engine (`avs/themes/` & `custom_themes/`)
+
+* Stock themes (12 total, including `retro_90s`, `retro_2000s`, `retro_2010s`) live in `avs/themes/`.
+* User themes hot-load from `custom_themes/<id>/theme.json` (+ optional `theme.css`) or via **Settings → 🎨 Theme Studio & Cropper**.
+* **Zero-Telemetry CSS Guard (`avs/theme_kit.py`):** Strips `@import`, external `http(s)://` `url()` calls, and HTML/script breakouts; automatically scopes top-level and `@media`/`@supports` selectors under `body[data-theme-fx="<id>"]` while preserving `@keyframes`.
+* **CLI Validator:** `python -m avs.theme_kit test custom_themes/<folder_or_json>` (checks schema, CSS guard & WCAG AA `>= 4.5:1` contrast).
+
+---
+
+## 6. Custom Workspace Modes (`avs/modes/` & `custom_modes/`) & Live X-Ray Inspector
+
+* Ships 4 stock modes (`assistant`, `roleplay`, `worldbuilder`, `architect`) plus unlimited `custom_modes/<id>.json` files editable visually in **Settings → 🧬 Persona, User Card & Modes → 🎛️ Mode Studio**.
+* Each mode controls `base_engine` (`assistant` vs `roleplay`), `temperature`, `enable_workbench`, `enable_lore`, `enable_vibe`, `system_prompt`, `allowed_tools`, `model_pin`, and `theme_override`.
+* **CLI Validator:** `python -m avs.mode_kit test custom_modes/<mode>.json`.
+* **Live X-Ray Inspector (`🩻 X-Ray` / `GET /api/xray`):** Shows the exact assembled system prompt, dynamic context & hook injections, active mode/gear, resolved `@tag`/`/codename` directive, and tool RPC traces for both Gear 1 Reflex and Gear 2 / Operator turns.
+
+---
+
+## 7. `.avspack.zip` Mod Packs (`avs/modpack.py`)
+
+Bundle selected Tools (+ matching `custom_tools/<stem>/` sub-app folders), Custom Themes, and Custom Modes into one `.avspack.zip` under **Settings → 📦 Mod Packs & .ZIP Backup**.
+* **Pre-Install Permission Diff (`POST /api/modpack/inspect`):** Writes 0 bytes to disk; enforces Zip-Bomb limits (max 200 files, max 25 MB uncompressed, max 100:1 ratio), blocks POSIX symlinks, restricts unpack paths strictly to `custom_tools/`, `custom_themes/`, and `custom_modes/`, and runs **Aries Script Shield** across every tool, theme, and mode before installing.
+
+---
+
+## 8. Security Architecture: Aries Script Shield, BYOK Vault & Local Strongbox
+
+1. **Aries Script Shield (`avs/script_shield.py`):**
+   * **Layer 1 (Always-On Offline):** Scans tools (Python AST + Polyglot), themes (CSS/script breakout), and modes (prompt-hijack/key-exfiltration) plus Trojan Source BiDi/invisible Unicode & Shannon entropy checks.
+   * **Cryptographic Official Whitelist:** Official shipped AVS tools (`council.py`, `ftp_drop.py`, `_hello_world.py`, `_template_tool.py`, `_polyglot_demo.js`) are verified against `manifest.json` SHA-256—any 1-byte modification immediately revokes whitelist status.
+   * **Layer 2 (SHA-256 Quarantine & Local Threat DB):** CRITICAL third-party files quarantine in `stock_vault/script_trust.json` before `exec_module()` ever runs until the user reviews findings and approves that exact SHA-256 hash. Local `stock_vault/threat_hashes.json` can be refreshed on demand.
+   * **Layer 3 (Opt-In BYOK VirusTotal Hash-Only + Portable AV Handoff):** `GET /api/v3/files/{sha256}` sends **0 bytes of code** (cached locally for the 4 req/min free tier, blocked in Offline Mode). Local removal hands off cleanly to **Malwarebytes Free** (GUI reveal) or **ClamAV** / custom user AV path—never forcing Windows Defender.
+   * **CLI Scanner:** `python -m avs.script_shield scan custom_tools/<file>`.
+2. **Unified BYOK Credentials Vault (`api_keys_vault.json`):**
+   * All service secrets (Cloud LLMs, Spotify `127.0.0.1`, Telegram, Bluesky, Brave, VirusTotal, WebDAV/GDrive, GitHub OTA, MCP, and plugin `secret` fields) are stored strictly in `api_keys_vault.json` (0 secrets written to `workspace_config.json`, excluded from default `.ZIP` exports).
+3. **Encrypted Local Strongbox & 2FA (`avs/strongbox.py`):**
+   * Optional zero-backdoor envelope encryption: random 256-bit Master Vault Key (RAM-only while unlocked), wrapped with OWASP `scrypt` (`N=2^16, r=8, p=2`) + `AES-256-GCM` across Password Slot + 8 single-use offline Recovery Codes (`AVS-XXXX-XXXX-XXXX`).
+   * Supports pure-stdlib RFC 6238 TOTP 2FA (Google Authenticator / Authy / Aegis / 1Password) with 100% offline SVG QR generation.
+   * Flushes SQLite WAL (`PRAGMA wal_checkpoint(TRUNCATE)`) and seals `api_keys_vault.json` + `memory_core.db` + profile + Spotify cache on Lock, Idle Auto-Lock, or Safe Shutdown.
+   * Enforces HTTP `423 Locked` across private APIs (`HttpOnly`, `SameSite=Strict` cookie) + unified Telegram `/unlock` (with `deleteMessage`) & `/lock`, and wraps exports into AES-256-GCM `.avsvault` archives portable across any fresh AVS install.
+   * **CLI Self-Tests:** `python -m avs.strongbox selftest` and `python -m avs.sandbox_lab selftest`.
+
+---
+
+> [!WARNING]
+> **Unlocked Session & USB Boundary:** While Strongbox is unlocked, live working files are readable locally until you lock or safely shut down. Sudden power cuts or unplugging a USB drive bypasses `on_shutdown()` sealing — always click **🔒 Lock** first.
+
+> [!CAUTION]
+> **Plain LAN HTTP & Telegram Transport:** Plain `http://` LAN access is for trusted private routers only (use HTTPS via `deploy/nginx.conf.example` or Tailscale on untrusted networks). Telegram `/unlock` traverses Telegram's servers even with `deleteMessage` — always enable **2FA TOTP**. Upfront notice per **MIT ("AS-IS")**: zero author liability.
+
+## 9. Offline Verification & Testing Suite
+
+Run every gate locally before sharing a mod or opening a PR:
 ```bash
-python -m avs.tool_sdk test custom_tools/dice_oracle.py
+python tests/smoke.py
+python -m avs.tool_sdk test custom_tools/<your_tool>.py
+python -m avs.theme_kit test custom_themes/<your_theme>
+python -m avs.mode_kit test custom_modes/<your_mode>.json
+python -m avs.script_shield scan custom_tools/<your_tool>
+python -m avs.strongbox selftest
+python -m avs.sandbox_lab selftest
 ```
-4. Load live (zero restart needed): open **Settings → 🧩 Plugins & Custom Tools** and click **🔄 Rescan custom_tools/**, or type `/plugins reload` in Web Terminal.
+
+> **Licensing:** Source code, `AOCC.md`, and `DEVELOPER_GUIDE.md` are **MIT License ("AS-IS", zero warranty/liability)**. Brand logos, emblems, stock themes, and `AetherVault_Studio_Manual.pdf` are **CC BY 4.0** (free for monetized Reels/videos with attribution to **Enzeru / EnZeeeRu**).
+
+
+## Unified Error Audit Hub (`v8.5.6`)
+All 22 structured error codes (**`ERR-01`..`ERR-22`**) — `format_predetermined_error()`, global HTTP exceptions, **Tool Gauntlet** (`ERR-15`), **Self-Heal Verify** (`ERR-16`), **Workspace Export/Import** (`ERR-17`), **CLI Smoke Suite** (`ERR-18`), **Workbench** (`ERR-19` / `vault.report_error()`), **Plugin Runtime** (`ERR-20`), **Aries Script Shield** (`ERR-21`), and **Strongbox** (`ERR-22`) — flow through `record_unified_error()` into `error_audit.log` (2 MB auto-rotation), `GET /api/errors/recent`, `STATE['error_history']` + `STATE['last_debug']['last_issue']`, and `HOOKS['on_error']` across enabled plugins.
+
+
+## 100% Capability Discovery & On-Demand Plugin Guides (`v8.5.6`)
+- Every public `_LiveInProcessVault` method is indexed in `WORKBENCH_HELP_TOPICS` (20 topics, 100% coverage verified by `tests/smoke.py`) and discoverable via `vault.help('topic')` + `GET /api/capabilities/summary`.
+- Custom Python & Polyglot plugins support optional `ai_instructions` + `examples` (scanned by Aries Script Shield for prompt-injection hijacks and loaded on demand via `vault.toolbox.schema('name')` or `@tag`/`/codename`).
+
 
 ---
 
-## 2. Anatomy of an Aries Plugin
+## 10. Modular Architecture, Contracts, i18n & Ticketed Error Hub (`v9.1.0 Compass`)
 
-### `PLUGIN_META` (Optional Dict — Developer Custom `tag` & `codename`!)
-Controls how your plugin card renders inside **Settings → 🧩 Plugins & Custom Tools** and how users invoke it from Chat or Web Terminal:
-* `title`, `version`, `author`, `icon`, `category`, `description`
-* `codename` — Optional short badge shown as `🪶 <Codename>` on the plugin card and automatically wired as a direct **`/<codename> [args]`** execution command in both Chat and Web Terminal (e.g., `/parliament <topic>` for `council.py`, `/courier status` for `ftp_drop.py`, `/feather` for `_template_tool.py`).
-* `tag` — Optional developer-defined command tag (normalized lowercase `[a-z0-9_-]`) that registers your script under **`@<tag>`** in the Composer **`@` Command Palette** (inside the scrollable **🧩 Custom Scripts** submenu) and as `/<tag>`. Defaults cleanly to `codename.lower()` or the filename stem if omitted.
+```mermaid
+flowchart TB
+  REQ["Browser / LAN / CLI Request"] --> LG["lan_guard Middleware (Host / Origin / X-AVS-Token / Strongbox 423 / UUID Correlation ID)"]
+  LG --> CORE["assistant_server.py (Chat Stream, Status, Media, Workbench)"]
+  LG --> RTRS["avs/routers/ (strongbox · mcp · workspace · vram · tree · jobs · error_tickets)"]
+  CORE --> SPEC["avs/schemas/rpc_contracts.json (Single Source: 70 RPCs · 22 ERR Codes)"]
+  RTRS --> ENGS["Modular Engines (mcp_bridge · workspace_rag · conversation_tree · job_queue · vram_guard · language_tools · error_hub)"]
+  SPEC --> GEN["Generated Artifacts: avs/ui/rpc_contracts.js + rpc_contracts.d.ts"]
+  ENGS --> DB["SQLite WAL Vaults + Strongbox v2 AES-256-GCM + Scrubbed AVS-TKT-* Logs"]
+```
 
-### `@avs_tool(...)` Decorator Options
-| Parameter | Default | Purpose |
-| :--- | :--- | :--- |
-| `name` | function name | Canonical tool name registered in `UNIFIED_TOOL_REGISTRY`. |
-| `description` | docstring | **Critical for AI triggering:** write a crisp 1-sentence *"What it does + when to call it"* description. |
-| `trust_tier` | `"safe_auto"` | `"safe_auto"` for read-only/safe utilities; `"full_pc"` for host OS/network-server actions. |
-| `aliases` | `()` | Short alternate names the AI might guess (e.g., `("council", "debate")`). |
-| `category` | `"custom"` | Keyword bucket searched by `vault.toolbox.search("keyword")`. |
-| `timeout` | `15` | Execution ceiling in seconds (`5`–`300`; raise for multi-round LLM tools like `council.py`). |
-| `tag` | `""` | Optional per-tool `@<tag>` / `/<tag>` trigger for multi-tool plugins (defaults to `PLUGIN_META["tag"]` for single-tool scripts). |
 
-### Tier 1 Declarative `CONFIG_SCHEMA` Popup Fields
-Declare a `CONFIG_SCHEMA = [...]` list to automatically generate a **⚙️ Configure** popup in Studio:
-
-| `type` | Extra Props | Storage Location |
-| :--- | :--- | :--- |
-| `text` / `textarea` | `placeholder`, `default` | `custom_tools_config.json` *(auto-included in `.ZIP` backups)* |
-| `number` / `slider` | `min`, `max`, `step`, `default` | `custom_tools_config.json` |
-| `toggle` | `default` (`True`/`False`) | `custom_tools_config.json` |
-| `select` | `options` (`["a", "b"]` or `[{"value", "label"}]`) | `custom_tools_config.json` |
-| `model_picker` | `default` *(auto-lists installed local GGUFs + pins)* | `custom_tools_config.json` |
-| `folder_picker` | `default` | `custom_tools_config.json` |
-| `secret` | Masked password input in UI | **`api_keys_vault.json`** *(masked in UI; excluded from `.ZIP` backups by default)* |
-
----
-
-## 3. Using the `vault` SDK Context Safely
-
-Accept `vault=None` as a parameter **or** call `from avs.tool_sdk import get_vault` (which works whether invoked via `vault.call_tool(...)`, `<tool_call>`, or direct `vault.plugins.<file>.<func>()`):
-
-* **`vault.plugin_config("<filename_stem>")`** — merged defaults + user-saved values (with secrets resolved at runtime).
-* **`vault.complete(prompt, system="", max_tokens=256, role="auto", model_hint="", temperature=0.72)`** — lock-safe sub-LLM completion routed through the active local model pool or Smart API.
-* **`vault.emit_step("🏛️ Working...")`** — pushes live phase updates to the Web UI trace and Telegram status bar.
-* **`vault.stop_requested()`** — returns `True` if the user clicked **⏹️ Stop** so multi-step loops exit cleanly.
-* **`vault.brain_is_parallel_safe()`** — returns `True` when Smart API / Hybrid is active and concurrent calls are safe.
-* **`vault.toolbox.search("keyword")` & `vault.toolbox.schema("tool_name")`** — lazy discovery helpers so 4B models stay sharp inside 4K/8K context windows.
-
----
-
-## 4. How to Make AVS Poke & Trigger Your Tool Successfully
-
-Understanding how AetherVault Studio connects your Python function to the running AI guarantees it works on the first try:
-
-### A. Five Ways AVS Invokes Your Plugin
-0. **Direct `@<tag>` Command Palette & `/<codename>` Execution (Zero LLM Guesswork!):**
-   * Type **`@`** in Chat (or click the **`@`** button beside `/`) to pick your script from the scrollable **🧩 Custom Scripts** submenu (`@council <topic>`, `@courier status`, `@dice 2`), **or** type **`/<codename> [args]`** (`/parliament <topic>`, `/oracle 2`, `/tool oracle 2`) in **Chat or Web Terminal**.
-   * AVS automatically routes directly to Operator Mode, maps plain text or JSON `{...}` onto your declared parameter schema, executes the plugin deterministically, and feeds the real output straight into synthesis!
-1. **Recommended (Python Workbench via `vault.call_tool`):**
-   ```python
-   print(vault.call_tool("roll_dice", {"count": 2, "sides": 20}))
-   ```
-   Returns your clean `summary` string, enforces `trust_tier`, wraps exceptions safely, and injects `vault` automatically.
-2. **Direct Module Call (`vault.plugins.<file_stem>.<func>`):**
-   ```python
-   print(vault.plugins.dice_oracle.roll_dice(count=2, sides=20))
-   ```
-   Also injects the live `vault` bridge automatically via `get_vault()`.
-3. **Lazy AI Discovery (Zero Prompt Bloat for 4B Models):**
-   When the AI doesn't remember a custom plugin's exact signature, it searches first and inspects only the blade it needs:
-   ```python
-   print(vault.toolbox.search("dice"))
-   print(vault.toolbox.schema("roll_dice"))
-   ```
-4. **Native Inline Tool Call (for Smart API / tool-calling models):**
-   Models emitting `<tool_call>{"name": "roll_dice", "arguments": {"count": 2}}</tool_call>` are dispatched directly into `UNIFIED_TOOL_REGISTRY` (including all registered `aliases`).
-
-### B. Deterministic Test Loop Before Chatting
-1. **Verify syntax & `self_test()`:** `python -m avs.tool_sdk test custom_tools/my_tool.py`
-2. **Verify registration in Web Terminal:** `/plugins reload` → confirm your plugin shows `ON | OK | tools: N`.
-3. **Verify live execution without waking the LLM:** `/py print(vault.call_tool("roll_dice", {"count": 3, "sides": 6}))`
-4. **Trigger naturally in Assistant mode (or via Torch Relay in Roleplay):** Ask *"Use my `roll_dice` tool to roll 3d6"* or *"Search your plugin toolbox for dice and roll 3d6."*
-
-### C. Prompt-Engineering Your Plugin for 4B Local Models (Gemma 4 E4B & Nemotron Bolt E4B)
-* **Write an action-oriented `description`:** Include the exact trigger phrase users say (e.g., *"Convene the 5-agent Council debate on any topic"*).
-* **Keep parameters flat and defaulted:** Use simple `str`, `int`, `bool` args with sensible defaults so a 4B model never trips over nested JSON dicts.
-* **Return a tight `"summary"` field (`< 1,500` chars):** Always return `{"ok": True, "summary": "...concise text...", ...}`. `vault.call_tool()` hands `"summary"` straight back to the model.
-* **Compress between multi-step LLM rounds:** If your plugin calls `vault.complete()` repeatedly (see [`custom_tools/council.py`](custom_tools/council.py)), condense each wave into short bullets so 4K/8K context never overflows.
-* **Always set HTTP timeouts (`timeout=10`) & return clean errors:** Return `{"ok": False, "error": "..."}` rather than hanging indefinitely.
-
----
-
-## 5. Three Full Reference Recipes Included in `custom_tools/`
-
-1. **Read-Only Starter Utility (`safe_auto`):** [`custom_tools/_template_tool.py`](custom_tools/_template_tool.py) — minimal `@avs_tool`, `CONFIG_SCHEMA`, and `self_test()`.
-2. **Flagship Pre-Cut Custom Tool — The Council (`Parliament`, `safe_auto`, 240s timeout):** [`custom_tools/council.py`](custom_tools/council.py) — 5 orthogonal advisors (**Pros, Cons, Expansionist, Outsider, Executor**), Stage 1 + Stage 2 rolling briefs, parallel Smart API mode, dual-resident casting, live step telemetry, and Stop handling.
-3. **Pre-Cut Host Service + Secret Vault (`Courier`, `full_pc` + `secret`):** [`custom_tools/ftp_drop.py`](custom_tools/ftp_drop.py) — gated behind `full_pc`, password stored masked inside `api_keys_vault.json`, 0% CPU when off.
-
-*(Tip: Every active plugin you drop into `custom_tools/` is automatically picked up and sandbox-verified whenever you ask AVS to **"test yourself"** or run **`/wings`** in Web Terminal!)*
-
----
-
-## 6. Quick Plugin Troubleshooting
-
-| Symptom | Cause & Instant Fix |
-| :--- | :--- |
-| Plugin doesn't show up in **🧩 Plugins** | Filename starts with `_` (ignored by design) or has a Python syntax error. Run `python -m avs.tool_sdk test custom_tools/<file>.py`. |
-| `Tool requires Full PC trust tier` | Tool uses `trust_tier="full_pc"` while Studio is in `safe_auto`. Switch **Workbench Trust → Full PC** or lower the tool's tier if it's read-only. |
-| `vault` is `None` in standalone test | Expected during offline `self_test()`! Guard with `cfg = v.plugin_config("...") if v else {...}` or pass a mock vault (see `council.py`). |
-| Secret field didn't update on Save | Leaving the masked `•••` placeholder untouched intentionally preserves the existing secret. Clear the input to remove or type a new value to overwrite. |
-| Multi-step tool timed out | Increase `@avs_tool(..., timeout=240)` and check `vault.stop_requested()` between iterations. |
+* **Modular FastAPI Routers (`avs/routers/*.py`):** Domain endpoints are carved out of `assistant_server.py` into 7 focused `APIRouter` modules (`strongbox_routes.py`, `mcp_routes.py`, `workspace_routes.py`, `vram_routes.py`, `tree_routes.py`, `jobs_routes.py`, `error_ticket_routes.py`) mounted via `avs.routers.mount_all_routers()`. `tests/smoke.py` enforces zero duplicate routes and strict FastAPI parameter signatures across `assistant_server.py` + `avs/routers/*.py`.
+* **Single-Source RPC & Error Contracts (`avs/rpc_contracts.py` & `avs/schemas/`):** `rpc_contracts.json` is the canonical source for all **70** `/workbench/rpc` methods and **22** error codes (`ERR-01..ERR-22`). After editing contracts, run `python -m avs.rpc_contracts sync` and `python -m avs.rpc_contracts audit` (`issue_count == 0`).
+* **Modular Browser Cockpit (`avs/ui/v9_*.js`, `avs/ui/error_tickets.js`):** All v9 UI features live in zero-build vanilla JS IIFEs sharing `window.AvsDom.escHtml`, `window.AvsTokenEstimator`, `window.AvsVisibilityPoller`, and `window.AvsCockpit`.
+* **Drop-In Multi-Language Packs (`locales/` & `custom_locales/`):** Drop any `<code>.json` file into `custom_locales/` (or export a template via `GET /api/lang/template?code=pt`). Missing keys automatically fall back to `locales/en.json`.
+* **Unified Error Tickets (`AVS-TKT-YYYYMMDD-XXXXXX` -> `enzeeeru@proton.me`):** Every `record_unified_error()` and bootstrapper crash stamps a Ticket ID tied to its UUID `correlation_id` and generates 100% secret-scrubbed support bundles via `GET /api/errors/ticket/{ticket_id}` and `POST /api/errors/ticket_bundle`.
+* **Reproducible Cross-Platform Dependencies & Signed OTA (`requirements.lock.txt`, `avs/updater.py`):** `manager.py` and `deploy/Dockerfile` pin packages via `requirements.lock.txt` across Windows, macOS, and Linux. `avs/updater.py` supports optional Ed25519 detached `manifest.sig` signature verification (`python -m avs.updater selftest`).
+* **Verification Commands:**
+  * `python tests/smoke.py` — 7-gate full integrity, AST/portability, JS syntax, integration & dirty-upgrade suite
+  * `python tests/test_v9_integration.py` — Real FastAPI `TestClient` (inside `.venv`) or stdlib ASGI middleware harness
+  * `python tests/test_dirty_upgrade.py` — Authentic `v8.0 / v8.5.5 -> v9.1.0` migration & Strongbox v1 -> v2 test

@@ -1,0 +1,24 @@
+{
+  "id": "retro_90s",
+  "name": "90s Web Classic",
+  "icon": "💾",
+  "category": "era",
+  "featured": true,
+  "has_fx": true,
+  "css_file": "retro_90s.css",
+  "order": 13,
+  "tagline": "Win95 bevels, silver chrome & royal navy",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(180deg,#dfdfdf,#c0c0c0)",
+  "preview_text_color": "#000080",
+  "preview_border": "2px outset #ffffff",
+  "colors": {
+    "bg": "#c0c0c0",
+    "sidebar": "#d4d0c8",
+    "panel": "#ffffff",
+    "accent": "#000080",
+    "accent_soft": "#0000ee",
+    "text": "#111111",
+    "border": "#808080"
+  }
+}

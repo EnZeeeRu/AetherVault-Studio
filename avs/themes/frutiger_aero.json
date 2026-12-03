@@ -1,0 +1,22 @@
+{
+  "id": "frutiger_aero",
+  "name": "Frutiger Aero",
+  "icon": "🫧",
+  "category": "special",
+  "featured": true,
+  "has_fx": true,
+  "order": 11,
+  "tagline": "2007 glossy aqua glass & sky aura",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(180deg,#e0f7ff,#7dd3fc 52%,#4ade80)",
+  "preview_text_color": "#0b2942",
+  "colors": {
+    "bg": "#cceeff",
+    "sidebar": "#e6f7ff",
+    "panel": "#f2fbff",
+    "accent": "#0099e6",
+    "accent_soft": "#22c55e",
+    "text": "#0b2942",
+    "border": "#7dd3fc"
+  }
+}

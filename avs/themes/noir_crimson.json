@@ -1,0 +1,21 @@
+{
+  "id": "noir_crimson",
+  "name": "Crimson Noir",
+  "icon": "🩸",
+  "category": "classic",
+  "featured": false,
+  "order": 4,
+  "tagline": "Velvet midnight & crimson accent",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#12090b,#e11d48)",
+  "preview_text_color": "#ffe4e6",
+  "colors": {
+    "bg": "#12090b",
+    "sidebar": "#1a0e12",
+    "panel": "#26151b",
+    "accent": "#e11d48",
+    "accent_soft": "#fb7185",
+    "text": "#ffe4e6",
+    "border": "#3f1d28"
+  }
+}
