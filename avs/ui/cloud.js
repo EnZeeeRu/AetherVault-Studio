@@ -68,6 +68,8 @@
         window.cloudState.lanUrl = d.lan_url || window.location.origin;
         window.cloudState.isLocalClient = Boolean(d.is_local_client !== false);
         renderCloudRootsAndSwitches();
+      if (typeof window.refreshFileHostsMountsRail === "function") window.refreshFileHostsMountsRail();
+      if (typeof window.refreshActiveDropsUI === "function") window.refreshActiveDropsUI();
       }
     } catch (e) {
       if (typeof showToast === "function") showToast("⚠️ Could not load Explorer roots: " + e);
@@ -217,6 +219,8 @@
   };
 
   window.loadCloudDir = async function (rootId, relPath) {
+    const _eb = document.getElementById("cloud-entries-box");
+    if (_eb) _eb.removeAttribute("data-fh-drops-view");
     window.cloudState.rootId = rootId || "vault_files";
     window.cloudState.relPath = relPath || "";
     renderCloudRootsAndSwitches();
@@ -289,6 +293,7 @@
           const chatBtn = !it.is_dir
             ? `<button class="small-btn" onclick="event.stopPropagation(); attachCloudFileToChat('${rid}', '${rp}', '${nm}', '${_escArg(it.kind)}', '${su}')" title="Attach to Chat">💬</button>
                ${imgListBtns}${revListBtn}${renBtn}
+               <button class="secondary small-btn" onclick="event.stopPropagation(); openFileHostShareModal('${rid}', '${rp}', '${nm}', ${Number(it.size || 0)})" title="Share Online (Multi-Host)">☁️</button>
                <a href="${_esc(it.stream_url)}?download=1" onclick="event.stopPropagation()"><button class="secondary small-btn" title="Download">⬇️</button></a>`
             : `${revListBtn}${renBtn}`;
           return `
@@ -328,6 +333,7 @@
             ? `<div style="display:flex;gap:4px;margin-top:2px;" onclick="event.stopPropagation()">${revealBtn}${renBtn}</div>`
             : `<div style="display:flex;gap:4px;margin-top:2px;flex-wrap:wrap;" onclick="event.stopPropagation()">
                  <button class="small-btn" style="flex:1;" onclick="attachCloudFileToChat('${rid}', '${rp}', '${nm}', '${_escArg(it.kind)}', '${su}')" title="Attach to Chat">💬</button>
+                 <button class="secondary small-btn" style="padding:3px 6px;" onclick="openFileHostShareModal('${rid}', '${rp}', '${nm}', ${Number(it.size || 0)})" title="Share Online (Multi-Host)">☁️</button>
                  ${imgBtns}
                  ${it.can_lore ? `<button class="secondary small-btn" style="padding:3px 6px;" onclick="pinCloudFileToLore('${rid}', '${rp}', 'lore')" title="Pin to LORE">🟢</button>` : ""}
                  ${revealBtn}${renBtn}

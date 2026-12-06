@@ -21,7 +21,7 @@ PLUGIN_META = {
     "category": "starter",
     "description": "Minimal 15-line Hello World plugin for AOCC — copy & remove the leading '_' to auto-load!",
     "ai_instructions": "Call hello_world with a short name string to confirm custom_tools/ hot-reload works.",
-    "examples": ["vault.call_tool('hello_world', {'name': 'Creator'})"],
+    "examples": ["toolbox.call_tool('hello_world', {'name': 'Creator'})"],
 }
 
 
@@ -36,7 +36,7 @@ PLUGIN_META = {
 )
 def hello_world(name: str = "World") -> Dict[str, Any]:
     who = str(name or "World").strip() or "World"
-    msg = f"🦉 Hello, {who}! AetherVault Studio's Aries Toolbox auto-loaded this custom tool."
+    msg = f"🦉 Hello, {who}! ArVOS (AetherVault Studio) Toolbox auto-loaded this custom tool."
     return {"ok": True, "summary": msg, "greeting": msg}
 
 

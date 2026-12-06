@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict
 
-from avs.tool_sdk import avs_tool, get_vault
+from avs.tool_sdk import avs_tool, get_toolbox
 
 PLUGIN_META = {
     "title": "LAN FTP Media Drop (Optional)",
@@ -20,7 +20,7 @@ PLUGIN_META = {
     "category": "media",
     "description": "Optional on-demand FTP drop server pointed at dlna_media/ for FileZilla or legacy TV boxes.",
     "ai_instructions": "Check status first with ftp_drop_status before starting. Only call ftp_drop_control with action='start' or 'stop' when the user explicitly requests changing the LAN FTP server.",
-    "examples": ["vault.call_tool('ftp_drop_status', {})", "vault.call_tool('ftp_drop_control', {'action': 'start'})"],
+    "examples": ["toolbox.call_tool('ftp_drop_status', {})", "toolbox.call_tool('ftp_drop_control', {'action': 'start'})"],
 }
 
 CONFIG_SCHEMA = [
@@ -41,7 +41,7 @@ def ftp_drop_status() -> Dict[str, Any]:
 
 
 @avs_tool(name="ftp_drop_control", description="Start or stop the optional LAN FTP drop server (action='start', 'stop', or 'status').", trust_tier="full_pc", aliases=("courier", "ftp_drop"), category="media", timeout=15, tag="courier")
-def ftp_drop_control(action: str = "status", vault: Any = None) -> Dict[str, Any]:
+def ftp_drop_control(action: str = "status", toolbox: Any = None, vault: Any = None) -> Dict[str, Any]:
     act = str(action or "status").strip().lower()
     if act == "status":
         return ftp_drop_status()
@@ -58,7 +58,7 @@ def ftp_drop_control(action: str = "status", vault: Any = None) -> Dict[str, Any
         return {"ok": False, "error": "Use action='start', 'stop', or 'status'."}
     if ftp_drop_status()["running"]:
         return {"ok": True, "summary": f"FTP drop already running on port {_STATE['port']}."}
-    v = vault or get_vault()
+    v = toolbox or vault or get_toolbox()
     cfg = v.plugin_config("ftp_drop") if (v and hasattr(v, "plugin_config")) else {}
     password = str(cfg.get("password") or "").strip()
     if not password:

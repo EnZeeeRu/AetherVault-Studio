@@ -9,9 +9,11 @@ import subprocess
 from pathlib import Path
 from typing import Dict
 
+from avs import kernel
+
 SAFE_AUTO_BLOCKED_PATTERNS = (
     (r"\b(?:os\.remove|os\.unlink|os\.rmdir|shutil\.rmtree|os\.system|subprocess\.)", "Destructive/shell calls are blocked in Safe Auto mode (switch Workbench Trust to Full PC to allow)."),
-    (r"vault\.osworld\(\s*[\'\"](?:click|double_click|right_click|type|write|hotkey|key|press)[\'\"]", "Raw OSWorld mouse/keyboard control is blocked in Safe Auto mode."),
+    (r"(?:vault|toolbox\.system)\.osworld\(\s*[\'\"](?:click|double_click|right_click|type|write|hotkey|key|press)[\'\"]", "Raw OSWorld mouse/keyboard control is blocked in Safe Auto mode."),
 )
 
 
@@ -110,13 +112,22 @@ def run_workbench_subprocess(
     preamble = (
         "import os, re, json, math, time\n"
         "from pathlib import Path\n"
-        "import vault\n\n"
+        "import vault\n"
+        "try:\n"
+        "    from avs import kernel as _arvos_kernel\n"
+        "    toolbox = _arvos_kernel.build_live_toolbox(backend=vault)\n"
+        "except Exception:\n"
+        "    toolbox = vault\n\n"
     )
     script_path.write_text(preamble + clean_code + "\n", encoding="utf-8", newline="\n")
 
     env = os.environ.copy()
+    repo_root_str = str(Path(__file__).resolve().parent.parent)
     prev_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{str(tdir.resolve())}{os.pathsep}{prev_pp}" if prev_pp else str(tdir.resolve())
+    pp_parts = [str(tdir.resolve()), repo_root_str]
+    if prev_pp:
+        pp_parts.append(prev_pp)
+    env["PYTHONPATH"] = os.pathsep.join(pp_parts)
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -136,11 +147,17 @@ def run_workbench_subprocess(
         )
         elapsed = round(time.perf_counter() - t0, 2)
         out = (proc.stdout or "").strip() or "(Executed cleanly with no stdout output)"
+        repair_hint = ""
+        if proc.returncode != 0:
+            repair_hint = kernel.build_surgical_repair_hint(out)
+            if repair_hint and repair_hint not in out:
+                out = f"{out}\n{repair_hint}"
         return {
             "ok": proc.returncode == 0,
             "exit_code": int(proc.returncode),
             "elapsed_sec": elapsed,
             "output": out[:8000],
+            "repair_hint": repair_hint,
         }
     except subprocess.TimeoutExpired:
         elapsed = round(time.perf_counter() - t0, 2)

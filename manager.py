@@ -189,10 +189,18 @@ def save_workspace_cfg(cfg: Dict[str, Any]) -> None:
 
 
 def get_configured_github_repo() -> str:
-    cfg = load_workspace_cfg()
-    slug = str(os.environ.get("AVS_GITHUB_REPO") or cfg.get("github_repo") or "").strip().strip("/")
-    if slug:
-        return slug
+    # Source-code-locked OTA repo resolution: env override -> avs/project_meta.py -> manifest.json -> default
+    env_slug = str(os.environ.get("AVS_GITHUB_REPO") or "").strip().strip("/")
+    if env_slug:
+        return env_slug
+    pm_p = ROOT_DIR / "avs" / "project_meta.py"
+    if pm_p.is_file():
+        try:
+            m = re.search(r'^GITHUB_REPO\s*=\s*["\']([^"\']+)["\']', pm_p.read_text(encoding="utf-8"), flags=re.M)
+            if m and "/" in m.group(1):
+                return m.group(1).strip().strip("/")
+        except Exception:
+            pass
     m_p = ROOT_DIR / "manifest.json"
     if m_p.exists():
         try:
@@ -452,7 +460,7 @@ def check_for_updates(
                 bt_ch = list(chk.get("bootstrap_changes") or []) if include_bootstrap else []
                 rem_v = str(chk.get("remote_version") or loc_v)
                 rem_c = str(chk.get("remote_codename") or loc_c)
-                loc_ahead = bool(chk.get("local_ahead", False))
+                loc_ahead = bool(chk.get("local_ahead", False)) or (_parse_ver_tuple(loc_v) > _parse_ver_tuple(rem_v))
                 avail = (not loc_ahead) and (bool(chk.get("update_available")) or bool(bt_ch))
                 notes = str(chk.get("release_notes") or "").strip()
                 return {
@@ -918,6 +926,9 @@ def start_studio_server(log_fn: Callable[[str], None] = print) -> bool:
     if not srv_p.exists():
         log_fn("[SERVER ERROR] assistant_server.py is missing! Run GitHub Sync first.")
         return False
+    if not get_venv_python().exists():
+        log_fn("[SETUP] .venv not found — auto-provisioning portable virtual environment before booting server...")
+        ensure_venv_and_packages(prefer_vulkan=True, log_fn=log_fn)
     py_exec = str(get_console_python(prefer_venv=True))
     env = os.environ.copy()
     env.setdefault("PYTHONUNBUFFERED", "1")
@@ -1056,19 +1067,7 @@ def _find_chromium_binary() -> Optional[str]:
 def open_studio_ui(force_browser: bool = False, force_app: bool = False, use_lan: bool = False) -> str:
     host = get_local_lan_ip() if use_lan else "127.0.0.1"
     url = f"http://{host}:{SERVER_PORT}"
-    cfg = load_workspace_cfg()
-    mode = "app" if force_app else ("browser" if force_browser else str(cfg.get("launch_mode") or "browser").strip().lower())
-    if mode == "app":
-        chrom = _find_chromium_binary()
-        if chrom:
-            prof = TEMP_CACHE / "chromium_app_profile"
-            prof.mkdir(parents=True, exist_ok=True)
-            cmd = [chrom, f"--app={url}", f"--user-data-dir={prof}", "--window-size=1380,860"]
-            try:
-                subprocess.Popen(cmd, cwd=str(ROOT_DIR))
-                return f"Standalone App Window ({Path(chrom).name})"
-            except Exception:
-                pass
+    # SillyTavern-style zero-bloat launch: always open the user's predefined default browser directly
     webbrowser.open(url)
     return f"Default Web Browser ({url})"
 
@@ -1591,7 +1590,7 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
 
     hdr_mid = tk.Frame(hdr, bg=HEADER)
     hdr_mid.pack(side="left", fill="x", expand=True)
-    tk.Label(hdr_mid, text="AETHERVAULT STUDIO  ·  ARIES COMMAND DECK", font=("Segoe UI", 13, "bold"), bg=HEADER, fg="#ffffff").pack(anchor="w")
+    tk.Label(hdr_mid, text="AETHERVAULT STUDIO (ArVOS)  ·  COMMAND DECK", font=("Segoe UI", 13, "bold"), bg=HEADER, fg="#ffffff").pack(anchor="w")
 
     lan_url = f"http://{get_local_lan_ip()}:{SERVER_PORT}"
     local_url = f"http://127.0.0.1:{SERVER_PORT}"
@@ -1617,9 +1616,13 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
     pill_loc.pack(side="left", padx=(0, 6))
     _bind_hover(pill_loc, "#181c2c", "#252b42", "#cbd5e1", "#ffffff")
 
-    pill_lan = tk.Button(url_row, text=f"LAN: {lan_url}", command=lambda: _copy_url("LAN", lan_url), bg="#181c2c", fg="#7dd3fc", activebackground="#252b42", activeforeground="#ffffff", relief="flat", padx=8, pady=2, font=("Consolas", 8), cursor="hand2")
-    pill_lan.pack(side="left")
-    _bind_hover(pill_lan, "#181c2c", "#252b42", "#7dd3fc", "#ffffff")
+    pill_lan = tk.Button(url_row, text=f"Phone / LAN: {lan_url}", command=lambda: _copy_url("Phone LAN", lan_url), bg="#0f2942", fg="#7dd3fc", activebackground="#1d4ed8", activeforeground="#ffffff", relief="flat", padx=9, pady=2, font=("Consolas", 8, "bold"), cursor="hand2")
+    pill_lan.pack(side="left", padx=(0, 6))
+    _bind_hover(pill_lan, "#0f2942", "#1d4ed8", "#7dd3fc", "#ffffff")
+
+    pill_world = tk.Button(url_row, text="World Pulse (OSINT)", command=lambda: webbrowser.open(f"{local_url}/?view=world"), bg="#18261f", fg="#6ee7b7", activebackground="#065f46", activeforeground="#ffffff", relief="flat", padx=8, pady=2, font=("Segoe UI", 8, "bold"), cursor="hand2")
+    pill_world.pack(side="left")
+    _bind_hover(pill_world, "#18261f", "#065f46", "#6ee7b7", "#ffffff")
 
     hdr_right = tk.Frame(hdr, bg=HEADER)
     hdr_right.pack(side="right", anchor="center")
@@ -1827,6 +1830,13 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
 
     def do_launch(force_browser: bool = False, force_app: bool = False, use_lan: bool = False):
         def _go():
+            vpy = get_venv_python()
+            missing_pkgs, _ = check_missing_packages(vpy) if vpy.exists() else ([p for p, _ in CORE_PACKAGES], False)
+            if (not vpy.exists()) or missing_pkgs:
+                ui_log(f"[SETUP] First-time or incomplete .venv detected ({len(missing_pkgs)} missing core package(s)). Auto-provisioning .venv before launch...")
+                if not ensure_venv_and_packages(prefer_vulkan=True, log_fn=ui_log):
+                    ui_log("[ERROR] Automatic .venv setup failed. Try 'Setup / Repair .venv (Safe CPU)' in the left panel.")
+                    return
             if not start_studio_server(log_fn=ui_log):
                 return
             if wait_for_server_ready(35.0):
@@ -1884,7 +1894,7 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
         cfg["launch_mode"] = nxt
         cfg["client_engine"] = "default_browser" if nxt == "browser" else "system_chromium"
         save_workspace_cfg(cfg)
-        btn_mode.config(text=f"⚙  Default Launch: {'Default Browser' if nxt == 'browser' else 'Standalone App Window'}")
+        pass
         ui_log(f"[PREF] Default Launch Mode switched -> {nxt.upper()}")
 
     def do_toggle_manager_boot():
@@ -1907,7 +1917,7 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
             if res.get("manager_updated"):
                 ui_log("[UPDATE] manager.py updated! Asking whether to restart Command Deck now...")
                 def _ask_relaunch():
-                    if messagebox.askyesno("Bootstrapper Updated", "manager.py was updated to a newer version.\n\nRestart the Aries Command Deck now to load the new version?", parent=root):
+                    if messagebox.askyesno("Bootstrapper Updated", "manager.py was updated to a newer version.\n\nRestart the AVS Command Deck now to load the new version?", parent=root):
                         _on_close_deck()
                         relaunch_self(["--manager"])
                     else:
@@ -2076,9 +2086,8 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
 
     sec_launch = add_section_card("Launch & Browser")
     make_btn(sec_launch, "►", "Launch Studio in Default Browser", lambda: do_launch(force_browser=True), variant="accent")
-    make_btn(sec_launch, "♦", "Open LAN Link in Browser", lambda: do_launch(force_browser=True, use_lan=True))
-    make_btn(sec_launch, "◈", "Open Standalone App Window", lambda: do_launch(force_app=True))
-    btn_mode = make_btn(sec_launch, "⚙", f"Default Launch: {'Default Browser' if cur_lm == 'browser' else 'Standalone App Window'}", do_toggle_launch_mode)
+    make_btn(sec_launch, "♦", "Open LAN Link (Phone / Wi-Fi)", lambda: do_launch(force_browser=True, use_lan=True))
+    make_btn(sec_launch, "✦", "Open World Pulse (OSINT Map)", lambda: webbrowser.open(f"{local_url}/?view=world"))
     btn_boot_mgr = make_btn(sec_launch, "◈", f"Keep Manager in Background: {'ON' if cur_bm else 'OFF'}", do_toggle_manager_boot)
     make_btn(sec_launch, "■", "Safe Save & Stop Engine", do_stop_server, variant="danger")
 

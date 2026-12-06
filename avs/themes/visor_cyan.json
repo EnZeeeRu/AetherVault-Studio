@@ -1,0 +1,21 @@
+{
+  "id": "visor_cyan",
+  "name": "Visor Cyan",
+  "icon": "💠",
+  "category": "classic",
+  "featured": true,
+  "order": 2,
+  "tagline": "Cool aerospace telemetry cyan on obsidian slate",
+  "author": "Enzeru (EnZeeeRu)",
+  "preview_gradient": "linear-gradient(135deg,#07111a,#06b6d4)",
+  "preview_text_color": "#e0f2fe",
+  "colors": {
+    "bg": "#081018",
+    "sidebar": "#0d1824",
+    "panel": "#132233",
+    "accent": "#06b6d4",
+    "accent_soft": "#67e8f9",
+    "text": "#e0f2fe",
+    "border": "#1e3a52"
+  }
+}

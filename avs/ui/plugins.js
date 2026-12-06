@@ -294,3 +294,67 @@
     } catch (e) {}
   };
 })();
+
+
+/* === TOOLSET FORGE VISUAL PLUGIN BUILDER (v9.1.0 Compass) === */
+window.toggleToolsetForge = function (forceState) {
+  const panel = document.getElementById("toolset-forge-panel");
+  if (!panel) return;
+  const open = typeof forceState === "boolean" ? forceState : (panel.style.display === "none" || !panel.style.display);
+  panel.style.display = open ? "block" : "none";
+};
+
+window.scaffoldToolsetForgeCode = function () {
+  const name = (document.getElementById("tf-filename") ? document.getElementById("tf-filename").value.trim() : "") || "my_tool";
+  const title = (document.getElementById("tf-title") ? document.getElementById("tf-title").value.trim() : "") || name;
+  const icon = (document.getElementById("tf-icon") ? document.getElementById("tf-icon").value.trim() : "") || "🛠️";
+  const codename = (document.getElementById("tf-codename") ? document.getElementById("tf-codename").value.trim() : "") || name;
+  const tag = (document.getElementById("tf-tag") ? document.getElementById("tf-tag").value.trim() : "") || name.toLowerCase();
+  const tier = document.getElementById("tf-tier") ? document.getElementById("tf-tier").value : "safe_auto";
+  const param = (document.getElementById("tf-param") ? document.getElementById("tf-param").value.trim() : "") || "query";
+  const desc = (document.getElementById("tf-desc") ? document.getElementById("tf-desc").value.trim() : "") || "Custom AetherVault plugin tool.";
+  const aiInstr = document.getElementById("tf-ai-instructions") ? document.getElementById("tf-ai-instructions").value.trim() : "";
+  const code = '"""' + title + ' — AetherVault Studio Custom Tool."""\n'
+    + 'from avs.tool_sdk import avs_tool\n\n'
+    + 'PLUGIN_META = {\n'
+    + '    "title": ' + JSON.stringify(title) + ',\n'
+    + '    "codename": ' + JSON.stringify(codename) + ',\n'
+    + '    "tag": ' + JSON.stringify(tag) + ',\n'
+    + '    "icon": ' + JSON.stringify(icon) + ',\n'
+    + '    "version": "1.0.0",\n'
+    + '    "description": ' + JSON.stringify(desc) + ',\n'
+    + '}\n\n'
+    + '@avs_tool(\n'
+    + '    name=' + JSON.stringify(tag) + ',\n'
+    + '    description=' + JSON.stringify(desc) + ',\n'
+    + '    trust_tier=' + JSON.stringify(tier) + ',\n'
+    + '    tag=' + JSON.stringify(tag) + ',\n'
+    + '    ai_instructions=' + JSON.stringify(aiInstr) + ',\n'
+    + ')\n'
+    + 'def run_' + tag.replace(/[^a-z0-9_]/g, "_") + '(' + param.replace(/[^a-z0-9_]/g, "_") + ': str = "") -> str:\n'
+    + '    return f"' + icon + ' ' + title + ': {' + param.replace(/[^a-z0-9_]/g, "_") + '}"\n';
+  const ta = document.getElementById("tf-code");
+  if (ta) ta.value = code;
+};
+
+window.saveToolsetForgePlugin = async function () {
+  const name = document.getElementById("tf-filename") ? document.getElementById("tf-filename").value.trim() : "";
+  const code = document.getElementById("tf-code") ? document.getElementById("tf-code").value : "";
+  const out = document.getElementById("tf-status-out");
+  if (out) { out.style.display = "block"; out.textContent = "⏳ Running Aries Script Shield + Sandbox verification..."; }
+  const r = await fetch("/api/custom_tools/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: name, code: code }),
+  });
+  const d = await r.json();
+  if (out) out.textContent = d.ok ? ("✅ Saved & Hot-Reloaded " + d.file) : ("❌ " + (d.error || "Save failed"));
+  if (d.ok && typeof window.loadCustomPluginsTab === "function") window.loadCustomPluginsTab(true);
+};
+
+window.deleteToolsetForgePlugin = async function () {
+  const name = document.getElementById("tf-filename") ? document.getElementById("tf-filename").value.trim() : "";
+  if (!name) return;
+  await fetch("/api/custom_tools/" + encodeURIComponent(name), { method: "DELETE" });
+  if (typeof window.loadCustomPluginsTab === "function") window.loadCustomPluginsTab(true);
+};

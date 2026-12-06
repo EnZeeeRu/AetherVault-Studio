@@ -1,28 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="AetherVault Studio v9.1.0 Compass Release Emblem">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="AetherVault Studio v10.0.0 Ether Release Emblem">
   <!-- Fang was here. If you're reading this, go drink water, check your VRAM temps, and type /quill F4NG-9X7K-2M8Q-V4UL7-8R3N-P73R0-6Z1W in the Web Terminal to claim your View-Source achievement. -->
   <defs>
-    <radialGradient id="compassBg" cx="50%" cy="44%" r="60%">
-      <stop offset="0%" stop-color="#1e1b4b"/>
-      <stop offset="56%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#050811"/>
+    <radialGradient id="etherBg" cx="50%" cy="42%" r="62%">
+      <stop offset="0%" stop-color="#172554"/>
+      <stop offset="52%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#030712"/>
     </radialGradient>
-    <linearGradient id="compassRim" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="etherRim" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="50%" stop-color="#8b5cf6"/>
-      <stop offset="100%" stop-color="#f59e0b"/>
+      <stop offset="48%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#34d399"/>
     </linearGradient>
-    <linearGradient id="needleNorth" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="etherCrystal" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#e0f2fe"/>
-      <stop offset="45%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#0284c7"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
     </linearGradient>
-    <linearGradient id="needleSouth" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#fde68a"/>
-      <stop offset="55%" stop-color="#f59e0b"/>
-      <stop offset="100%" stop-color="#b45309"/>
-    </linearGradient>
-    <filter id="compassGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="5" result="blur"/>
+    <filter id="etherGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
       <feMerge>
         <feMergeNode in="blur"/>
         <feMergeNode in="SourceGraphic"/>
@@ -30,43 +25,28 @@
     </filter>
   </defs>
 
-  <!-- Outer Hexagonal Crest -->
-  <polygon points="256,18 462,137 462,375 256,494 50,375 50,137" fill="url(#compassBg)" stroke="url(#compassRim)" stroke-width="10" stroke-linejoin="round"/>
-  <polygon points="256,36 446,146 446,366 256,476 66,366 66,146" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="2"/>
+  <circle cx="256" cy="256" r="244" fill="url(#etherBg)" stroke="url(#etherRim)" stroke-width="8"/>
+  <circle cx="256" cy="256" r="218" fill="none" stroke="rgba(125,211,252,0.28)" stroke-width="2" stroke-dasharray="8 6"/>
 
-  <!-- Precision Compass Dial Rings -->
-  <circle cx="256" cy="244" r="144" fill="none" stroke="url(#compassRim)" stroke-width="3.5" opacity="0.88"/>
-  <circle cx="256" cy="244" r="126" fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="4 8" opacity="0.65"/>
-  <circle cx="256" cy="244" r="88" fill="none" stroke="#a855f7" stroke-width="1.2" opacity="0.45"/>
+  <!-- Orbital ArVOS Rings -->
+  <ellipse cx="256" cy="236" rx="148" ry="56" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="2.6" transform="rotate(-22 256 236)"/>
+  <ellipse cx="256" cy="236" rx="148" ry="56" fill="none" stroke="rgba(167,139,250,0.45)" stroke-width="2.6" transform="rotate(22 256 236)"/>
+  <circle cx="122" cy="186" r="6" fill="#34d399" filter="url(#etherGlow)"/>
+  <circle cx="390" cy="186" r="6" fill="#38bdf8" filter="url(#etherGlow)"/>
+  <circle cx="256" cy="108" r="5" fill="#fde68a" filter="url(#etherGlow)"/>
 
-  <!-- Minor Diagonal Compass Rays (NE, SE, SW, NW) -->
-  <g fill="#475569" stroke="#94a3b8" stroke-width="1.2" opacity="0.85">
-    <polygon points="256,244 334,166 276,244"/>
-    <polygon points="256,244 334,322 256,264"/>
-    <polygon points="256,244 178,322 236,244"/>
-    <polygon points="256,244 178,166 256,224"/>
+  <!-- Central Ether Octahedron Core -->
+  <g filter="url(#etherGlow)">
+    <polygon points="256,126 322,236 256,334 190,236" fill="url(#etherCrystal)" opacity="0.92"/>
+    <polygon points="256,126 322,236 256,250" fill="#e0f2fe" opacity="0.55"/>
+    <polygon points="256,126 190,236 256,250" fill="#0284c7" opacity="0.45"/>
+    <polygon points="256,334 322,236 256,250" fill="#6d28d9" opacity="0.65"/>
+    <circle cx="256" cy="236" r="14" fill="#0f172a" stroke="#e0f2fe" stroke-width="3"/>
+    <circle cx="256" cy="236" r="5" fill="#34d399"/>
   </g>
 
-  <!-- East & West Stabilizer Points -->
-  <polygon points="122,244 256,222 256,266" fill="#312e81" stroke="#818cf8" stroke-width="1.8"/>
-  <polygon points="390,244 256,222 256,266" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.8"/>
-
-  <!-- Primary North / South Needle -->
-  <g filter="url(#compassGlow)">
-    <polygon points="256,88 286,244 256,226 226,244" fill="url(#needleNorth)" stroke="#e0f2fe" stroke-width="2"/>
-    <polygon points="256,400 286,244 256,262 226,244" fill="url(#needleSouth)" stroke="#fef3c7" stroke-width="2"/>
-  </g>
-
-  <!-- Center Pivot Jewel -->
-  <circle cx="256" cy="244" r="20" fill="#0b1020" stroke="url(#compassRim)" stroke-width="4"/>
-  <circle cx="256" cy="244" r="7" fill="#e0f2fe"/>
-
-  <!-- Cardinal Markers -->
-  <text x="256" y="76" text-anchor="middle" fill="#e0f2fe" font-family="Segoe UI,system-ui,sans-serif" font-size="22" font-weight="800" letter-spacing="1.5">N</text>
-  <text x="415" y="252" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI,system-ui,sans-serif" font-size="16" font-weight="700">E</text>
-  <text x="97" y="252" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI,system-ui,sans-serif" font-size="16" font-weight="700">W</text>
-
-  <!-- Bottom Ribbon Banner -->
-  <rect x="136" y="408" width="240" height="36" rx="18" fill="#0b1120" stroke="url(#compassRim)" stroke-width="2.2"/>
-  <text x="256" y="431" text-anchor="middle" fill="#e0f2fe" font-family="Segoe UI,system-ui,sans-serif" font-size="16" font-weight="800" letter-spacing="2.2">v9.1 COMPASS</text>
+  <!-- Release Typography -->
+  <text x="256" y="388" text-anchor="middle" fill="#e0f2fe" font-family="Segoe UI,system-ui,sans-serif" font-size="30" font-weight="800" letter-spacing="4">v10.0 ETHER</text>
+  <text x="256" y="420" text-anchor="middle" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="16" font-weight="700" letter-spacing="3">ArVOS · WINDSHIELD</text>
+  <text x="256" y="448" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI,system-ui,sans-serif" font-size="12" font-weight="600" letter-spacing="1.6">AETHERVAULT STUDIO · MIT</text>
 </svg>

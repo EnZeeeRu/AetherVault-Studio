@@ -16,7 +16,23 @@ import inspect
 import json
 import re
 import subprocess
+import os
+import shutil
 import sys
+
+VALID_HOOKS = ("before_prompt", "after_reply", "after_model_reply", "before_tool", "after_tool", "on_error")
+POLYGLOT_EXT_DEFAULTS: Dict[str, List[str]] = {
+    ".js": ["node"],
+    ".mjs": ["node"],
+    ".cjs": ["node"],
+    ".ts": ["deno", "run", "--allow-read"],
+    ".ps1": ["pwsh", "-NoProfile", "-File"],
+    ".sh": ["bash"],
+    ".rb": ["ruby"],
+    ".php": ["php"],
+    ".lua": ["lua"],
+    ".pl": ["perl"],
+}
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_args, get_origin, get_type_hints
@@ -68,17 +84,22 @@ def set_default_vault_factory(factory: Optional[Callable[[], Any]]) -> None:
     _DEFAULT_VAULT_FACTORY = factory
 
 
-def get_vault() -> Any:
-    """Returns the active AVS vault bridge (works via call_tool, unified tools, or direct vault.plugins.* calls)."""
-    v = _ACTIVE_VAULT_CTX.get()
-    if v is not None:
-        return v
+def get_toolbox() -> Any:
+    """Returns the active ArVOS runtime toolbox bridge inside a plugin tool call (works in-process and during tests)."""
+    cur = _ACTIVE_VAULT_CTX.get()
+    if cur is not None:
+        return cur
     if callable(_DEFAULT_VAULT_FACTORY):
         try:
             return _DEFAULT_VAULT_FACTORY()
         except Exception:
             return None
     return None
+
+
+def get_vault() -> Any:
+    """Deprecated compatibility alias for `get_toolbox()` (see AOCC.md Deprecated Compatibility Door)."""
+    return get_toolbox()
 
 
 def _py_type_to_json_schema(ann: Any) -> Dict[str, Any]:
@@ -116,7 +137,7 @@ def build_parameters_schema(func: Callable[..., Any]) -> Dict[str, Any]:
     props: Dict[str, Any] = {}
     required: List[str] = []
     for pname, param in sig.parameters.items():
-        if pname in ("self", "cls", "vault", "ctx"):
+        if pname in ("self", "cls", "vault", "toolbox", "ctx"):
             continue
         if param.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD):
             continue
@@ -138,6 +159,8 @@ def avs_tool(
     category: str = "custom",
     timeout: int = 15,
     tag: str = "",
+    ai_instructions: str = "",
+    examples: Tuple[str, ...] = (),
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorator marking a plugin function as an auto-registered AetherVault Studio tool."""
     def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -165,7 +188,10 @@ def avs_tool(
             "category": str(category or "custom").strip().lower()[:32],
             "timeout": t_timeout,
             "accepts_vault": "vault" in sig.parameters,
+            "accepts_toolbox": "toolbox" in sig.parameters,
             "parameters": build_parameters_schema(fn),
+            "ai_instructions": str(ai_instructions or "").strip()[:1200],
+            "examples": [str(x).strip()[:200] for x in (examples or ()) if str(x).strip()][:5],
         }
         return fn
     return _decorator
@@ -397,6 +423,8 @@ class PluginRuntimeManager:
         self.manifest: Dict[str, Dict[str, Any]] = {}
         self._tool_bindings: Dict[str, Dict[str, Any]] = {}
         self._registered_tool_names: set[str] = set()
+        self._hooks: Dict[str, List[Tuple[str, Callable[..., Any]]]] = {k: [] for k in VALID_HOOKS}
+        self._last_fp: Any = None
 
     def _unregister_from_registry(self, tname: str) -> None:
         if self.registry is None:
@@ -426,6 +454,8 @@ class PluginRuntimeManager:
             tok = _ACTIVE_VAULT_CTX.set(vault_obj)
             try:
                 call_kw = dict(kwargs)
+                if meta.get("accepts_toolbox") and "toolbox" not in call_kw:
+                    call_kw["toolbox"] = vault_obj
                 if meta.get("accepts_vault") and "vault" not in call_kw:
                     call_kw["vault"] = vault_obj
                 raw_out = fn(**call_kw)
@@ -449,6 +479,7 @@ class PluginRuntimeManager:
     def reload(self) -> Dict[str, Dict[str, Any]]:
         self.custom_tools_dir.mkdir(parents=True, exist_ok=True)
         self._clear_registered_plugin_tools()
+        self._hooks = {k: [] for k in VALID_HOOKS}
         store = load_plugin_config_store(self.base_dir)
         disabled_set = set(store.get("disabled") or [])
 
@@ -491,6 +522,8 @@ class PluginRuntimeManager:
                             "name": tmeta["name"],
                             "func_name": tmeta["func_name"],
                             "description": tmeta["description"],
+                            "ai_instructions": tmeta.get("ai_instructions", ""),
+                            "examples": list(tmeta.get("examples") or []),
                             "trust_tier": tmeta["trust_tier"],
                             "aliases": list(tmeta.get("aliases") or ()),
                             "tag": _t_tag,
@@ -554,9 +587,16 @@ class PluginRuntimeManager:
                     "functions": sorted(set([t["func_name"] for t in decorated_tools] + legacy_funcs)),
                     "config_schema": cfg_schema,
                     "config_values": masked_cfg,
+                    "ai_instructions": str(pmeta.get("ai_instructions") or "").strip()[:1200],
                     "has_config": bool(cfg_schema),
                     "has_self_test": has_self_test,
                 }
+                if enabled:
+                    mod_hooks = getattr(mod, "HOOKS", None)
+                    if isinstance(mod_hooks, dict):
+                        for hname, hfn in mod_hooks.items():
+                            if hname in self._hooks and callable(hfn):
+                                self._hooks[hname].append((mod_name, hfn))
             except Exception as exc:
                 new_manifest[mod_name] = {
                     "ok": False,
@@ -585,7 +625,73 @@ class PluginRuntimeManager:
 
         self.namespace = new_ns
         self.manifest = new_manifest
+        self._last_fp = self._compute_dir_fingerprint()
         return new_manifest
+
+    def _compute_dir_fingerprint(self) -> Any:
+        snap: List[Tuple[str, float, int]] = []
+        if self.custom_tools_dir.exists():
+            for p in sorted(self.custom_tools_dir.iterdir()):
+                if p.is_file() and not p.name.startswith("_"):
+                    try:
+                        st = p.stat()
+                        snap.append((p.name, st.st_mtime, st.st_size))
+                    except Exception:
+                        pass
+        return tuple(snap)
+
+    def sync_if_changed(self) -> bool:
+        fp = self._compute_dir_fingerprint()
+        if fp != self._last_fp:
+            self.reload()
+            return True
+        return False
+
+    def run_hooks(self, hook_name: str, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        ctx = dict(context or {})
+        for pname, hfn in list(self._hooks.get(hook_name) or []):
+            try:
+                res = hfn(ctx)
+                if isinstance(res, dict):
+                    ctx.update(res)
+            except Exception:
+                pass
+        return ctx
+
+    def matches_user_intent(self, user_text: str) -> bool:
+        low = str(user_text or "").strip().lower()
+        if not low:
+            return False
+        for pname, entry in self.manifest.items():
+            if not entry.get("ok") or not entry.get("enabled"):
+                continue
+            tokens = [pname.lower(), str(entry.get("codename") or "").lower(), str(entry.get("tag") or "").lower()]
+            for t in (entry.get("tools") or []):
+                tokens.append(str(t.get("name") or "").lower())
+                tokens.append(str(t.get("tag") or "").lower())
+                for al in (t.get("aliases") or []):
+                    tokens.append(str(al).lower())
+            for tok in tokens:
+                if len(tok) >= 3 and re.search(rf"(?<![a-z0-9_]){re.escape(tok)}(?![a-z0-9_])", low):
+                    return True
+        return False
+
+    def build_prompt_toolbox_roster(self, max_items: int = 16) -> str:
+        lines: List[str] = []
+        for pname, entry in self.manifest.items():
+            if not entry.get("ok") or not entry.get("enabled"):
+                continue
+            for t in (entry.get("tools") or []):
+                tname = t.get("name") or ""
+                at_c = t.get("at_cmd") or entry.get("at_cmd") or ""
+                sl_c = t.get("slash_cmd") or entry.get("slash_cmd") or ""
+                desc = str(t.get("description") or "")[:110]
+                lines.append(f"- {tname} ({at_c} / {sl_c}): {desc}")
+                if len(lines) >= max_items:
+                    break
+            if len(lines) >= max_items:
+                break
+        return "\n".join(lines)
 
     def is_registered_plugin_tool(self, tool_name: str) -> bool:
         resolved = self.registry.resolve_name(tool_name) if self.registry is not None else (tool_name or "").strip().lower()
@@ -709,6 +815,8 @@ class PluginRuntimeManager:
                 "trust_tier": m.get("trust_tier", "safe_auto"),
                 "aliases": list(m.get("aliases") or ()),
                 "timeout": int(m.get("timeout", 15)),
+                "ai_instructions": str(m.get("ai_instructions") or ""),
+                "examples": list(m.get("examples") or []),
             },
         }
 
@@ -795,6 +903,66 @@ def verify_plugin_file(plugin_path: Path, timeout_sec: float = 15.0) -> Dict[str
     except Exception as exc:
         return {"ok": False, "file": p.name, "error": f"{type(exc).__name__}: {exc}", "output": ""}
 
+
+
+def parse_polyglot_header(script_path: Path) -> Dict[str, Any]:
+    p = Path(script_path)
+    if not p.is_file():
+        return {}
+    try:
+        head = p.read_text(encoding="utf-8", errors="replace")[:8192]
+        m = re.search(r"AVS_TOOL_START\s*(\{[\s\S]*?\})\s*AVS_TOOL_END", head)
+        if not m:
+            return {}
+        data = json.loads(m.group(1))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def resolve_polyglot_interpreter(script_path: Path, preferred: str = "") -> Optional[List[str]]:
+    p = Path(script_path)
+    ext = p.suffix.lower()
+    pref = str(preferred or "").strip()
+    candidates: List[List[str]] = []
+    if pref:
+        parts = pref.split()
+        if parts:
+            candidates.append(parts)
+    if ext in POLYGLOT_EXT_DEFAULTS:
+        candidates.append(list(POLYGLOT_EXT_DEFAULTS[ext]))
+    for cand in candidates:
+        exe = shutil.which(cand[0])
+        if exe:
+            return [exe] + cand[1:]
+    return None
+
+
+def build_sanitized_polyglot_env(
+    base_dir: Path,
+    tool_name: str,
+    payload_json: str = "{}",
+    *,
+    correlation_id: str = "",
+) -> Dict[str, str]:
+    keep = ("PATH", "SYSTEMROOT", "COMSPEC", "WINDIR", "PATHEXT", "HOME", "USER", "LANG", "LC_ALL", "TMP", "TEMP", "TMPDIR")
+    env: Dict[str, str] = {k: str(os.environ[k]) for k in keep if k in os.environ}
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["AVS_BASE_DIR"] = str(Path(base_dir).resolve())
+    env["AVS_TOOL_NAME"] = str(tool_name or "plugin")[:64]
+    env["AVS_PAYLOAD_TRANSPORT"] = "stdin"
+    env["AVS_PAYLOAD_BYTES"] = str(len(str(payload_json or "").encode("utf-8")))
+    cid = str(correlation_id or "").strip()
+    if not cid:
+        try:
+            from avs import error_hub as _eh
+            cid = str(_eh.get_correlation_id() or "")
+        except Exception:
+            cid = ""
+    if cid:
+        env["AVS_CORRELATION_ID"] = cid
+    return env
 
 def _cli_main(argv: List[str]) -> int:
     if len(argv) >= 2 and argv[0] in ("test", "verify", "check"):

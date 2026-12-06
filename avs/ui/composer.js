@@ -11,6 +11,7 @@
     const searchView = document.getElementById("view-search");
     const cloudView = document.getElementById("view-cloud");
     const tgView = document.getElementById("view-telegram");
+    const worldView = document.getElementById("view-world");
 
     const isChat = (viewName === "chat");
     if (chatBox) chatBox.style.display = isChat ? "flex" : "none";
@@ -19,6 +20,7 @@
     if (searchView) searchView.classList.toggle("active", viewName === "search");
     if (cloudView) cloudView.classList.toggle("active", viewName === "cloud");
     if (tgView) tgView.classList.toggle("active", viewName === "telegram");
+    if (worldView) worldView.classList.toggle("active", viewName === "world");
 
     document.querySelectorAll(".avs-view-btn").forEach(b => {
       b.classList.toggle("active", b.getAttribute("data-view") === viewName);
@@ -27,6 +29,8 @@
     document.body.classList.toggle("avs-view-wide", !isChat);
     if (viewName === "cloud" && typeof window.refreshCloudView === "function") window.refreshCloudView();
     if (viewName === "telegram" && typeof window.renderTelegramMirror === "function") window.renderTelegramMirror();
+    if (viewName === "world" && typeof window.openWorldPulseView === "function") window.openWorldPulseView();
+    if (viewName !== "world" && typeof window.pauseWorldPulseView === "function") window.pauseWorldPulseView();
     if (typeof closeAllMobileSidebars === "function") closeAllMobileSidebars();
   };
 

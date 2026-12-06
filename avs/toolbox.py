@@ -1,33 +1,36 @@
 """
-avs/toolbox.py — Unified tool manifest & help/OpenAI schema helper for AetherVault Studio.
+avs/toolbox.py — Unified ArVOS tool manifest, progressive help & OpenAI schema helper.
 """
-from typing import Dict, List
+from typing import Any, Dict, Iterable, List, Optional
+
+from avs import kernel
 
 
 class _UnifiedToolbox:
-    """Provides structured tool help text and OpenAI-compatible function schemas."""
+    """Provides ArVOS progressive branch help, dashboard metadata, surgical hints & OpenAI schemas."""
 
     def __init__(self) -> None:
         self._topics: Dict[str, str] = {
-            "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.docs('topic')",
-            "weather": "vault.weather() -> Live Open-Meteo weather & 2-day forecast",
-            "spotify": "vault.spotify('current_track'|'playlists'|'play_liked'|'play'|'pause'|'next'|'prev', 'query')",
-            "files": "vault.files('query') | vault.read_file('path') | vault.chunk_read('path', 0) | vault.write_desktop('name.txt', 'text')",
-            "pc": "vault.pc_info() | vault.specs() | vault.disk_usage() | vault.ps_list() | vault.open_app('app') | vault.browser(...)",
-            "studio": "vault.toggle(setting, value) | vault.settings() | vault.pip_list()",
-            "memory": "vault.profile() | vault.update_profile(...) | vault.memory_save(cat, fact) | vault.forget(id_or_kw)",
-            "knowledge": "vault.knowledge_list() | vault.knowledge_write('lore/note.md', text) | vault.lore('keywords')",
-            "media": "vault.generate_image('prompt') | vault.generate_music('prompt', duration=8)",
-            "gauntlet": "vault.test_all(include_active=False) | vault.test_step('tool_name')",
+            "files": "toolbox.files.list('') | toolbox.files.read('path') | toolbox.files.write('path', 'text') | toolbox.files.write_desktop('name.txt', 'text')",
+            "cloud": "toolbox.cloud.hosts() | toolbox.cloud.share('path', host='auto', expire='24h') | toolbox.cloud.drops() | toolbox.cloud.browse('host')",
+            "search": "toolbox.search.web('keywords') | toolbox.search.open('https://...') | toolbox.search.docs('topic') | toolbox.search.weather()",
+            "memory": "toolbox.memory.profile() | toolbox.memory.save(cat, fact) | toolbox.memory.lore('kw') | toolbox.memory.workspace_query('q')",
+            "manager": "toolbox.manager.models() | toolbox.manager.preflight() | toolbox.manager.settings() | toolbox.manager.toggle(k, v) | toolbox.manager.jobs()",
+            "media": "toolbox.media.spotify('play', 'song') | toolbox.media.image('prompt') | toolbox.media.music('prompt', duration=8)",
+            "system": "toolbox.system.pc_info() | toolbox.system.browser(...) | toolbox.system.osworld('list_windows') | toolbox.system.mcp_status()",
         }
 
-    def help_text(self, topic: str = "") -> str:
-        t = (topic or "").strip().lower()
-        if t:
-            rows = [f"- {k}: {v}" for k, v in self._topics.items() if t in k or t in v.lower()]
-            if rows:
-                return "=== AVS TOOLBOX HELP ===\n" + "\n".join(rows)
-        return "=== AVS TOOLBOX CHEATSHEET ===\n" + "\n".join(f"- {k}: {v}" for k, v in self._topics.items())
+    def branches(self) -> List[str]:
+        return kernel.list_branch_names()
+
+    def help_text(self, topic: str = "", allowed_branches: Optional[Iterable[str]] = None) -> str:
+        return kernel.format_progressive_help(topic, allowed_branches=allowed_branches)
+
+    def dashboard(self, **kwargs: Any) -> str:
+        return kernel.build_dashboard(**kwargs)
+
+    def repair_hint(self, error_or_output: Any, branch_hint: str = "") -> str:
+        return kernel.build_surgical_repair_hint(error_or_output, branch_hint=branch_hint)
 
     def openai_schemas(self) -> List[dict]:
         return [
@@ -35,7 +38,7 @@ class _UnifiedToolbox:
                 "type": "function",
                 "function": {
                     "name": "run_workbench",
-                    "description": "Execute Python code inside AetherVault's Workbench with the pre-imported `vault` bridge.",
+                    "description": "Execute Python code inside AetherVault's Workbench with the pre-imported `toolbox` (ArVOS) bridge.",
                     "parameters": {
                         "type": "object",
                         "properties": {"code": {"type": "string"}},

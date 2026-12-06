@@ -11,7 +11,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional
 
-from avs.tool_sdk import avs_tool, get_vault
+from avs.tool_sdk import avs_tool, get_toolbox
 
 PLUGIN_META = {
     "title": "The Council (5-Agent Debate)",
@@ -25,7 +25,7 @@ PLUGIN_META = {
     "default_arg": "Evaluate the current question from all 5 Council perspectives.",
     "synthesis_hint": "Present the key takeaways from the 5 advisors (Pros, Cons, Expansionist, Outsider, Executor), highlight the sharpest tension, and give a clear final recommendation.",
     "ai_instructions": "Call consult_council at most once per user turn with a focused topic string. Summarize the 5 perspectives cleanly instead of pasting raw walls of text.",
-    "examples": ["vault.call_tool('consult_council', {'topic': 'Should we migrate our notes to SQLite?', 'rounds': 1})"],
+    "examples": ["toolbox.call_tool('consult_council', {'topic': 'Should we migrate our notes to SQLite?', 'rounds': 1})"],
 }
 
 CONFIG_SCHEMA = [
@@ -89,9 +89,9 @@ def _ask_seat(
     timeout=240,
     tag="council",
 )
-def consult_council(topic: str, rounds: Optional[int] = None, vault: Any = None) -> Dict[str, Any]:
+def consult_council(topic: str, rounds: Optional[int] = None, toolbox: Any = None, vault: Any = None) -> Dict[str, Any]:
     """Runs Stage 1 (5 opening briefs) + Stage 2 (1-3 bounded discussion rounds) and returns a crisp dossier for final synthesis."""
-    v = vault or get_vault()
+    v = toolbox or vault or get_toolbox()
     clean_topic = str(topic or "").strip()
     if not clean_topic:
         return {"ok": False, "error": "Provide a non-empty topic for the Council to debate."}
@@ -201,7 +201,7 @@ def self_test() -> str:
             tag = system.split("You are the ")[1].split(" advisor")[0] if "You are the " in system else "Advisor"
             return f"[{tag}] concise point for test."
 
-    res = consult_council("Test topic", rounds=1, vault=_MockVault())
+    res = consult_council("Test topic", rounds=1, toolbox=_MockVault())
     assert res.get("ok") is True and res.get("rounds_completed") == 1
     assert "Pros" in res.get("summary", "") and "Executor" in res.get("summary", "")
     return "COUNCIL_SELF_TEST_OK (5 seats x 2 stages)"

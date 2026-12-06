@@ -13,8 +13,13 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from fastapi import Request, Response
-from fastapi.responses import StreamingResponse
+try:
+    from fastapi import Request, Response
+    from fastapi.responses import StreamingResponse
+except ImportError:  # pragma: no cover - allows stdlib-only smoke/sandbox import
+    Request = Any  # type: ignore[misc,assignment]
+    Response = Any  # type: ignore[misc,assignment]
+    StreamingResponse = Any  # type: ignore[misc,assignment]
 
 DAV_ALLOW = "OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE"
 CHUNK_SIZE = 256 * 1024

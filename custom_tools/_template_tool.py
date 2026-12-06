@@ -1,12 +1,12 @@
 """
-custom_tools/_template_tool.py — Starter Template for AetherVault Studio v8.0.0 Aries Plugins.
+custom_tools/_template_tool.py — Starter Template for ArVOS (AetherVault Studio v10.0.0 Ether) Native Plugins.
 Files starting with `_` are ignored by auto-loader. Copy and rename this file (e.g. `my_tool.py`)
 to make AVS auto-detect and hot-load it immediately!
 """
 from __future__ import annotations
 
 from typing import Any, Dict
-from avs.tool_sdk import avs_tool, get_vault
+from avs.tool_sdk import avs_tool, get_toolbox
 
 PLUGIN_META = {
     "title": "Starter Greeter Plugin",
@@ -17,8 +17,8 @@ PLUGIN_META = {
     "icon": "🛠️",
     "category": "utility",
     "description": "Minimal copy-paste plugin showing @avs_tool, Tier 1 CONFIG_SCHEMA, on-demand ai_instructions, and self_test().",
-    "ai_instructions": "Pass the user's name to greet_user; keep the reply warm and concise. (Loaded on-demand via vault.toolbox.schema or @feather — never bloats the base prompt.)",
-    "examples": ["vault.call_tool('greet_user', {'name': 'Creator'})"],
+    "ai_instructions": "Pass the user's name to greet_user; keep the reply warm and concise. (Loaded on-demand via toolbox.help() or @feather — never bloats the base prompt.)",
+    "examples": ["toolbox.call_tool('greet_user', {'name': 'Creator'})"],
 }
 
 CONFIG_SCHEMA = [
@@ -36,8 +36,8 @@ CONFIG_SCHEMA = [
     timeout=15,
     tag="feather",
 )
-def greet_user(name: str = "Creator", vault: Any = None) -> Dict[str, Any]:
-    v = vault or get_vault()
+def greet_user(name: str = "Creator", toolbox: Any = None) -> Dict[str, Any]:
+    v = toolbox or get_toolbox()
     cfg = v.plugin_config("my_tool") if (v and hasattr(v, "plugin_config")) else {"greeting_prefix": "Hey there", "uppercase": False}
     msg = f"{cfg.get('greeting_prefix', 'Hey there')}, {name}!"
     if cfg.get("uppercase"):

@@ -301,8 +301,8 @@ def main() -> int:
     assert en_loc.get("ui", {}).get("btn_send") and es_loc.get("ui", {}).get("btn_send")
 
     # Visual manual assets (10 EN + 10 ES + valid XML SVGs) & logo SVG
-    assert len(manual_assets.get_manual_sections("en")) == 13
-    assert len(manual_assets.get_manual_sections("es")) == 13
+    assert len(manual_assets.get_manual_sections("en")) == 14
+    assert len(manual_assets.get_manual_sections("es")) == 14
     for sec in manual_assets.get_manual_sections("en"):
         if sec.get("svg"):
             ET.fromstring(sec["svg"])
@@ -386,6 +386,9 @@ def main() -> int:
     _int_spec = _ilu_int.spec_from_file_location("_avs_v9_int", str(ROOT / "tests" / "test_v9_integration.py"))
     _int_mod = _ilu_int.module_from_spec(_int_spec); _int_spec.loader.exec_module(_int_mod)
     assert _int_mod.run_integration_suite().get("ok") is True
+    _int10_spec = _ilu_int.spec_from_file_location("_avs_v10_int", str(ROOT / "tests" / "test_v10_integration.py"))
+    _int10_mod = _ilu_int.module_from_spec(_int10_spec); _int10_spec.loader.exec_module(_int10_mod)
+    assert _int10_mod.run_v10_integration_suite().get("ok") is True
     _du_spec = _ilu_int.spec_from_file_location("_avs_dirty_upg", str(ROOT / "tests" / "test_dirty_upgrade.py"))
     _du_mod = _ilu_int.module_from_spec(_du_spec); _du_spec.loader.exec_module(_du_mod)
     assert _du_mod.run_dirty_upgrade_suite().get("ok") is True
@@ -400,6 +403,39 @@ def main() -> int:
     assert vram_guard.run_self_test() == "VRAM_GUARD_SELFTEST_OK"
     from avs import workspace_rag as _wr_smk
     assert _wr_smk.run_self_test() == "WORKSPACE_RAG_SELFTEST_OK"
+    from avs import kernel as _krn_smk, policy as _pol_smk, legacy_compat as _lc_smk
+    assert _krn_smk.UI_NAME == "Windshield" and _krn_smk.OS_NAME == "ArVOS"
+    assert _krn_smk.run_self_test() == "KERNEL_SELFTEST_OK"
+    assert _pol_smk.run_self_test() == "POLICY_SELFTEST_OK"
+    assert _lc_smk.run_self_test() == "LEGACY_COMPAT_SELFTEST_OK"
+    for _mp_f in ("everyday_companion.json", "roleplay_lore.json", "pc_operator.json", "cloud_research.json", "legacy_low_spec.json"):
+        assert (ROOT / "avs" / "presets" / _mp_f).is_file(), f"Missing stock ArVOS Master Preset: {_mp_f}"
+    assert "build_arvos_dashboard_for_turn(" in _srv_src_chk and "build_turn_policy_engine(" in _srv_src_chk
+    from avs import project_meta as _pm_smk
+    assert _pm_smk.run_self_test() == "PROJECT_META_SELFTEST_OK"
+    assert (ROOT / "deploy" / "bug_report_worker.js").is_file(), "Missing deploy/bug_report_worker.js!"
+    from avs import file_hosts as _fh_smk
+    assert _fh_smk.run_self_test() == "FILE_HOSTS_SELFTEST_OK"
+    assert "stock_vault/file_hosts.db" in _sb_smk.CORE_SENSITIVE_FILES
+    assert "file_host_upload" in _jq_smk.VALID_JOB_TYPES and "file_host_download" in _jq_smk.VALID_JOB_TYPES
+    assert (ROOT / "avs" / "routers" / "file_hosts.py").is_file(), "Missing avs/routers/file_hosts.py!"
+    assert "_tg_send_or_share_large_file(" in _srv_src_chk and "FILE_HOSTS = avs_file_hosts.FileHostsManager(" in _srv_src_chk
+    from avs import world_feeds as _wf_smk
+    assert _wf_smk.run_self_test() == "WORLD_FEEDS_SELFTEST_OK"
+    assert (ROOT / "avs" / "routers" / "world_routes.py").is_file(), "Missing avs/routers/world_routes.py!"
+    assert 'APP_VERSION = "10.0.0"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
+    assert "stock_vault/file_hosts.db" in _srv_src_chk and "low_t == \"/world\"" in _srv_src_chk
+    assert "HauhauCS/Gemma-4-E4B-Uncensored" in _srv_src_chk
+    for _wmw_f in ("custom_ui/README.md", "custom_ui/_template_wmw/index.html", "custom_ui/_template_wmw/wmw.json", "custom_ui/_template_wmw/arvos_client.js"):
+        assert (ROOT / _wmw_f).is_file(), f"Missing Custom WMW SDK file: {_wmw_f}"
+    assert "serve_stock_windshield_ui" in _srv_src_chk and "serve_custom_ui_asset" in _srv_src_chk
+    for _doc_f in (".gitignore", ".github/workflows/smoke.yml", "SECURITY.md", "ARCHITECTURE.md", "AGENTS.md", "DEVELOPER_GUIDE.md", "AOCC.md"):
+        assert (ROOT / _doc_f).is_file(), f"Missing MIT dev/hygiene file: {_doc_f}"
+    assert "Deprecated Compatibility Door" in (ROOT / "AOCC.md").read_text(encoding="utf-8")
+    assert "v10.0 ETHER" in (ROOT / "release_emblem.svg").read_text(encoding="utf-8")
+    assert "Source-Owner Credits" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "about-source-credits-card" in (ROOT / "ui_studio.html").read_text(encoding="utf-8")
+
     assert rack_ops.is_aries_privileged_mutation("/api/workspaces/create", "POST") and rack_ops.is_aries_privileged_mutation("/api/presets/save", "POST")
     assert "API_VAULT_PATH.write_text(" not in _srv_src_chk and "CONFIG_PATH.write_text(" not in _srv_src_chk, "Non-atomic vault/config write detected!"
     assert "if token != expected:" not in _srv_src_chk and "if tok_hdr != avs_security.BOOT_SESSION_TOKEN:" not in _srv_src_chk, "Non-constant-time token check detected!"
@@ -489,7 +525,11 @@ def main() -> int:
     assert wb_ok["ok"] and "42" in str(wb_ok["output"]), f"Workbench failed: {wb_ok}"
     wb_blk = workbench.run_workbench_subprocess("import os; os.system('echo nope')", ROOT / ".temp_cache", port=8000, token="smoke", timeout_sec=10, trust_level="safe_auto")
     assert not wb_blk["ok"], f"Expected Safe Auto gate to block os.system: {wb_blk}"
-    print("[PASS 4/7] Isolated subprocess Workbench & Safe Auto gate passed.")
+    wb_tb = workbench.run_workbench_subprocess("print(toolbox.help('files'))", ROOT / ".temp_cache", port=8000, token="smoke", timeout_sec=10, trust_level="safe_auto")
+    assert wb_tb["ok"] and "toolbox.files.read(path)" in str(wb_tb["output"]), f"ArVOS toolbox help in subprocess failed: {wb_tb}"
+    wb_hint = workbench.run_workbench_subprocess("toolbox.files.reed('x')", ROOT / ".temp_cache", port=8000, token="smoke", timeout_sec=10, trust_level="safe_auto")
+    assert (not wb_hint["ok"]) and "[SELF-REPAIR HINT]" in str(wb_hint.get("output", "")), f"Surgical self-repair hint missing: {wb_hint}"
+    print("[PASS 4/7] Isolated subprocess Workbench, ArVOS toolbox & Safe Auto gate passed.")
 
     # 5. Verify Bootstrapper (manager.py) dynamic version & repo defaults
     import manager
@@ -666,7 +706,7 @@ def main() -> int:
     assert len(re.findall(r"@media\s*\(\s*max-width\s*:\s*960px\s*\)", ui_txt)) == 1, "Duplicate @media (max-width: 960px) in ui_studio.html!"
     assert "/avs_ui/v9_cockpit.js" in ui_txt and "/avs_ui/error_tickets.js" in ui_txt, "Missing v9 modular cockpit script tags in ui_studio.html!"
     _all_ui_bundle = ui_txt + "\n" + "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "avs" / "ui").glob("*.js")))
-    for _b2_ep in ("/api/strongbox/panic", "/api_vault/probe", "/api/shield/vt_status", "/api/shield/vt_drain", "/api/errors/ticket_bundle", "enzeeeru@proton.me", "/api/vram/preflight", "/api/jobs", "/api/jobs/recover", "updateLiveTokenContextMeter", "/api/workspaces", "/api/presets", "/api/mcp/status", "/api/mcp/servers/stdio/inspect", "/api/mcp/tools/call", "/api/mcp/audit", "/api/chat/tree/", "/api/chat/split_eval", "/chat/message/update", "/api/rpc/contracts", "/api/lang/proofread", "/api/lang/locales", "/api/lang/template", "/api/lang/dictionary/add", "AVS_RPC_CONTRACTS"):
+    for _b2_ep in ("/api/strongbox/panic", "/api_vault/probe", "/api/shield/vt_status", "/api/shield/vt_drain", "/api/errors/ticket_bundle", "enzeeeru@proton.me", "/api/vram/preflight", "/api/jobs", "/api/jobs/recover", "updateLiveTokenContextMeter", "/api/workspaces", "/api/presets", "/api/mcp/status", "/api/mcp/servers/stdio/inspect", "/api/mcp/tools/call", "/api/mcp/audit", "/api/chat/tree/", "/api/chat/split_eval", "/chat/message/update", "/api/rpc/contracts", "/api/lang/proofread", "/api/lang/locales", "/api/lang/template", "/api/lang/dictionary/add", "AVS_RPC_CONTRACTS", "/api/errors/send_report", "updateTopbarJobsPill", "refreshChatTreeState", "forkFromMessageUI", "switchSiblingTurnUI", "inlineEditMessageUI", "openFileHostShareModal", "refreshFileHostsSettingsUI", "browseRemoteMountUI", "openActiveDropsViewUI", "openWorldPulseView", "pauseWorldPulseView", "toggleWorldPulseMode", "askAiToBriefWorldRegion", "applyMasterPresetTopbarUI", "resetMasterPresetTopbarUI", "updateProminentLanChipUI"):
         assert _b2_ep in _all_ui_bundle, f"Pass B2 UI missing required endpoint/email wiring: {_b2_ep}"
     _html_no_sc = re.sub(r"<script[\s\S]*?</script>", "", ui_txt, flags=re.I)
     _id_seen = set()

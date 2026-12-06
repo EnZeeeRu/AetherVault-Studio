@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>AetherVault Studio v9.1.0 Compass — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v10.0.0 Ether — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -1570,7 +1570,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v9.1.0
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v10.0.0
         </div>
       </div>
     </div>
@@ -1592,6 +1592,9 @@
     </button>
     <button class="avs-view-btn" data-view="telegram" onclick="switchMainView('telegram')" title="Telegram Mirror (+ Fork to Web Chat)">
       <svg class="avs-svg-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg><span>Telegram</span>
+    </button>
+    <button class="avs-view-btn" data-view="world" onclick="switchMainView('world')" title="World Pulse — Live Public OSINT Tactical Map &amp; 3D Globe (0% idle CPU)">
+      <svg class="avs-svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>World</span>
     </button>
   </div>
   <div class="session-list" id="session-list"></div>
@@ -1634,6 +1637,8 @@
 
     <div class="topbar-group">
       <button class="topbar-chip hide-on-mobile" id="top-speed-pill" onclick="openStudioModal('tab-advanced')" title="Speed Preset &amp; Guardrails Toggle Wall — switch to Evergreen Raw for max prompt speed">⚖️ Balanced</button>
+      <select class="topbar-select hide-on-mobile" id="avs-master-preset-select" onchange="applyMasterPresetTopbarUI(this.value)" title="ArVOS Master Preset (cascades mode, policy, branches, model &amp; samplers)"><option value="everyday_companion">🗣️ Everyday Companion</option></select>
+      <button class="topbar-chip hide-on-mobile" id="avs-exp-policy-reset-btn" onclick="resetMasterPresetTopbarUI()" style="display:none;border-color:#f59e0b;color:#fde68a;" title="Experimental Custom policy active — click to 1-click Reset back to curated defaults">🧪 Exp · ↩️ Reset</button>
       <select class="topbar-select hide-on-mobile" id="quick-mode-select" onchange="setWorkspaceMode(this.value)" title="Switch Workspace Mode (Stock &amp; custom_modes/)">
         <option value="assistant">🛠️ Assistant</option>
         <option value="roleplay">🎭 Roleplay &amp; Lore</option>
@@ -1818,6 +1823,11 @@
           <button class="secondary small-btn" onclick="addCustomCloudRoot()" title="Mount any PC folder/drive for Cloud &amp; DLNA">+ Mount</button>
         </div>
         <div id="cloud-roots-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+      <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
+        <div style="font-size:0.72rem;font-weight:700;color:var(--accent-soft);margin-bottom:5px;">🌐 Remote Mounts</div>
+        <div id="fh-mounts-rail" style="display:flex;flex-direction:column;gap:4px;"></div>
+        <button class="secondary small-btn" style="width:100%;margin-top:6px;justify-content:space-between;" onclick="openActiveDropsViewUI()"><span>🕒 Active Drops</span><span id="fh-active-drops-count" class="avs-pill-amber">0</span></button>
+      </div>
       </div>
       <div class="cloud-main-pane">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1857,7 +1867,55 @@
     </div>
   </div>
 
-  <div id="view-telegram" class="avs-main-view">
+  <div id="view-world" class="avs-main-view">
+  <div class="wp-topbar">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <strong style="font-size:0.95rem;">🌍 World Pulse — Live Public OSINT</strong>
+      <span id="wp-status-pill" class="avs-pill-green">0% Idle CPU</span>
+      <span id="wp-coords-pill" class="gear-pill" style="font-size:0.71rem;">📍 -27.367, -55.896</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <button class="secondary small-btn active" id="wp-mode-2d-btn" onclick="toggleWorldPulseMode('2d')">🗺️ 2D Map</button>
+      <button class="secondary small-btn" id="wp-mode-3d-btn" onclick="toggleWorldPulseMode('3d')">🌐 3D Globe</button>
+      <button class="secondary small-btn" onclick="centerWorldPulseOnUserPin()" title="Center on User Profile Card Map Pin">📍 My Pin</button>
+      <button class="secondary small-btn" onclick="refreshWorldPulseFeeds(true)">🔄 Refresh</button>
+      <button class="small-btn" onclick="askAiToBriefWorldRegion()">🤖 Ask AI to Brief This Region</button>
+      <button class="secondary small-btn" onclick="switchMainView('chat')">💬 Back to Chat</button>
+    </div>
+  </div>
+  <div class="wp-layer-bar">
+    <label class="wp-layer-chk"><input type="checkbox" checked onchange="toggleWorldPulseLayer('quakes', this.checked)"> 🌋 Quakes</label>
+    <label class="wp-layer-chk"><input type="checkbox" checked onchange="toggleWorldPulseLayer('satellites', this.checked)"> 🛰️ Satellites</label>
+    <label class="wp-layer-chk"><input type="checkbox" checked onchange="toggleWorldPulseLayer('flights', this.checked)"> ✈️ Flights</label>
+    <label class="wp-layer-chk"><input type="checkbox" checked onchange="toggleWorldPulseLayer('events', this.checked)"> 🌍 Events</label>
+    <label class="wp-layer-chk"><input type="checkbox" checked onchange="toggleWorldPulseLayer('weather', this.checked)"> 🌦️ Weather</label>
+    <select id="wp-radius-select" onchange="refreshWorldPulseFeeds(false)" style="padding:3px 7px;font-size:0.73rem;">
+      <option value="100">100 km</option>
+      <option value="250" selected>250 km</option>
+      <option value="500">500 km</option>
+    </select>
+    <input id="wp-events-query" placeholder="🔍 Filter GDELT topic..." style="width:170px;padding:4px 8px;font-size:0.73rem;" onkeydown="if(event.key==='Enter') refreshWorldPulseFeeds(true)">
+  </div>
+  <div class="wp-stage-grid">
+    <div class="wp-map-panel">
+      <div id="wp-map-2d" class="wp-map-box"></div>
+      <canvas id="wp-globe-3d" class="wp-globe-canvas" style="display:none;"></canvas>
+    </div>
+    <div class="wp-side-panel">
+      <div class="avs-v9-card" style="padding:9px 11px;">
+        <div style="font-size:0.76rem;font-weight:700;color:var(--accent-soft);margin-bottom:5px;">🔎 Entity Inspector</div>
+        <div id="wp-inspector-body" style="font-size:0.73rem;color:#94a3b8;">Click any marker on the map or 3D globe to inspect live telemetry.</div>
+      </div>
+      <div class="avs-v9-card" style="padding:9px 11px;flex:1;overflow-y:auto;">
+        <div style="font-size:0.76rem;font-weight:700;color:var(--accent-soft);margin-bottom:6px;">📰 Global Events (GDELT 2.0)</div>
+        <div id="wp-events-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+  <div id="wp-credits-bar" class="wp-credits-bar">Public Telemetry Credits: USGS · CelesTrak · adsb.fi · GDELT Project · Open-Meteo · OpenStreetMap / Leaflet</div>
+</div>
+
+<div id="view-telegram" class="avs-main-view">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
       <div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1987,7 +2045,7 @@
   <div id="steam-client-footer">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
-      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v9.1.0 Compass</span>
+      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v10.0.0 Ether</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
@@ -2236,7 +2294,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v9.1.0 Compass — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v10.0.0 Ether — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -3547,6 +3605,18 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
 
       <!-- TAB 4: INTEGRATIONS (LANGUAGE, SPELLCHECK, ARGOS, MCP, BLUESKY, TELEGRAM, SPOTIFY) -->
       <div class="tab-pane" id="tab-integrations">
+        <div class="card" style="margin-bottom:12px; border-color:#06b6d4;">
+          <div class="card-header">
+            <h3>☁️ Cloud &amp; File Hosts (11 Multi-Host Providers)</h3>
+            <button class="secondary small-btn" onclick="refreshFileHostsSettingsUI()">🔄 Refresh Providers</button>
+          </div>
+          <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
+            Zero-login ephemeral drops (Gofile, Litterbox, Pixeldrain, storage.to, Filebin, BuzzHeavier, Catbox, tmpfiles) work immediately. Add optional Account Tokens, SigV4 S3 (R2/B2/MinIO), or WebDAV credentials below — stored strictly in <code>api_keys_vault.json</code> (never exposed in browser DOM).
+          </p>
+          <div id="fh-settings-hosts-list" class="fh-hosts-grid">
+            <button class="secondary small-btn" onclick="refreshFileHostsSettingsUI()">☁️ Load 11 File Hosting Providers</button>
+          </div>
+        </div>
         <div class="card" style="margin-bottom:12px; border-color:#a855f7;">
           <div class="card-header">
             <h3 data-i18n="lang_card_title">🌐 Multi-Language, Offline Spellcheck &amp; Argos Translate</h3>
@@ -3715,7 +3785,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#38bdf8; color:#bae6fd;">v9.1.0 Compass</span>
+            <span class="gear-pill" style="border-color:#38bdf8; color:#bae6fd;">v10.0.0 Ether</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -3912,7 +3982,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v9.1.0 Compass</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v10.0.0 Ether</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -3963,7 +4033,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v9.1.0 Compass Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v10.0.0 Ether Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -3984,7 +4054,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v9.1.0 Compass — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v10.0.0 Ether — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -4034,18 +4104,35 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
           <div id="avs-ticket-recent-list" style="display:flex; flex-direction:column; gap:5px; margin-bottom:8px;"></div>
           <div class="form-grid" style="margin-bottom:8px;">
             <div class="form-group" style="margin-bottom:0;">
+              <label>Report Category</label>
+              <select id="avs-ticket-category">
+                <option value="broken_script">Broken Script / Custom Tool</option>
+                <option value="broken_integration">Broken API / MCP / Cloud Integration</option>
+                <option value="broken_library">Missing / Broken Python Library</option>
+                <option value="osint_feed">World Pulse / OSINT Feed Issue</option>
+                <option value="windshield_ui">Windshield UI / Visual Bug</option>
+                <option value="general_bug" selected>General Bug / Crash Report</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Affected Script / Integration / Library (optional)</label>
+              <input id="avs-ticket-component" placeholder="e.g. custom_tools/council.py, Gofile, llama_cpp">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
               <label>Ticket ID (optional — leave blank for latest)</label>
-              <input id="avs-ticket-id-input" placeholder="e.g. AVS-TKT-20261202-A1B2C3">
+              <input id="avs-ticket-id-input" placeholder="e.g. AVS-TKT-20261205-A1B2C3">
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label>What were you doing? (optional note)</label>
-              <input id="avs-ticket-user-note" placeholder="e.g. Loading Gemma 4 on 8GB GPU...">
+              <input id="avs-ticket-user-note" placeholder="e.g. Loading Nemotron Bolt on 8GB GPU...">
             </div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="small-btn" onclick="copySupportTicketBundleUI()">📋 Copy Scrubbed Ticket</button>
-            <button class="secondary small-btn" onclick="downloadSupportTicketBundleUI()">⬇️ Download .txt Bundle</button>
-            <button class="secondary small-btn" style="border-color:#38bdf8; color:#bae6fd;" onclick="emailSupportTicketBundleUI()">✉️ Email enzeeeru@proton.me</button>
+            <button class="small-btn" onclick="sendBugReportNowUI('auto')">📨 Send Report Now</button>
+            <button class="secondary small-btn" style="border-color:#38bdf8; color:#bae6fd;" onclick="emailSupportTicketBundleUI()">✉️ Email Maintainer</button>
+            <button class="secondary small-btn" onclick="openGithubIssueReportUI()">🐙 Open GitHub Issue</button>
+            <button class="secondary small-btn" onclick="copySupportTicketBundleUI()">📋 Copy Scrubbed Ticket</button>
+            <button class="secondary small-btn" onclick="downloadSupportTicketBundleUI()">⬇️ Download .txt</button>
           </div>
           <pre id="avs-ticket-bundle-preview" class="debug-pre" style="display:none; margin-top:8px; max-height:190px; color:#cbd5e1;"></pre>
         </div>
@@ -4132,7 +4219,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v9.1.0 Compass — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v10.0.0 Ether — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -4168,15 +4255,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v9.1.0 Compass Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v10.0.0 Ether Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" id="about-studio-logo" onclick="tapAriesEmblemEgg()" style="width:78px; height:78px; cursor:pointer; transition:transform 0.18s ease; filter:drop-shadow(0 0 12px rgba(124,58,237,0.6));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Modular Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v9.1.0</h2>
-              <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">🧭 CODENAME: COMPASS</span>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v10.0.0</h2>
+              <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">✨ CODENAME: ETHER · ArVOS + WINDSHIELD (WMW)</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:78px; height:78px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v9.1.0 Compass Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:78px; height:78px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v10.0.0 Ether Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -4189,7 +4276,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <span>Made with ❤️ in Argentina by <b>Enzeru (EnZeeeRu)</b>, in collaboration with Google Gemini.</span>
           </div>
           <div id="about-tagline-subtitle" style="position:relative; z-index:1; font-size:0.74rem; color:#cbd5e1; margin-top:7px;">
-            MCP 2026-07-28 • Isolated Workspaces • VRAM Pre-Flight • Branching Trees & Split-Chat • Proofreader • Encrypted Strongbox • Ticketed Error Hub
+            ArVOS Agent OS • Windshield (WMW) • Deterministic Policy & S1→S2 Guard • 11-Host Explorer 2.0 • World Pulse OSINT • Dual-Model Nemotron Bolt + Gemma 4 • Encrypted Strongbox
           </div>
         </div>
 
@@ -4226,9 +4313,9 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <text x="552" y="81" text-anchor="middle" fill="#9ca3af" font-size="7.2" font-family="Segoe UI,sans-serif">SDK &amp; Strongbox</text>
             <!-- Node 6: Compass (Current) -->
             <circle cx="674" cy="40" r="16" fill="#0c4a6e" stroke="#38bdf8" stroke-width="2.6"/>
-            <text x="674" y="44" text-anchor="middle" fill="#e0f2fe" font-size="9.0" font-weight="800" font-family="Segoe UI,sans-serif">9.1.0</text>
-            <text x="674" y="70" text-anchor="middle" fill="#7dd3fc" font-size="9.6" font-weight="800" font-family="Segoe UI,sans-serif">🧭 Compass ★</text>
-            <text x="674" y="82" text-anchor="middle" fill="#bae6fd" font-size="7.4" font-family="Segoe UI,sans-serif">MCP, WS &amp; Trees</text>
+            <text x="674" y="44" text-anchor="middle" fill="#e0f2fe" font-size="9.0" font-weight="800" font-family="Segoe UI,sans-serif">10.0</text>
+            <text x="674" y="70" text-anchor="middle" fill="#7dd3fc" font-size="9.6" font-weight="800" font-family="Segoe UI,sans-serif">✨ Ether ★</text>
+            <text x="674" y="82" text-anchor="middle" fill="#bae6fd" font-size="7.4" font-family="Segoe UI,sans-serif">ArVOS · WMW · OSINT</text>
           </svg>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px; margin-top:10px;">
@@ -4270,6 +4357,19 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <div class="avs-warn-red">
               <b>🛑 Plain LAN HTTP &amp; Telegram Transport Warning:</b> Plain <code>http://</code> LAN access is for trusted private home networks only — put AVS behind HTTPS (<code>deploy/nginx.conf.example</code>) or Tailscale on untrusted networks. Telegram bot messages traverse Telegram's servers (despite auto-delete); keep <b>2FA TOTP ON</b>. You are warned upfront: per the MIT License, you assume full responsibility.
             </div>
+          </div>
+        </div>
+
+        <div class="card" id="about-source-credits-card" style="margin-bottom:12px; border-color:#38bdf8;">
+          <div class="card-header" style="flex-wrap:wrap; gap:6px;">
+            <h3>🙏 Source-Owner Credits &amp; Open-Source Attribution</h3>
+            <button class="small-btn" onclick="openSupportTicketDrawer('')">🎫 Report Broken Script / Integration / Bug</button>
+          </div>
+          <div style="font-size:0.74rem; color:#d1d5db; line-height:1.55; margin-top:6px; display:flex; flex-direction:column; gap:5px;">
+            <div><b>🧠 Local AI Models &amp; Inference:</b> <b>Google DeepMind</b> (Gemma 4), <b>NVIDIA</b> (Nemotron-3.5-Bolt-E4B), <b>Georgi Gerganov &amp; contributors</b> (<code>llama.cpp</code>), <b>Unsloth</b> &amp; <b>HauhauCS</b> (community GGUF quantizations).</div>
+            <div><b>🌍 World Pulse Public OSINT Feeds:</b> <b>USGS</b> Earthquake Hazards Program (Public Domain), <b>CelesTrak</b> (Dr. T.S. Kelso), <b>adsb.fi</b> Open ADS-B Network (ODbL), <b>The GDELT Project 2.0</b>, <b>Open-Meteo</b> (CC BY 4.0), and <b>OpenStreetMap &amp; Leaflet</b> (ODbL / BSD-2-Clause) — inspired by open-source situational dashboards including <i>WorldView</i>, <i>World Monitor</i>, <i>ShadowBroker</i>, and <i>Crucix</i>.</div>
+            <div><b>☁️ Explorer 2.0 File Hosting &amp; Standards:</b> Gofile, Litterbox, Catbox, Pixeldrain, Filebin, BuzzHeavier, storage.to, tmpfiles.org, 1Fichier, AWS SigV4 S3 (Cloudflare R2 / Backblaze B2 / MinIO), and RFC 4918 WebDAV.</div>
+            <div><b>🛠️ Core Runtime &amp; Forking:</b> FastAPI, Uvicorn, Pydantic, SQLite, Cryptography, ReportLab, PyMuPDF, Pillow. Forking under MIT? Edit <code>avs/project_meta.py</code> once to re-point your repo, email, and custom WMW shell!</div>
           </div>
         </div>
 
@@ -6305,7 +6405,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v9.1.0 Compass`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v10.0.0 Ether`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -6316,7 +6416,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v9.1.0 Compass — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v10.0.0 Ether — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -6526,6 +6626,7 @@ async function refreshStatus() {
       window.currentLanUrl = data.lan_url;
       const lanPill = document.getElementById('lan-url-pill');
       if (lanPill) lanPill.innerText = data.lan_url;
+      if (typeof window.updateProminentLanChipUI === 'function') window.updateProminentLanChipUI(data.lan_url);
       const locLink = document.getElementById('localhost-url-link');
       if (locLink) {
         const pNum = (String(data.lan_url || '').split(':').pop() || window.location.port || '8000').replace(/[^0-9]/g, '') || '8000';
@@ -6808,9 +6909,13 @@ async function refreshStatus() {
     });
     }
 
-    if (!initialized && data.sessions.length > 0) {
+    if (!initialized) {
       initialized = true;
-      loadSession(data.sessions[0].id);
+      if (webSessions.length > 0) {
+        loadSession(webSessions[0].id);
+      } else if (typeof createNewSession === 'function') {
+        createNewSession();
+      }
     }
   } catch (e) {
     clearTimeout(slowPollTimer);
@@ -7385,7 +7490,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v9.1.0 Compass!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v10.0.0 Ether!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -7697,6 +7802,10 @@ function summarizeTraceCounts(traceObj) {
 }
 
 async function loadSession(sessionId) {
+  if (/^(telegram_|bsky_)/i.test(String(sessionId || '')) && window.activeMainView === 'chat') {
+    if (typeof window.switchMainView === 'function') window.switchMainView('telegram');
+    return;
+  }
   currentSessionId = sessionId;
   window._avsActiveBranchId = 'main';
   const res = await fetch(`/session/${sessionId}`);
@@ -9219,6 +9328,46 @@ function closeSpecPulseModal() {
     <button id="lb-next-btn" class="lb-nav-btn" onclick="event.stopPropagation(); stepMediaLightbox(1)" title="Next Image (→)">❯</button>
   </div>
 </div>
+<div class="modal-backdrop" id="fh-share-modal" style="display:none;" onclick="if(event.target===this) closeFileHostShareModal()">
+  <div class="modal-window" style="max-width:520px;">
+    <div class="modal-top">
+      <strong>☁️ Share File Online — <span id="fh-share-file-label">File</span></strong>
+      <button class="secondary small-btn" onclick="closeFileHostShareModal()">✖ Close</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="form-group" style="margin-bottom:0;">
+        <label>Target Host (Auto Size-Gated)</label>
+        <select id="fh-share-host-select"><option value="auto">⚡ Auto-Pick Best Host</option></select>
+      </div>
+      <div class="form-grid" style="margin-bottom:0;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Expiry Window</label>
+          <select id="fh-share-expire-select">
+            <option value="1h">1 Hour</option>
+            <option value="12h">12 Hours</option>
+            <option value="24h" selected>24 Hours</option>
+            <option value="72h">72 Hours</option>
+            <option value="7d">7 Days</option>
+            <option value="never">Permanent (if supported)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Optional Download Password</label>
+          <input id="fh-share-password-input" type="password" placeholder="Leave blank for none">
+        </div>
+      </div>
+      <label style="font-size:0.75rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
+        <input type="checkbox" id="fh-share-guest-check"> Force Zero-Login Guest Upload (skip saved account)
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="secondary small-btn" onclick="closeFileHostShareModal()">Cancel</button>
+        <button class="small-btn" onclick="executeFileHostShareUI()">🚀 Upload &amp; Generate Link</button>
+      </div>
+      <div id="fh-share-result-box" class="avs-v9-card" style="display:none;"></div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="cloud-preview-modal" onclick="if(event.target===this) closeCloudPreviewModal()">
   <div class="modal-window" style="max-width:860px;">
     <div class="modal-top">
@@ -9277,6 +9426,8 @@ function closeSpecPulseModal() {
 <script src="/avs_ui/composer.js"></script>
 <script src="/avs_ui/explorer_player.js"></script>
 <script src="/avs_ui/cloud.js"></script>
+<script src="/avs_ui/file_hosts.js"></script>
+<script src="/avs_ui/world_pulse.js"></script>
 <script src="/avs_ui/telegram.js"></script>
 <script src="/avs_ui/search.js"></script>
 <div class="modal-backdrop" id="avs-plugin-config-modal" style="z-index:565;" onclick="if(event.target===this) closePluginConfigPopup()">
@@ -9552,7 +9703,7 @@ function closeSpecPulseModal() {
     }
   };
   // =========================================================================
-  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v8.0.0 Aries)
+  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v10.0.0 Ether)
   // =========================================================================
   const _AT_BUILTINS = [
     { cmd: 'web',      icon: '🌐', badge: 'Live Web',   slash: '',            desc: 'Force live internet search & answer from real results', hint: 'query' },
@@ -11145,7 +11296,7 @@ function closeSpecPulseModal() {
   });
 })();
 </script>
-<!-- v9.1.0 COMPASS SIDE-BY-SIDE SPLIT-CHAT DIFF EVALUATION MODAL -->
+<!-- v10.0.0 COMPASS SIDE-BY-SIDE SPLIT-CHAT DIFF EVALUATION MODAL -->
 <div class="modal-backdrop" id="avs-split-eval-modal" style="display:none;z-index:575;" onclick="if(event.target===this) closeSplitChatModal()">
   <div class="modal-window" style="max-width:980px;">
     <div class="modal-top">

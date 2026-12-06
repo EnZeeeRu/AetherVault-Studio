@@ -304,3 +304,131 @@ class WarmStandbyPreloader:
         except Exception as exc:
             with self._lock:
                 self._state.update({"active": False, "status": f"Standby warm skipped ({type(exc).__name__})", "skipped_reason": str(exc)})
+
+
+def preflight_vram_kv_advisor(
+    model_path: Optional[Path] = None,
+    model_name: str = "",
+    model_size_gb: Optional[float] = None,
+    n_ctx: int = 4096,
+    kv_quant: str = "fp16",
+    offload_kqv: bool = True,
+    total_vram_gb: Optional[float] = None,
+    free_vram_gb: Optional[float] = None,
+    used_vram_mb: Optional[float] = None,
+    free_ram_gb: Optional[float] = None,
+) -> Dict[str, Any]:
+    m_name = str(model_name or (model_path.name if model_path is not None else "") or "Unknown Model")
+    if model_size_gb is not None:
+        m_gb = max(0.2, float(model_size_gb))
+    elif model_path is not None and Path(model_path).is_file():
+        m_gb = max(0.2, Path(model_path).stat().st_size / (1024 ** 3))
+    else:
+        m_gb = 4.9
+
+    if total_vram_gb is None or free_ram_gb is None:
+        try:
+            from avs import hardware_monitor as _hw
+            rep = _hw.get_full_hardware_report(start_poller=False)
+            specs = rep.get("specs") or {}
+            live = rep.get("live") or {}
+            gpus = specs.get("gpus") or []
+            if total_vram_gb is None and gpus:
+                total_vram_gb = float(gpus[0].get("vram_gb") or 0.0)
+            if used_vram_mb is None and isinstance(live.get("gpu"), dict):
+                used_vram_mb = float(live["gpu"].get("vram_used_mb") or 0.0)
+            if free_ram_gb is None and isinstance(live.get("ram"), dict):
+                free_ram_gb = float(live["ram"].get("free_gb") or 0.0)
+        except Exception:
+            pass
+
+    tot_vram = max(0.0, float(total_vram_gb or 0.0))
+    used_mb = max(0.0, float(used_vram_mb or 0.0))
+    if free_vram_gb is not None:
+        avail_vram = max(0.0, float(free_vram_gb))
+    elif tot_vram > 0.0:
+        avail_vram = max(0.0, tot_vram - (used_mb / 1024.0))
+    else:
+        avail_vram = 0.0
+    avail_ram = max(0.0, float(free_ram_gb if free_ram_gb is not None else 8.0))
+
+    ctx = max(512, int(n_ctx or 4096))
+    q_norm = str(kv_quant or "fp16").strip().lower()
+    if q_norm in ("q4", "q4_0", "q4_k"):
+        kv_mult, q_label = 0.28, "q4_0"
+    elif q_norm in ("q8", "q8_0"):
+        kv_mult, q_label = 0.52, "q8_0"
+    else:
+        kv_mult, q_label = 1.0, "fp16"
+
+    kv_per_4k_fp16 = max(0.28, min(1.8, 0.14 * m_gb + 0.22))
+    kv_gb = round(kv_per_4k_fp16 * (ctx / 4096.0) * kv_mult, 2)
+    compute_overhead_gb = 0.45
+    needed_vram_gb = round(m_gb + (kv_gb if offload_kqv else 0.0) + compute_overhead_gb, 2)
+    usable_vram_gb = round(max(0.0, avail_vram - 0.55), 2) if tot_vram > 0 else 0.0
+    headroom_gb = round(usable_vram_gb - needed_vram_gb, 2)
+
+    recs: List[str] = []
+    if tot_vram <= 0.1:
+        status = "amber"
+        verdict = "CPU Mode (No Dedicated GPU VRAM Detected)"
+        recs.append("Keep n_ctx at 4096 and use a compact 1.5B-4B Q4_K_M GGUF.")
+    elif headroom_gb >= 0.4:
+        status = "green"
+        verdict = "Fits Cleanly in Dedicated VRAM (100% GPU Offload)"
+    elif usable_vram_gb >= m_gb * 0.55:
+        status = "amber"
+        verdict = "Tight VRAM — Partial Layer Offload Recommended"
+        if q_label == "fp16":
+            recs.append("Switch KV cache quantization to Q8_0 (or Q4_0) to reclaim ~50-70% KV VRAM.")
+        if ctx > 4096:
+            recs.append(f"Lower context window from {ctx} to 4096 or 8192.")
+        if offload_kqv:
+            recs.append("Uncheck 'Offload KV cache into GPU VRAM' to route KV to System RAM.")
+    else:
+        status = "red"
+        verdict = "Heavy CPU Spill Risk — Exceeds Available VRAM"
+        recs.append("Use a smaller quant (Q4_K_M / E4B) or lower n_ctx to 4096 with Q8_0 KV.")
+        if offload_kqv:
+            recs.append("Disable KQV GPU offload to prevent shared-VRAM thrashing.")
+
+    plan = build_stepped_offload_plan(
+        model_size_gb=m_gb,
+        total_vram_gb=tot_vram,
+        used_vram_mb=used_mb,
+        n_ctx=ctx,
+        kv_cache_in_ram=not bool(offload_kqv),
+    )
+    summary = (
+        f"[{status.upper()}] {m_name} ({round(m_gb, 2)} GB + {kv_gb} GB {q_label.upper()} KV @ {ctx} ctx = "
+        f"{needed_vram_gb} GB needed vs {usable_vram_gb} GB usable VRAM) — {verdict}"
+    )
+    return {
+        "ok": True,
+        "status": status,
+        "verdict": verdict,
+        "summary": summary,
+        "model_name": m_name,
+        "model_size_gb": round(m_gb, 2),
+        "n_ctx": ctx,
+        "kv_quant": q_label,
+        "offload_kqv": bool(offload_kqv),
+        "kv_cache_gb": kv_gb,
+        "estimated_vram_gb": needed_vram_gb,
+        "total_vram_gb": round(tot_vram, 2),
+        "free_vram_gb": round(avail_vram, 2),
+        "usable_vram_gb": usable_vram_gb,
+        "headroom_gb": headroom_gb,
+        "free_ram_gb": round(avail_ram, 2),
+        "recommended_ngl": plan["attempts"][0][0] if plan.get("attempts") else 0,
+        "recommendations": recs,
+        "plan": plan,
+    }
+
+
+def run_self_test() -> str:
+    g = preflight_vram_kv_advisor(model_name="gemma-4-E4B.gguf", model_size_gb=4.9, n_ctx=4096, kv_quant="q8_0", total_vram_gb=8.0, used_vram_mb=700, free_ram_gb=16.0)
+    assert g["ok"] and g["status"] == "green", g
+    r = preflight_vram_kv_advisor(model_name="huge-27B.gguf", model_size_gb=16.0, n_ctx=16384, kv_quant="fp16", total_vram_gb=8.0, used_vram_mb=900, free_ram_gb=16.0)
+    assert r["ok"] and r["status"] == "red" and len(r["recommendations"]) >= 1, r
+    return "VRAM_GUARD_SELFTEST_OK"

@@ -11,6 +11,7 @@ Features:
 from __future__ import annotations
 
 import ast
+import base64
 import hashlib
 import io
 import json
@@ -29,14 +30,25 @@ BOOTSTRAP_FILES = {"Launch.bat", "Launch.sh", "manager.py"}
 OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes", ".service", ".example", ".conf", ".yaml", ".yml", "dockerfile"}
 OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "manifest.json",
+    "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "AOCC.md",
+    "manifest.json", "manifest.sig", "requirements.lock.txt", "LICENSE",
     ".gitattributes", "Launch.bat", "Launch.sh", "manager.py",
 }
 OTA_SHIPPED_CUSTOM_TOOLS = {
     "custom_tools/README.md",
+    "custom_tools/_hello_world.py",
     "custom_tools/_template_tool.py",
+    "custom_tools/_polyglot_demo.js",
     "custom_tools/council.py",
     "custom_tools/ftp_drop.py",
+    "custom_tools/coder_forge.py",
+    "custom_themes/README.md",
+    "custom_themes/_template_theme/theme.json",
+    "custom_themes/_template_theme/theme.css",
+    "custom_modes/README.md",
+    "custom_modes/_template_mode.json",
+    "custom_locales/README.md",
+    "custom_assets/fang_kilroy.png",
 }
 OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/")
 
@@ -305,15 +317,18 @@ def check_github_updates(
     # Only compare release_tag as SemVer if it looks like an actual version tag (e.g. v8.0.0), never a year/date tag!
     _rel_ver_m = re.match(r"^[vV]?(\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?)(?:\b|-)", str(rel_tag or "").strip())
     rel_tag_semver = _rel_ver_m.group(1) if _rel_ver_m else ""
-    newer_manifest_ver = is_remote_version_newer(loc_ver, remote_ver)
-    newer_release_ver = bool(rel_tag_semver) and is_remote_version_newer(loc_ver, rel_tag_semver)
+    local_ahead = _parse_semver_key(loc_ver) > _parse_semver_key(remote_ver)
+    newer_manifest_ver = (not local_ahead) and is_remote_version_newer(loc_ver, remote_ver)
+    newer_release_ver = (not local_ahead) and bool(rel_tag_semver) and is_remote_version_newer(loc_ver, rel_tag_semver)
     has_real_file_diffs = bool(runtime_changes or bootstrap_changes)
-    # Anti-Ghost-Update Rule: never scream "Update available" if 0 managed files differ AND manifest.json version matches!
+    # Anti-Ghost-Update & Anti-Downgrade Rule: never offer an older remote version as an update!
     newer_ver = bool(newer_manifest_ver or (newer_release_ver and has_real_file_diffs))
-    update_available = bool(has_real_file_diffs or newer_manifest_ver)
+    update_available = (not local_ahead) and bool(has_real_file_diffs or newer_manifest_ver)
     short_sha = commit_sha[:7] if commit_sha else "main"
 
-    if update_available:
+    if local_ahead:
+        summary = f"✅ Local v{loc_ver} {loc_code} is ahead of {slug}@{short_sha} (v{remote_ver} {remote_code}). No downgrade needed."
+    elif update_available:
         parts = []
         if newer_ver:
             parts.append(f"New version v{remote_ver}" + (f" {remote_code}" if remote_code else "") + f" (installed v{loc_ver})")
@@ -333,6 +348,7 @@ def check_github_updates(
         "local_codename": loc_code,
         "remote_version": remote_ver,
         "remote_codename": remote_code,
+        "local_ahead": local_ahead,
         "is_newer_version": newer_ver,
         "update_available": update_available,
         "release_tag": rel_tag,
@@ -422,6 +438,9 @@ def apply_staged_zipball_bytes(
         remote_ver = ""
         remote_code = ""
         if "manifest.json" in staged_files:
+            _sig_ok, _sig_msg = verify_manifest_signature(staged_files["manifest.json"], staged_files.get("manifest.sig"))
+            if not _sig_ok:
+                return {"ok": False, "error": f"OTA Integrity Mismatch: {_sig_msg}"}
             try:
                 m_obj = json.loads(staged_files["manifest.json"].decode("utf-8"))
                 remote_ver = str(m_obj.get("version") or "")
@@ -566,3 +585,95 @@ def download_full_update(
         return {"ok": False, "output": f"[FULL OTA ERROR] {res.get('error', 'Failed')}", "error": res.get("error")}
     except Exception as fe:
         return {"ok": False, "output": f"[FULL OTA ERROR] Zipball ({zip_err}) & manifest fallback failed: {fe}"}
+
+
+def resolve_release_notes(
+    manifest_obj: Optional[Dict[str, Any]],
+    release_tag: str = "",
+    release_title: str = "",
+    release_body: str = "",
+    commit_msg: str = "",
+    remote_version: str = "",
+) -> Tuple[str, str, bool]:
+    m_obj = manifest_obj if isinstance(manifest_obj, dict) else {}
+    tag_low = str(release_tag or "").strip().lower()
+    title_low = str(release_title or "").strip().lower()
+    is_boot_rel = ("bootstrapper" in tag_low) or ("bootstrapper" in title_low)
+    matches_rt = bool(
+        not is_boot_rel
+        and remote_version
+        and release_tag
+        and parse_version_tuple(release_tag) == parse_version_tuple(remote_version)
+    )
+    m_notes = m_obj.get("release_notes")
+    if isinstance(m_notes, list) and m_notes:
+        text = "\n".join(f"• {str(x).strip()}" for x in m_notes if str(x).strip())
+        return text, "manifest", matches_rt
+    if isinstance(m_notes, str) and m_notes.strip():
+        return m_notes.strip(), "manifest", matches_rt
+    if matches_rt and str(release_body or "").strip():
+        return str(release_body).strip(), "release", True
+    if str(commit_msg or "").strip():
+        return str(commit_msg).strip(), "commit", False
+    return str(release_body or "").strip() or "No release notes provided.", "fallback", matches_rt
+
+
+
+def verify_manifest_signature(
+    manifest_bytes: bytes,
+    sig_bytes: Optional[bytes],
+    pubkey_b64: str = "",
+) -> Tuple[bool, str]:
+    """
+    PEP 458 / TUF-style Ed25519 signature verification for `manifest.json` + `manifest.sig`.
+    When `pubkey_b64` is empty, operates in unsigned SHA-256 mode. When a public key is
+    pinned (via `avs/project_meta.py` or `AVS_OTA_PUBKEY_B64`), fails closed unless
+    `manifest.sig` verifies cleanly against `manifest_bytes`.
+    """
+    from avs import project_meta as _pm
+    pk_b64 = str(pubkey_b64 or _pm.get_ota_signing_pubkey_b64() or "").strip()
+    if not pk_b64:
+        return True, "unsigned_sha256_mode"
+    if not sig_bytes:
+        return False, "Missing manifest.sig while a pinned Ed25519 OTA signing key is configured."
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError:
+        return False, "Pinned Ed25519 key requires the 'cryptography' package to verify manifest.sig."
+    try:
+        pk_raw = base64.b64decode(pk_b64)
+        if len(sig_bytes) == 64:
+            raw_sig = sig_bytes
+        else:
+            raw_sig = base64.b64decode(sig_bytes.strip())
+        pub = Ed25519PublicKey.from_public_bytes(pk_raw)
+        pub.verify(raw_sig, manifest_bytes)
+        return True, "ed25519_verified"
+    except Exception as exc:
+        return False, f"Ed25519 manifest.sig verification FAILED ({type(exc).__name__}): {exc}"
+
+def run_self_test() -> str:
+    assert is_managed_ota_path("avs/updater.py")
+    assert is_managed_ota_path("requirements.lock.txt")
+    assert is_managed_ota_path("custom_locales/README.md")
+    assert not is_managed_ota_path("memory_core.db")
+    assert is_remote_version_newer("9.0.0", "9.1.0")
+    assert not is_remote_version_newer("10.0.0", "9.1.0") and (_parse_semver_key("10.0.0") > _parse_semver_key("9.1.0"))
+    assert not is_remote_version_newer("9.1.0", "9.1.0")
+    rn, src, m_rt = resolve_release_notes({"release_notes": ["Compass Gate"]}, "bootstrapper-v1", "Bootstrapper", "old", "commit", "9.1.0")
+    assert src == "manifest" and "Compass Gate" in rn and m_rt is False
+    ok_uns, msg_uns = verify_manifest_signature(b"{}", None, pubkey_b64="")
+    assert ok_uns and msg_uns == "unsigned_sha256_mode"
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization
+        sk = Ed25519PrivateKey.generate()
+        pk_b64 = base64.b64encode(sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode("ascii")
+        sample_m = b'{"version":"10.0.0"}'
+        sig_b = sk.sign(sample_m)
+        assert verify_manifest_signature(sample_m, sig_b, pubkey_b64=pk_b64)[0] is True
+        assert verify_manifest_signature(sample_m + b" ", sig_b, pubkey_b64=pk_b64)[0] is False
+        assert verify_manifest_signature(sample_m, None, pubkey_b64=pk_b64)[0] is False
+    except ImportError:
+        pass
+    return "UPDATER_SELFTEST_OK"

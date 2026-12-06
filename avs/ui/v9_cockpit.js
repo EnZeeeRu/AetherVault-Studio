@@ -1,0 +1,401 @@
+/* avs/ui/v9_cockpit.js — AetherVault Studio v9.1.0 Compass Core Cockpit Helpers */
+(function () {
+  "use strict";
+
+  function escHtml(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function setText(id, txt) {
+    const el = byId(id);
+    if (el) el.innerText = String(txt == null ? "" : txt);
+    return el;
+  }
+
+  function ensureStyleTag(id, cssText) {
+    let st = byId(id);
+    if (!st) {
+      st = document.createElement("style");
+      st.id = id;
+      document.head.appendChild(st);
+    }
+    if (typeof cssText === "string") st.textContent = cssText;
+    return st;
+  }
+
+  window.AvsDom = { escHtml: escHtml, byId: byId, setText: setText, ensureStyleTag: ensureStyleTag };
+
+  /* Visibility-aware interval registry: pauses all timers when document.hidden === true */
+  const _pollRegistry = {};
+  function _startTimer(name) {
+    const item = _pollRegistry[name];
+    if (!item || item.id) return;
+    item.id = setInterval(function () {
+      if (document.hidden) return;
+      try { item.fn(); } catch (_) {}
+    }, item.ms);
+  }
+  function _stopTimer(name) {
+    const item = _pollRegistry[name];
+    if (!item || !item.id) return;
+    clearInterval(item.id);
+    item.id = null;
+  }
+  document.addEventListener("visibilitychange", function () {
+    Object.keys(_pollRegistry).forEach(function (name) {
+      if (document.hidden) {
+        _stopTimer(name);
+      } else {
+        const item = _pollRegistry[name];
+        if (item) {
+          try { item.fn(); } catch (_) {}
+          _startTimer(name);
+        }
+      }
+    });
+  });
+
+  window.AvsVisibilityPoller = {
+    register: function (name, fn, ms, runImmediately) {
+      if (!name || typeof fn !== "function") return;
+      _stopTimer(name);
+      _pollRegistry[name] = { fn: fn, ms: Math.max(500, Number(ms) || 2000), id: null };
+      if (runImmediately && !document.hidden) {
+        try { fn(); } catch (_) {}
+      }
+      if (!document.hidden) _startTimer(name);
+    },
+    unregister: function (name) {
+      _stopTimer(name);
+      delete _pollRegistry[name];
+    },
+    list: function () { return Object.keys(_pollRegistry); },
+  };
+
+  /* Async memoized client-side token estimator (< 20ms on 500+ messages) */
+  const _tokCache = new Map();
+  function estimateTokensSync(text) {
+    const s = String(text || "");
+    if (!s) return 0;
+    const key = s.length + ":" + s.slice(0, 32) + ":" + s.slice(-16);
+    if (_tokCache.has(key)) return _tokCache.get(key);
+    const est = Math.max(1, Math.ceil(s.length / 3.8));
+    if (_tokCache.size > 2000) _tokCache.clear();
+    _tokCache.set(key, est);
+    return est;
+  }
+
+  window.AvsTokenEstimator = {
+    estimate: estimateTokensSync,
+    estimateMessages: function (msgs) {
+      let total = 0;
+      (msgs || []).forEach(function (m) {
+        total += 6 + estimateTokensSync(typeof m === "string" ? m : (m && m.content ? m.content : ""));
+      });
+      return total;
+    },
+    clearCache: function () { _tokCache.clear(); },
+  };
+
+  /* Modular cockpit panel registry */
+  const _panels = {};
+  window.AvsCockpit = {
+    registerPanel: function (name, handlers) { _panels[name] = handlers || {}; },
+    refreshPanel: function (name) {
+      const p = _panels[name];
+      if (p && typeof p.refresh === "function") return p.refresh();
+      return null;
+    },
+    listPanels: function () { return Object.keys(_panels); },
+  };
+
+  /* Live Context Meter updater */
+  window.updateLiveTokenContextMeter = function (promptChars, maxCtxTokens) {
+    const lbl = byId("ctx-char-label");
+    const fill = byId("ctx-mini-fill");
+    const draft = byId("user-input") ? byId("user-input").value : "";
+    const ctxMax = Math.max(1024, Number(maxCtxTokens || (window.workspaceConfig && window.workspaceConfig.local_ctx_size) || 4096));
+    const baseTok = Number(promptChars) > 0 ? Math.ceil(Number(promptChars) / 3.8) : 0;
+    const totalTok = baseTok + estimateTokensSync(draft);
+    const pct = Math.max(1, Math.min(100, Math.round((totalTok / ctxMax) * 100)));
+    if (lbl) lbl.innerText = totalTok + " / " + ctxMax + " tok";
+    if (fill) {
+      fill.style.width = pct + "%";
+      fill.style.background = pct >= 85 ? "#ef4444" : (pct >= 65 ? "#f59e0b" : "var(--accent-soft)");
+    }
+  };
+
+  /* Strongbox Panic Lock (Ctrl+Shift+L) */
+  window.panicStrongboxNow = async function () {
+    try {
+      const r = await fetch("/api/strongbox/panic", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const d = await r.json();
+      if (typeof window.showToast === "function") {
+        window.showToast(d.ok ? "🚨 Strongbox PANIC LOCK engaged — RAM keys zeroed & vault sealed." : ("⚠️ " + (d.error || "Panic lock failed")));
+      }
+      if (typeof window.refreshStatus === "function") window.refreshStatus();
+    } catch (e) {
+      if (typeof window.showToast === "function") window.showToast("❌ Panic lock error: " + e);
+    }
+  };
+
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && String(ev.key || "").toLowerCase() === "l") {
+      const btn = byId("strongbox-panic-btn");
+      if (btn && btn.style.display !== "none") {
+        ev.preventDefault();
+        window.panicStrongboxNow();
+      }
+    }
+  });
+
+  /* BYOK / Localhost Pre-Flight Probe */
+  window.runApiVaultPreflightProbe = async function () {
+    const out = byId("api-probe-output");
+    if (out) { out.style.display = "block"; out.innerHTML = "⏳ Probing endpoint DNS, Host-header &amp; CORS..."; }
+    try {
+      const payload = {
+        provider: byId("new-api-provider") ? byId("new-api-provider").value : "custom",
+        base_url: byId("new-api-baseurl") ? byId("new-api-baseurl").value.trim() : "",
+        auth_type: byId("new-api-authtype") ? byId("new-api-authtype").value : "bearer",
+        api_key: byId("new-api-keys") ? (byId("new-api-keys").value.split(/\r?\n/)[0] || "").trim() : "",
+        model: byId("new-api-model") ? byId("new-api-model").value.trim() : "",
+      };
+      const r = await fetch("/api_vault/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      if (!out) return;
+      const pillCls = d.ok ? "avs-pill-green" : "avs-pill-red";
+      const rem = (d.remediation || d.fix || d.hint) ? ("<div style='margin-top:4px;color:#fde68a;'>💡 " + escHtml(d.remediation || d.fix || d.hint) + "</div>") : "";
+      out.innerHTML = "<span class='" + pillCls + "'>" + (d.ok ? "✅ Probe Passed" : "⚠️ Probe Issue") + "</span> "
+        + "<span style='font-size:0.74rem;color:#cbd5e1;'>" + escHtml(d.summary || d.message || d.error || "Done") + "</span>" + rem;
+    } catch (e) {
+      if (out) out.innerHTML = "<span class='avs-pill-red'>❌ Probe Failed</span> " + escHtml(e);
+    }
+  };
+
+  /* VirusTotal 48h SQLite Cache & Offline Queue UI */
+  window.refreshVtCacheStatusUI = async function () {
+    const bar = byId("vt-cache-status-bar");
+    if (!bar) return;
+    try {
+      const r = await fetch("/api/shield/vt_status");
+      const d = await r.json();
+      const q = Number(d.queued_count || 0);
+      const c = Number(d.cached_count || 0);
+      const m = Number(d.malicious_count || 0);
+      const cls = m > 0 ? "avs-pill-red" : (q > 0 ? "avs-pill-amber" : "avs-pill-green");
+      bar.innerHTML = "<span class='" + cls + "'>🗄️ VT Cache: " + c + " cached · " + q + " queued · " + m + " flagged</span>"
+        + "<span style='color:#94a3b8;'>TTL: " + escHtml(d.ttl_hours || 48) + "h SQLite WAL</span>";
+    } catch (e) {
+      bar.innerHTML = "<span class='avs-pill-red'>⚠️ VT status unavailable</span>";
+    }
+  };
+
+  window.drainVtQueueUI = async function () {
+    const bar = byId("vt-cache-status-bar");
+    if (bar) bar.innerHTML = "<span class='avs-pill-amber'>⏳ Draining offline VirusTotal hash queue...</span>";
+    try {
+      const r = await fetch("/api/shield/vt_drain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ max_items: 6 }) });
+      const d = await r.json();
+      if (typeof window.showToast === "function") {
+        window.showToast(d.ok ? ("⚡ Drained " + (d.drained || 0) + " VT hash(es) (" + (d.remaining || 0) + " remaining)") : ("⚠️ " + (d.error || "Drain skipped")));
+      }
+      window.refreshVtCacheStatusUI();
+    } catch (e) {
+      if (bar) bar.innerHTML = "<span class='avs-pill-red'>❌ Drain error: " + escHtml(e) + "</span>";
+    }
+  };
+
+  /* VRAM + KV-Cache Pre-Flight Traffic Light */
+  window.runVramPreflightUI = async function (overrides) {
+    const out = byId("vram-preflight-out");
+    const strip = byId("adv-vram-preflight-strip");
+    const ov = overrides || {};
+    const payload = {
+      model: ov.model != null ? ov.model : (byId("vram-pf-model") ? byId("vram-pf-model").value.trim() : ""),
+      n_ctx: Number(ov.n_ctx || (byId("vram-pf-ctx") ? byId("vram-pf-ctx").value : 4096)),
+      kv_quant: ov.kv_quant || (byId("vram-pf-kvquant") ? byId("vram-pf-kvquant").value : "fp16"),
+      offload_kqv: ov.offload_kqv != null ? Boolean(ov.offload_kqv) : (byId("vram-pf-offload-kqv") ? byId("vram-pf-offload-kqv").checked : true),
+    };
+    try {
+      const r = await fetch("/api/vram/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      const cls = d.status === "green" ? "avs-pill-green" : (d.status === "red" ? "avs-pill-red" : "avs-pill-amber");
+      const icon = d.status === "green" ? "🟢" : (d.status === "red" ? "🔴" : "🟡");
+      const recs = (d.recommendations || []).map(function (x) { return "<div style='color:#fde68a;font-size:0.71rem;'>• " + escHtml(x) + "</div>"; }).join("");
+      const html = "<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>"
+        + "<span class='" + cls + "'>" + icon + " " + escHtml(d.verdict || d.status) + "</span>"
+        + "<span style='font-size:0.72rem;color:#cbd5e1;'>Est: " + escHtml(d.estimated_vram_gb) + " GB (KV " + escHtml(d.kv_cache_gb) + " GB " + escHtml(String(d.kv_quant || "").toUpperCase()) + ") vs " + escHtml(d.usable_vram_gb) + " GB usable VRAM</span>"
+        + "</div>" + recs;
+      if (out) { out.style.display = "block"; out.innerHTML = html; }
+      if (strip) { strip.style.display = "flex"; strip.innerHTML = "<span class='" + cls + "'>" + icon + " " + escHtml(d.estimated_vram_gb) + " GB / " + escHtml(d.usable_vram_gb) + " GB VRAM</span>"; }
+    } catch (e) {
+      if (out) { out.style.display = "block"; out.innerHTML = "<span class='avs-pill-red'>❌ Pre-flight error: " + escHtml(e) + "</span>"; }
+    }
+  };
+
+  /* Background Jobs Drawer & Queue UI */
+  window.openBackgroundJobsDrawer = function () {
+    if (typeof window.openStudioModal === "function") window.openStudioModal("tab-diagnostics");
+    window.refreshBackgroundJobsUI();
+  };
+
+  window.refreshBackgroundJobsUI = async function () {
+    const listEl = byId("avs-jobs-list");
+    const sumPill = byId("avs-jobs-summary-pill");
+    const topPill = byId("bg-jobs-pill");
+    try {
+      const r = await fetch("/api/jobs?limit=30");
+      const d = await r.json();
+      const jobs = d.jobs || [];
+      let running = 0, queued = 0, done = 0;
+      jobs.forEach(function (j) {
+        if (j.status === "running") running++;
+        else if (j.status === "queued" || j.status === "pending") queued++;
+        else if (j.status === "completed") done++;
+      });
+      if (sumPill) sumPill.innerText = running + " running · " + queued + " queued · " + done + " done";
+      if (topPill) {
+        topPill.style.display = (running + queued) > 0 ? "inline-flex" : "none";
+        topPill.innerText = "⚙️ Jobs (" + (running + queued) + ")";
+      }
+      if (!listEl) return;
+      if (!jobs.length) {
+        listEl.innerHTML = "<div style='font-size:0.72rem;color:#94a3b8;'>No background jobs recorded yet.</div>";
+        return;
+      }
+      listEl.innerHTML = jobs.slice(0, 15).map(function (j) {
+        const cls = j.status === "completed" ? "avs-pill-green" : (j.status === "failed" ? "avs-pill-red" : "avs-pill-amber");
+        const pct = j.total_items ? Math.round((Number(j.completed_items || 0) / Number(j.total_items)) * 100) : (j.status === "completed" ? 100 : 0);
+        return "<div class='avs-v9-card' style='padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;'>"
+          + "<div><span class='" + cls + "'>" + escHtml(j.status) + "</span> <b>" + escHtml(j.job_type) + "</b> <code style='font-size:0.68rem;'>" + escHtml(j.job_id) + "</code></div>"
+          + "<div style='font-size:0.7rem;color:#cbd5e1;'>" + pct + "% (" + escHtml(j.completed_items || 0) + "/" + escHtml(j.total_items || 0) + ")</div>"
+          + "</div>";
+      }).join("");
+    } catch (_) {}
+  };
+
+  window.recoverBackgroundJobsUI = async function () {
+    try {
+      const r = await fetch("/api/jobs/recover", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const d = await r.json();
+      if (typeof window.showToast === "function") {
+        window.showToast(d.ok ? ("🛟 Recovered " + (d.recovered_count || 0) + " interrupted job(s)") : ("⚠️ " + (d.error || "Recovery failed")));
+      }
+      window.refreshBackgroundJobsUI();
+    } catch (e) {
+      if (typeof window.showToast === "function") window.showToast("❌ Job recovery error: " + e);
+    }
+  };
+
+  window.updateTopbarJobsPill = function (jqStatus) {
+    const topPill = byId("bg-jobs-pill");
+    const sumPill = byId("avs-jobs-summary-pill");
+    if (!jqStatus || typeof jqStatus !== "object") return;
+    const running = Number(jqStatus.running || 0);
+    const queued = Number(jqStatus.queued || jqStatus.pending || 0);
+    const done = Number(jqStatus.completed || jqStatus.done || 0);
+    const active = running + queued;
+    if (sumPill) sumPill.innerText = running + " running · " + queued + " queued · " + done + " done";
+    if (topPill) {
+      topPill.style.display = active > 0 ? "inline-flex" : "none";
+      topPill.innerText = "⚙️ Jobs (" + active + ")";
+    }
+  };
+
+  /* === v10.0.0 ETHER — ARVOS MASTER PRESETS, POLICY & PROMINENT PHONE LAN === */
+  window.refreshArvosPresetsAndPolicyUI = async function () {
+    const sel = byId("avs-master-preset-select");
+    const expBtn = byId("avs-exp-policy-reset-btn");
+    try {
+      const r = await fetch("/api/presets");
+      const d = await r.json();
+      if (sel && Array.isArray(d.presets)) {
+        const cur = String(d.active_preset || "everyday_companion");
+        sel.innerHTML = d.presets.map(function (p) {
+          const id = escHtml(p.id);
+          const lbl = escHtml((p.icon || "⚡") + " " + (p.name || p.id));
+          return "<option value='" + id + "'" + (p.id === cur ? " selected" : "") + ">" + lbl + "</option>";
+        }).join("");
+      }
+      if (expBtn) {
+        const isExp = Boolean(d.experimental_custom) || String(d.policy_profile || "") === "custom_experimental";
+        expBtn.style.display = isExp ? "inline-flex" : "none";
+      }
+    } catch (_) {}
+  };
+
+  window.applyMasterPresetTopbarUI = async function (presetId) {
+    if (!presetId) return;
+    try {
+      const r = await fetch("/api/presets/" + encodeURIComponent(presetId) + "/apply", { method: "POST" });
+      const d = await r.json();
+      if (typeof window.showToast === "function") {
+        window.showToast(d.ok ? ("🎛️ Applied ArVOS Preset: " + ((d.preset && d.preset.name) || presetId)) : ("⚠️ " + (d.error || "Preset apply failed")));
+      }
+      await window.refreshArvosPresetsAndPolicyUI();
+      if (typeof window.refreshStatus === "function") window.refreshStatus();
+    } catch (e) {
+      if (typeof window.showToast === "function") window.showToast("❌ Preset switch error: " + e);
+    }
+  };
+
+  window.resetMasterPresetTopbarUI = async function () {
+    const sel = byId("avs-master-preset-select");
+    const pid = (sel && sel.value) ? sel.value : "everyday_companion";
+    try {
+      await fetch("/api/policy/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reset: true }),
+      });
+      const r = await fetch("/api/presets/" + encodeURIComponent(pid) + "/reset", { method: "POST" });
+      const d = await r.json();
+      if (typeof window.showToast === "function") {
+        window.showToast(d.ok ? "↩️ Reset to curated stock ArVOS Preset & Balanced policy." : ("⚠️ " + (d.error || "Reset failed")));
+      }
+      await window.refreshArvosPresetsAndPolicyUI();
+      if (typeof window.refreshStatus === "function") window.refreshStatus();
+    } catch (e) {
+      if (typeof window.showToast === "function") window.showToast("❌ Reset error: " + e);
+    }
+  };
+
+  window.updateProminentLanChipUI = function (lanUrl) {
+    const chip = byId("topbar-connect-pill");
+    if (!chip || !lanUrl) return;
+    const clean = String(lanUrl).replace(/^https?:\/\//i, "");
+    chip.innerText = "📱 LAN: " + clean;
+    chip.title = "Open on your phone Wi-Fi: " + lanUrl + " (Click for Localhost & QR)";
+  };
+
+  window.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      window.refreshArvosPresetsAndPolicyUI();
+      try {
+        const params = new URLSearchParams(window.location.search || "");
+        const wantView = (params.get("view") || "").trim().toLowerCase();
+        if (wantView && ["chat", "search", "cloud", "telegram", "world"].indexOf(wantView) >= 0) {
+          if (typeof window.switchMainView === "function") window.switchMainView(wantView);
+        }
+      } catch (_) {}
+    }, 350);
+  });
+})();

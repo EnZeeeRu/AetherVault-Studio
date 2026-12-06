@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict
 
-from avs.tool_sdk import avs_tool, get_vault
+from avs.tool_sdk import avs_tool, get_toolbox
 
 PLUGIN_META = {
     "title": "Coder & Behavioral Sandbox (Forge)",
@@ -27,8 +27,8 @@ PLUGIN_META = {
     "synthesis_hint": "Report sandbox stdout, any trapped behavioral events, and clear pass/blocked verdict.",
     "ai_instructions": "Use forge_sandbox_run for untrusted Python snippets, forge_detonate_audit to audit suspicious scripts/files before running them, and forge_create_tool to build & verify reusable plugins in custom_tools/. Never execute unverified native binaries.",
     "examples": [
-        "vault.call_tool('forge_sandbox_run', {'code': 'print(2 + 2)'})",
-        "vault.call_tool('forge_detonate_audit', {'target_or_code': 'custom_tools/my_script.py', 'virustotal': False})",
+        "toolbox.call_tool('forge_sandbox_run', {'code': 'print(2 + 2)'})",
+        "toolbox.call_tool('forge_detonate_audit', {'target_or_code': 'custom_tools/my_script.py', 'virustotal': False})",
     ],
 }
 
@@ -47,12 +47,12 @@ CONFIG_SCHEMA = [
     timeout=30,
     tag="coder",
 )
-def forge_sandbox_run(code: str = "", timeout: float = 8.0, vault: Any = None) -> Dict[str, Any]:
+def forge_sandbox_run(code: str = "", timeout: float = 8.0, toolbox: Any = None, vault: Any = None) -> Dict[str, Any]:
     from avs import sandbox_lab
     clean = str(code or "").strip()
     if not clean:
         return {"ok": False, "error": "Provide Python code to execute in the contained sandbox."}
-    v = vault or get_vault()
+    v = toolbox or vault or get_toolbox()
     cfg = v.plugin_config("coder_forge") if (v and hasattr(v, "plugin_config")) else {}
     t_sec = float(timeout or cfg.get("default_timeout") or 8.0)
     base_dir = Path(__file__).resolve().parent.parent
@@ -77,8 +77,8 @@ def forge_sandbox_run(code: str = "", timeout: float = 8.0, vault: Any = None) -
     timeout=30,
     tag="maketool",
 )
-def forge_create_tool(name: str = "", code: str = "", test_code: str = "", vault: Any = None) -> Dict[str, Any]:
-    v = vault or get_vault()
+def forge_create_tool(name: str = "", code: str = "", test_code: str = "", toolbox: Any = None, vault: Any = None) -> Dict[str, Any]:
+    v = toolbox or vault or get_toolbox()
     if not str(name or "").strip() or not str(code or "").strip():
         return {"ok": False, "error": "Provide both 'name' and Python 'code' to create a custom tool."}
     if v is not None and hasattr(v, "create_tool"):
@@ -97,13 +97,13 @@ def forge_create_tool(name: str = "", code: str = "", test_code: str = "", vault
     timeout=30,
     tag="detonate",
 )
-def forge_detonate_audit(target: str = "", virustotal: bool = False, vault: Any = None) -> Dict[str, Any]:
+def forge_detonate_audit(target: str = "", virustotal: bool = False, toolbox: Any = None, vault: Any = None) -> Dict[str, Any]:
     from avs import sandbox_lab
     raw = str(target or "").strip()
     if not raw:
         return {"ok": False, "error": "Provide a relative script path (e.g. custom_tools/my_script.py) or Python snippet to analyze."}
     base_dir = Path(__file__).resolve().parent.parent
-    v = vault or get_vault()
+    v = toolbox or vault or get_toolbox()
     cfg = v.plugin_config("coder_forge") if (v and hasattr(v, "plugin_config")) else {}
     use_vt = bool(virustotal or cfg.get("enable_vt_hash_by_default", False))
     if v is not None and hasattr(v, "sandbox_analyze"):

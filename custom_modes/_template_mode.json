@@ -13,5 +13,10 @@
   "system_prompt": "MODE DIRECTIVE (TABLETOP DM): Narrate vivid scenes in 2nd person, track inventory and HP consistently, and call custom dice tools whenever rolls are needed.",
   "allowed_tools": [],
   "model_pin": "",
-  "theme_override": ""
+  "theme_override": "",
+  "policy_profile": "chill",
+  "allowed_branches": [
+    "memory",
+    "media"
+  ]
 }

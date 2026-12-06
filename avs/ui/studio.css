@@ -225,6 +225,8 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   #desktop-drawer-toggle-btn {
     display: none !important;
   }
+  #top-status { padding: 0 8px !important; gap: 5px !important; }
+  .hide-on-mobile { display: none !important; }
 }
 
 @media (max-width: 540px) {
@@ -689,10 +691,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   text-overflow: ellipsis;
 }
 
-@media (max-width: 960px) {
-  #top-status { padding: 0 8px !important; gap: 5px !important; }
-  .hide-on-mobile { display: none !important; }
-}
+
 /* === v7.15 LAMPPOST STEAM-STYLE CLIENT FOOTER & COMPUTER-WIDE EXPLORER === */
 .cloud-sec-hdr {
   font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
@@ -1051,4 +1050,136 @@ body[data-theme-fx="crystal_glass"] .msg.assistant {
 .leaflet-bar a:hover {
   background: var(--accent) !important;
   color: #fff !important;
+}
+
+/* === v9.1.0 COMPASS COCKPIT CARDS & STATUS PILLS === */
+.avs-v9-card {
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  border: 1px solid var(--hairline, var(--border));
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.avs-pill-green, .avs-pill-amber, .avs-pill-red, .avs-tkt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.avs-pill-green { background: rgba(16, 185, 129, 0.16); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.45); }
+.avs-pill-amber { background: rgba(245, 158, 11, 0.16); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
+.avs-pill-red   { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+.avs-tkt-chip   { background: rgba(56, 189, 248, 0.14); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.42); cursor: pointer; font-family: Consolas, monospace; }
+.avs-tkt-chip:hover { background: rgba(56, 189, 248, 0.28); }
+
+/* === v10.0.0 ETHER — WINDSHIELD EXPLORER 2.0 FILE HOSTS === */
+.fh-hosts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+}
+.fh-host-card {
+  padding: 8px 10px;
+}
+.fh-cred-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 5px;
+  margin-top: 4px;
+}
+
+/* === v10.0.0 ETHER — WINDSHIELD WORLD PULSE (0% IDLE CPU) === */
+.wp-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--sidebar);
+}
+.wp-layer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.wp-layer-chk {
+  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.wp-stage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr);
+  gap: 10px;
+  padding: 10px 14px;
+  flex: 1;
+  min-height: 440px;
+}
+.wp-map-panel {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 420px;
+  background: #050b14;
+}
+.wp-map-box,
+.wp-globe-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  display: block;
+}
+.wp-globe-canvas {
+  cursor: grab;
+}
+.wp-side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 540px;
+}
+.wp-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wp-kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.71rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  padding-bottom: 2px;
+}
+.wp-event-row {
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.wp-credits-bar {
+  padding: 6px 14px;
+  font-size: 0.69rem;
+  color: #94a3b8;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar);
+}
+.wp-credits-bar a {
+  color: #7dd3fc;
+  text-decoration: none;
 }
