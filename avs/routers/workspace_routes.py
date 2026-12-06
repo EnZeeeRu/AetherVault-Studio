@@ -1,7 +1,11 @@
 """Modular FastAPI routes for Isolated Per-Workspace RAG & Bundled Model Presets."""
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+
+from fastapi import Body
+
+from avs import kernel as avs_kernel, policy as avs_policy
 
 from avs.routers import make_router
 
@@ -74,7 +78,10 @@ def build_router(ctx: Dict[str, Any]) -> Any:
         cfg = ctx["get_cfg"]()
         return {
             "ok": True,
-            "active_preset": str(cfg.get("active_preset") or ""),
+            "active_preset": str(cfg.get("active_preset") or "everyday_companion"),
+            "policy_profile": str(cfg.get("policy_profile") or "balanced"),
+            "experimental_custom": bool(cfg.get("experimental_custom", False)),
+            "allowed_branches": list(cfg.get("allowed_branches") or []),
             "presets": ctx["workspace_rag"].list_presets(),
         }
 
@@ -118,5 +125,56 @@ def build_router(ctx: Dict[str, Any]) -> Any:
             return ctx["workspace_rag"].delete_preset(preset_id)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    @router.post("/api/presets/{preset_id}/reset")
+    def api_reset_model_preset(preset_id: str):
+        try:
+            cfg = ctx["get_cfg"]()
+            res = ctx["workspace_rag"].reset_preset_to_stock(preset_id, cfg)
+            if res.get("ok"):
+                ctx["save_cfg"](cfg)
+            return res
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @router.get("/api/policy/profiles")
+    def api_get_policy_profiles():
+        cfg = ctx["get_cfg"]()
+        return {
+            "ok": True,
+            "active_profile": str(cfg.get("policy_profile") or "balanced"),
+            "experimental_custom": bool(cfg.get("experimental_custom", False)),
+            "allowed_branches": list(cfg.get("allowed_branches") or avs_kernel.list_branch_names()),
+            "profiles": avs_policy.list_policy_profiles(),
+            "arvos_tree": avs_kernel.describe_kernel_tree(),
+        }
+
+    @router.post("/api/policy/profile")
+    def api_set_policy_profile(payload: Optional[dict] = Body(default=None)):
+        p = payload or {}
+        cfg = ctx["get_cfg"]()
+        if bool(p.get("reset", False)):
+            cfg["policy_profile"] = "balanced"
+            cfg["experimental_custom"] = False
+            cfg["policy_custom_overrides"] = {}
+            ctx["save_cfg"](cfg)
+            return {"ok": True, "active_profile": "balanced", "experimental_custom": False, "reset": True}
+        prof = str(p.get("profile") or "balanced").strip().lower()
+        if prof not in avs_policy.POLICY_PROFILES:
+            return {"ok": False, "error": f"Unknown policy profile '{prof}'."}
+        cfg["policy_profile"] = prof
+        cfg["experimental_custom"] = bool(prof == "custom_experimental" or p.get("experimental_custom", False))
+        if isinstance(p.get("custom_overrides"), dict):
+            cfg["policy_custom_overrides"] = dict(p["custom_overrides"])
+        if isinstance(p.get("allowed_branches"), list):
+            valid_b = set(avs_kernel.list_branch_names())
+            cfg["allowed_branches"] = [str(b).strip().lower() for b in p["allowed_branches"] if str(b).strip().lower() in valid_b]
+        ctx["save_cfg"](cfg)
+        return {
+            "ok": True,
+            "active_profile": cfg["policy_profile"],
+            "experimental_custom": cfg["experimental_custom"],
+            "allowed_branches": list(cfg.get("allowed_branches") or []),
+        }
 
     return router

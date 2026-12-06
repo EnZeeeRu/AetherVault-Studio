@@ -3223,6 +3223,382 @@
           "ok"
         ]
       }
+    },
+    "cloud_roots": {
+      "description": "List local Explorer roots and connected 2-way remote mounts",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "cloud_hosts": {
+      "description": "List all 11 supported file hosting providers with tiers, limits, and capabilities",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "cloud_share": {
+      "description": "Upload a local file to an ephemeral or account file host (enforces secret denylist)",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 180,
+      "request": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Local file path inside allowed roots",
+            "default": ""
+          },
+          "host": {
+            "type": "string",
+            "description": "Provider ID or 'auto'",
+            "default": "auto"
+          },
+          "expire": {
+            "type": "string",
+            "description": "Expiry window (1h, 12h, 24h, 72h, 7d, never)",
+            "default": "24h"
+          },
+          "password": {
+            "type": "string",
+            "description": "Optional download password",
+            "default": ""
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "Force zero-login guest upload",
+            "default": false
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "cloud_drops": {
+      "description": "List tracked Active Drops and expiry countdowns from stock_vault/file_hosts.db",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Filter by status (active, expired, deleted, all)",
+            "default": "active"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "cloud_browse": {
+      "description": "Browse files and folders on a connected 2-way remote mount",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Host ID (s3, webdav, gofile, etc.)",
+            "default": ""
+          },
+          "folder_id": {
+            "type": "string",
+            "description": "Remote folder ID or prefix",
+            "default": ""
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional filename filter",
+            "default": ""
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "cloud_pull": {
+      "description": "Stream a remote file atomically (.part -> rename) into a local Explorer root",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 180,
+      "request": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Source host ID",
+            "default": ""
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Remote file name or item ID",
+            "default": ""
+          },
+          "dest_root": {
+            "type": "string",
+            "description": "Local destination subfolder",
+            "default": "vault_files"
+          },
+          "url": {
+            "type": "string",
+            "description": "Direct remote download URL",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "cloud_delete_drop": {
+      "description": "Delete a tracked drop remotely (when supported) and mark deleted in local ledger",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "drop_id": {
+            "type": "string",
+            "description": "Tracked drop ID",
+            "default": ""
+          },
+          "remote": {
+            "type": "boolean",
+            "description": "Also delete from remote host",
+            "default": true
+          }
+        },
+        "required": [
+          "drop_id"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "world_briefing": {
+      "description": "Fetch a compact multi-layer World Pulse public OSINT briefing (USGS quakes, CelesTrak sats, adsb.fi flights, GDELT, weather)",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 30,
+      "request": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number",
+            "description": "Latitude (defaults to User Profile Card pin)",
+            "nullable": true
+          },
+          "lon": {
+            "type": "number",
+            "description": "Longitude (defaults to User Profile Card pin)",
+            "nullable": true
+          },
+          "radius_km": {
+            "type": "number",
+            "description": "Search radius in km",
+            "default": 250
+          },
+          "layers": {
+            "type": "array",
+            "description": "Subset of layers (quakes, satellites, flights, events, weather)",
+            "nullable": true
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional GDELT topic query",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "type": "any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
     }
   },
   "http_contracts": {

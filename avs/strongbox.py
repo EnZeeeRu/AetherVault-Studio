@@ -71,6 +71,7 @@ CORE_SENSITIVE_FILES = (
     "stock_vault/script_trust.json",
     "stock_vault/job_queue.db",
     "stock_vault/vt_cache.db",
+    "stock_vault/file_hosts.db",
 )
 CORE_SENSITIVE_DIRS = ("workspaces",)
 EXTENDED_SENSITIVE_DIRS = ("priority_pdfs", "vault_files")
@@ -882,6 +883,7 @@ class StrongboxManager:
             self.base_dir / "memory_core.db",
             self.base_dir / "stock_vault" / "job_queue.db",
             self.base_dir / "stock_vault" / "vt_cache.db",
+            self.base_dir / "stock_vault" / "file_hosts.db",
         ]
         ws_root = self.base_dir / "workspaces"
         if ws_root.exists() and ws_root.is_dir():
@@ -1355,6 +1357,7 @@ def run_self_test() -> str:
         (td / "stock_vault" / "script_trust.json").write_text('{"approved":{}}', encoding="utf-8")
         (td / "stock_vault" / "job_queue.db").write_bytes(b"SQLite format 3\x00job-q")
         (td / "stock_vault" / "vt_cache.db").write_bytes(b"SQLite format 3\x00vt-c")
+        (td / "stock_vault" / "file_hosts.db").write_bytes(b"SQLite format 3\x00fh-db")
         (td / "workspaces" / "ws_secret" / "rag_index.db").write_bytes(b"SQLite format 3\x00ws-rag-secret")
 
         sb = StrongboxManager(td, kdf_n=16384, kdf_r=8, kdf_p=1)
@@ -1379,6 +1382,7 @@ def run_self_test() -> str:
         assert not (td / "stock_vault" / "mcp_trust.json").exists()
         assert not (td / "stock_vault" / "job_queue.db").exists()
         assert not (td / "stock_vault" / "vt_cache.db").exists()
+        assert not (td / "stock_vault" / "file_hosts.db").exists()
         assert (td / STRONGBOX_KEYS_ENC).exists() and (td / STRONGBOX_DATA_ENC).exists()
         assert not sb.is_unlocked()
 
@@ -1392,6 +1396,7 @@ def run_self_test() -> str:
         assert (td / "workspaces" / "ws_secret" / "rag_index.db").read_bytes() == b"SQLite format 3\x00ws-rag-secret"
         assert (td / "stock_vault" / "mcp_trust.json").read_text(encoding="utf-8") == '{"servers":{"demo":{}}}'
         assert (td / "stock_vault" / "job_queue.db").read_bytes() == b"SQLite format 3\x00job-q"
+        assert (td / "stock_vault" / "file_hosts.db").read_bytes() == b"SQLite format 3\x00fh-db"
 
         assert sb.lock_vault()["ok"]
         rec = sb.recover_with_code("Enzeru", rc0, "NewPass#9999", reset_2fa=True)

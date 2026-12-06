@@ -47,6 +47,10 @@ PRIVILEGED_PATH_PREFIXES = (
     "/api/system/install_pywebview",
     "/api/models/mode_pins",
     "/api/models/preload_dual",
+    "/api/file_hosts/",
+    "/api/presets/",
+    "/api/workspaces/",
+    "/api/policy/",
 )
 
 SECURITY_RESPONSE_HEADERS = {
@@ -165,8 +169,13 @@ def check_request_security(
     return True, 200, ""
 
 
-def is_safe_public_url(url: str) -> Tuple[bool, str]:
-    """SSRF Guard: allows only public http/https targets; blocks localhost, RFC-1918 LAN, link-local & cloud metadata IPs."""
+def is_safe_public_url(url: str, *, allow_private_lan: bool = False) -> Tuple[bool, str]:
+    """
+    SSRF Guard: allows only public http/https targets by default.
+    Even when `allow_private_lan=True` (for self-hosted NAS/WebDAV/MinIO), loopback
+    (`127.0.0.0/8`, `::1`) and link-local / cloud metadata (`169.254.0.0/16`, `fe80::/10`)
+    remain unconditionally blocked.
+    """
     raw = (url or "").strip()
     if not raw:
         return False, "Empty URL."
@@ -179,18 +188,18 @@ def is_safe_public_url(url: str) -> Tuple[bool, str]:
     host = (parsed.hostname or "").strip().lower()
     if not host:
         return False, "Missing hostname."
-    if host in ("localhost", "localhost.localdomain") or host.endswith(".local") or host.endswith(".internal"):
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".internal"):
+        return False, f"SSRF Guard: blocked internal host '{host}'."
+    if not allow_private_lan and host.endswith(".local"):
         return False, f"SSRF Guard: blocked internal host '{host}'."
 
     def _ip_blocked(ip_obj) -> bool:
-        return bool(
-            ip_obj.is_private
-            or ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
-            or ip_obj.is_unspecified
-        )
+        # Unconditionally block loopback, link-local (incl. 169.254.169.254 metadata), multicast, unspecified
+        if ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
+            return True
+        if allow_private_lan:
+            return bool(ip_obj.is_reserved and not ip_obj.is_private)
+        return bool(ip_obj.is_private or ip_obj.is_reserved)
 
     try:
         direct_ip = ipaddress.ip_address(host.strip("[]"))
@@ -206,9 +215,8 @@ def is_safe_public_url(url: str) -> Tuple[bool, str]:
             addr = info[4][0]
             ip_obj = ipaddress.ip_address(addr)
             if _ip_blocked(ip_obj):
-                return False, f"SSRF Guard: '{host}' resolved to private/internal IP '{addr}'."
+                return False, f"SSRF Guard: '{host}' resolved to blocked IP '{addr}'."
     except socket.gaierror:
-        # Let downstream HTTP client report standard DNS resolution failure cleanly
         return True, ""
     except Exception:
         return True, ""

@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v8.5.6 Aries Release Emblem" width="126" />
+  <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v10.0.0 Ether Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v9.1.0 — Compass</h1>
+  <h1>AetherVault Studio v10.0.0 — Ether (AVS · ArVOS · Windshield)</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v9.1.0%20Compass-38bdf8?style=for-the-badge&logo=github" alt="Release v8.5.6 Aries" />
+      <img src="https://img.shields.io/badge/Release-v10.0.0%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.0.0 Ether" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -54,6 +54,30 @@
     <a href="#license">License</a>
   </p>
 </div>
+
+---
+
+## ✨ What's New in `v10.0.0 — Ether` (`AVS · ArVOS · Windshield`)
+
+AetherVault Studio `v10.0.0 — Ether` formalizes a clean, fork-ready three-layer stack under the **MIT License**:
+
+* **AVS (Main Board):** Portable 3-file bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`), SQLite WAL vaults, AES-256-GCM Strongbox, 9 modular FastAPI routers, and SillyTavern-style default-browser launch with prominent Phone/LAN Wi-Fi access.
+* **ArVOS (Main Stage — `avs/kernel.py`, `avs/policy.py`):** A ~250-token post-prefix KV-safe OS Dashboard, 7 shallow driver branches (`files`, `cloud`, `search`, `memory`, `manager`, `media`, `system`), on-demand `toolbox.help(branch)`, 1-line surgical self-repair hints, cascading Master Presets, and deterministic boundary enforcement (secret denylist, canonical path jail, SSRF guard, and $S_1 \circ S_2$ compositional exfiltration taint tracking).
+* **Windshield (WMW Visualizer — `ui_studio.html`, `avs/ui/*`):** Browser glass cockpit featuring **Explorer 2.0** (11 file hosting providers + 2-way S3/WebDAV mounts + Strongbox-sealed `file_hosts.db`), **World Pulse** (0%-idle-CPU 2D Leaflet + optional 3D Globe public OSINT map + Telegram `/world`), isolated Telegram vs. Web Chat sessions, and an opt-in **Bug Reporter** (`AVS-TKT-*` -> `enzeeeru@proton.me` / GitHub Issue / zero-secret Cloudflare Worker).
+* **Dual-Model Local Pairing:** Tuned out of the box for **NVIDIA Nemotron-3.5-Bolt-E4B** (Tools & Scripts winner, `temp 1.0 / top_p 0.95`) + **Google Gemma 4 E4B / Uncensored** (General Chat & Roleplay), switching cleanly via RAM Warm Standby on 8 GB GPUs.
+* **60-Second MIT Fork & Custom WMW SDK:** Edit **`avs/project_meta.py`** once to re-point your repo, email, and active frontend (`UI_SHELL`), copy **`custom_ui/_template_wmw/`** (`arvos_client.js`) to build your own Windshield without merge conflicts, or register custom branches via `avs.kernel.register_branch()`.
+
+### 🧭 Developer & Agent Documentation Map
+
+| Document | Purpose |
+| :--- | :--- |
+| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | 3-layer **AVS · ArVOS · Windshield** system map, 9 FastAPI routers, and dual-model spec |
+| **[`AGENTS.md`](AGENTS.md)** | Operating contract for AI coding agents & local LLMs working on this repo |
+| **[`AOCC.md`](AOCC.md)** | *Any Owl Can Code* — native ArVOS plugin SDK, Custom WMW guide, GitHub fork/CI recipes & Deprecated Door appendix |
+| **[`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md)** | Deep technical reference for Python/Polyglot tools, hooks, themes, modes & RPC contracts |
+| **[`SECURITY.md`](SECURITY.md)** | Explicit threat model, deterministic boundaries, VM/container scope & vulnerability reporting |
+| **[`avs/project_meta.py`](avs/project_meta.py)** | 1-file fork identity (`GITHUB_REPO`, `SUPPORT_EMAIL`, `UI_SHELL`, `BUG_REPORT_RELAY_URL`, `OTA_SIGNING_PUBKEY_B64`) |
+
 
 ---
 
@@ -431,6 +455,25 @@ Want a brand-new AI tool, a custom theme from the 90s/2000s/2010s, or a lifecycl
   > Because AetherVault Studio is open-source, hackable software capable of running local code, host automation (`full_pc`), and community mods, **you are 100% responsible for how you configure, modify, and direct it.** The author (`Enzeru / EnZeeeRu`) makes **no guarantees** and accepts **zero responsibility or liability** for misuse, mishandling, data loss, unintended actions, or third-party scripts/mods.
 
 ---
+
+
+---
+
+<a id="credits"></a>
+## 🙏 Source-Owner Credits, Open-Source Attribution &amp; Goodwill Statement
+
+AetherVault Studio (`AVS / ArVOS / Windshield`) is built in **goodwill** for education, personal productivity, creative writing, and open-source exploration. Every external model, library, and public telemetry feed remains the property of its respective authors and maintainers:
+
+| Category | Source Owners &amp; Projects | License / Terms |
+| :--- | :--- | :--- |
+| **Local AI Models &amp; Inference** | **Google DeepMind** ([Gemma 4](https://ai.google.dev/gemma)), **NVIDIA** ([Nemotron-3.5-Bolt-E4B](https://huggingface.co/nvidia)), **Georgi Gerganov &amp; contributors** ([`llama.cpp`](https://github.com/ggml-org/llama.cpp)), **Unsloth** &amp; **HauhauCS** (community GGUF quantizations) | Apache-2.0 / OpenMDW-1.1 / MIT |
+| **World Pulse Public OSINT Feeds** | **USGS** ([Earthquake Hazards Program](https://earthquake.usgs.gov/)), **CelesTrak** ([Dr. T.S. Kelso](https://celestrak.org/)), **adsb.fi** ([Open ADS-B](https://adsb.fi/)), **The GDELT Project 2.0** ([gdeltproject.org](https://www.gdeltproject.org/)), **Open-Meteo** ([open-meteo.com](https://open-meteo.com/)), **OpenStreetMap &amp; Leaflet** ([openstreetmap.org](https://www.openstreetmap.org/copyright)) | Public Domain / ODbL / CC BY 4.0 / BSD-2-Clause |
+| **Open-Source OSINT Inspiration** | Community situational-awareness dashboards including *WorldView*, *World Monitor*, *ShadowBroker*, and *Crucix* (public global telemetry only — zero personal tracking or doxxing) | Respective Open-Source Licenses |
+| **Explorer 2.0 File Hosting** | Gofile, Litterbox, Catbox, Pixeldrain, Filebin, BuzzHeavier, storage.to, tmpfiles.org, 1Fichier, AWS SigV4 S3 (Cloudflare R2 / Backblaze B2 / MinIO), and RFC 4918 WebDAV | Respective Provider APIs &amp; RFC Standards |
+| **Core Python &amp; Web Stack** | Python Standard Library, FastAPI, Uvicorn, Pydantic, SQLite, Cryptography, ReportLab, PyMuPDF, Pillow | MIT / BSD / Apache-2.0 / Public Domain |
+
+> **🐞 Found a Broken Script, API, Library, or Bug?**  
+> Open **Settings → Diagnostics → Bug Reporter** inside Windshield to generate a 100% secret-scrubbed `AVS-TKT-*` bundle and submit it via **📨 Send Report Now**, **🐙 Open GitHub Issue**, or **✉️ Email `enzeeeru@proton.me`** (forkers can swap this email in one line inside `avs/project_meta.py`).
 
 <a id="license"></a>
 ## 📜 License &amp; Attribution

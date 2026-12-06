@@ -18,7 +18,7 @@ export interface AvsErrorCard {
   ts: string;
 }
 
-export type AvsRpcAction = "aocc" | "brain_is_parallel_safe" | "browser" | "call_tool" | "chat_tree" | "coder" | "create_mode" | "create_theme" | "create_tool" | "crusher_stats" | "emit_step" | "files" | "fs_op" | "generate_image" | "generate_music" | "handoff" | "job_queue_status" | "knowledge" | "llm_complete" | "load_model" | "lore" | "mcp_call" | "mcp_status" | "memory_delete" | "memory_edit" | "memory_list" | "memory_save" | "models" | "modes" | "modpack_export" | "open_app" | "osworld" | "pc_info" | "pip_install" | "pip_list" | "plugin_config" | "profile" | "propose_core_fix" | "read_file" | "reload_tools" | "report_error" | "retrieve_ccr" | "run_cmd" | "sandbox_analyze" | "sandbox_run" | "sessions" | "set_theme" | "settings" | "shield_scan" | "spotify" | "stop_requested" | "strongbox_lock" | "strongbox_status" | "test_all" | "test_step" | "themes" | "toggle" | "toolbox_schema" | "toolbox_search" | "transparency" | "update_identity" | "update_partner" | "update_profile" | "vram_preflight" | "weather" | "web" | "workspace_ingest" | "workspace_query" | "write_file" | "xray";
+export type AvsRpcAction = "aocc" | "brain_is_parallel_safe" | "browser" | "call_tool" | "chat_tree" | "cloud_browse" | "cloud_delete_drop" | "cloud_drops" | "cloud_hosts" | "cloud_pull" | "cloud_roots" | "cloud_share" | "coder" | "create_mode" | "create_theme" | "create_tool" | "crusher_stats" | "emit_step" | "files" | "fs_op" | "generate_image" | "generate_music" | "handoff" | "job_queue_status" | "knowledge" | "llm_complete" | "load_model" | "lore" | "mcp_call" | "mcp_status" | "memory_delete" | "memory_edit" | "memory_list" | "memory_save" | "models" | "modes" | "modpack_export" | "open_app" | "osworld" | "pc_info" | "pip_install" | "pip_list" | "plugin_config" | "profile" | "propose_core_fix" | "read_file" | "reload_tools" | "report_error" | "retrieve_ccr" | "run_cmd" | "sandbox_analyze" | "sandbox_run" | "sessions" | "set_theme" | "settings" | "shield_scan" | "spotify" | "stop_requested" | "strongbox_lock" | "strongbox_status" | "test_all" | "test_step" | "themes" | "toggle" | "toolbox_schema" | "toolbox_search" | "transparency" | "update_identity" | "update_partner" | "update_profile" | "vram_preflight" | "weather" | "web" | "workspace_ingest" | "workspace_query" | "world_briefing" | "write_file" | "xray";
 
 export interface RpcAoccArgs {
   section?: string;
@@ -71,6 +71,91 @@ export interface RpcChatTreeArgs {
   session_id?: string;
 }
 export interface RpcChatTreeResponse {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudBrowseArgs {
+  folder_id?: string;
+  host: string;
+  query?: string;
+}
+export interface RpcCloudBrowseResponse {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudDeleteDropArgs {
+  drop_id: string;
+  remote?: boolean;
+}
+export interface RpcCloudDeleteDropResponse {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudDropsArgs {
+  status?: string;
+}
+export interface RpcCloudDropsResponse {
+  ok: boolean;
+  result?: unknown[];
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudHostsArgs {
+}
+export interface RpcCloudHostsResponse {
+  ok: boolean;
+  result?: unknown[];
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudPullArgs {
+  dest_root?: string;
+  host?: string;
+  item_id?: string;
+  url?: string;
+}
+export interface RpcCloudPullResponse {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudRootsArgs {
+}
+export interface RpcCloudRootsResponse {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcCloudShareArgs {
+  expire?: string;
+  guest?: boolean;
+  host?: string;
+  password?: string;
+  path: string;
+}
+export interface RpcCloudShareResponse {
   ok: boolean;
   result?: Record<string, unknown>;
   error?: string | null;
@@ -846,6 +931,21 @@ export interface RpcWorkspaceQueryResponse {
   contract_errors?: string[];
 }
 
+export interface RpcWorldBriefingArgs {
+  lat?: number | null;
+  layers?: unknown[] | null;
+  lon?: number | null;
+  query?: string;
+  radius_km?: number;
+}
+export interface RpcWorldBriefingResponse {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
 export interface RpcWriteFileArgs {
   append?: boolean;
   content?: string;
@@ -875,6 +975,13 @@ export interface AvsRpcMethodMap {
   "browser": { args: RpcBrowserArgs; response: RpcBrowserResponse };
   "call_tool": { args: RpcCallToolArgs; response: RpcCallToolResponse };
   "chat_tree": { args: RpcChatTreeArgs; response: RpcChatTreeResponse };
+  "cloud_browse": { args: RpcCloudBrowseArgs; response: RpcCloudBrowseResponse };
+  "cloud_delete_drop": { args: RpcCloudDeleteDropArgs; response: RpcCloudDeleteDropResponse };
+  "cloud_drops": { args: RpcCloudDropsArgs; response: RpcCloudDropsResponse };
+  "cloud_hosts": { args: RpcCloudHostsArgs; response: RpcCloudHostsResponse };
+  "cloud_pull": { args: RpcCloudPullArgs; response: RpcCloudPullResponse };
+  "cloud_roots": { args: RpcCloudRootsArgs; response: RpcCloudRootsResponse };
+  "cloud_share": { args: RpcCloudShareArgs; response: RpcCloudShareResponse };
   "coder": { args: RpcCoderArgs; response: RpcCoderResponse };
   "create_mode": { args: RpcCreateModeArgs; response: RpcCreateModeResponse };
   "create_theme": { args: RpcCreateThemeArgs; response: RpcCreateThemeResponse };
@@ -938,6 +1045,7 @@ export interface AvsRpcMethodMap {
   "web": { args: RpcWebArgs; response: RpcWebResponse };
   "workspace_ingest": { args: RpcWorkspaceIngestArgs; response: RpcWorkspaceIngestResponse };
   "workspace_query": { args: RpcWorkspaceQueryArgs; response: RpcWorkspaceQueryResponse };
+  "world_briefing": { args: RpcWorldBriefingArgs; response: RpcWorldBriefingResponse };
   "write_file": { args: RpcWriteFileArgs; response: RpcWriteFileResponse };
   "xray": { args: RpcXrayArgs; response: RpcXrayResponse };
 }

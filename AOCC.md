@@ -1,5 +1,5 @@
 # 🦉 AOCC — *Any Owl Can Code*
-### The Official Open-Source Modding Blueprint & AI-Ready Specification for AetherVault Studio (`v9.1.0 — Compass`)
+### The Official Open-Source Modding Blueprint & AI-Ready Specification for AetherVault Studio (`v10.0.0 — Ether` · AVS · ArVOS · Windshield)
 
 > **License Notice (MIT — Source Code & Blueprints):**  
 > Unlike the **AetherVault Studio User Manual** (which teaches how to *use* AVS and is licensed under **CC BY 4.0**), **`AOCC.md` is part of the source code and is released under the MIT License**. Copy it, remix it, fork it, or feed this entire file straight into any local or cloud AI model to build custom tools, lifecycle hooks, and theme packs with zero copyright friction.  
@@ -76,7 +76,7 @@ def self_test() -> str:
 ```python
 from __future__ import annotations
 from typing import Any, Dict
-from avs.tool_sdk import avs_tool, get_vault
+from avs.tool_sdk import avs_tool, get_toolbox
 
 PLUGIN_META = {
     "title": "My Custom Tool",
@@ -108,7 +108,7 @@ CONFIG_SCHEMA = [
     tag="mytool",                     # Optional per-tool @tag (important for multi-tool files)
 )
 def run_my_tool(query: str = "", vault: Any = None) -> Dict[str, Any]:
-    v = vault or get_vault()
+    v = toolbox or get_toolbox()
     cfg = v.plugin_config("my_custom_tool") if (v and hasattr(v, "plugin_config")) else {}
     out = f"{cfg.get('prefix', 'Result')}: {query or 'hello'}"
     return {"ok": True, "summary": out, "output": out}
@@ -127,7 +127,7 @@ def self_test() -> str:
 | `vault.emit_step("🛠️ Working...")` | Streams a live step pill to the Web UI trace and Telegram status bar. |
 | `vault.stop_requested()` | Returns `True` if the user clicked **⏹️ Stop** (check inside loops!). |
 | `vault.brain_is_parallel_safe()` | `True` when Smart API / Hybrid allows concurrent `ThreadPoolExecutor` LLM calls. |
-| `vault.call_tool("name", {...})` | Calls another registered Aries tool safely with trust checks. |
+| `toolbox.call_tool("name", {...})` | Calls another registered Aries tool safely with trust checks. |
 | `vault.toolbox.search("kw")` / `vault.toolbox.schema("name")` | Lazy discovery without bloating 4B model prompts. |
 
 ### How Users & AVS Trigger Your Tool Automatically
@@ -317,3 +317,84 @@ Here is what I want to build: [DESCRIBE YOUR THEME OR TOOL IDEA HERE]
 - **110 Built-In `vault.*` Tools (incl. `"v9_ecosystem"`):** Plugins and Workbench scripts can call `vault.mcp_status()`, `vault.mcp_call("server::tool", args)`, `vault.workspace_query(q, workspace_id)`, `vault.workspace_ingest(doc, text, workspace_id)`, `vault.vram_preflight(model_name, n_ctx, kv_quant)`, `vault.job_queue_status(job_id)`, and `vault.chat_tree(session_id)`.
 - **Ticketed `on_error` Hook Payload:** `on_error` hooks receive scrubbed `ticket_id` (`AVS-TKT-*`) and `correlation_id` fields; users can email scrubbed ticket bundles manually to `enzeeeru@proton.me`.
 - **Drop-In Language Packs (`custom_locales/<code>.json`):** Community translation JSON packs hot-load alongside `custom_tools/`, `custom_themes/`, and `custom_modes/` with automatic English fallback.
+
+
+---
+
+## 7. ArVOS `v10.0.0 — Ether` Native SDK: Custom Branches & Custom WMW Shells
+
+### 7.1. Shallow ArVOS Toolbox Branches (`avs/kernel.py`)
+Every AI agent in ArVOS drives 7 shallow, self-documenting branches instead of flat legacy calls:
+- `toolbox.files` (`list`, `read`, `write`, `write_desktop`, `tree`)
+- `toolbox.cloud` (`roots`, `hosts`, `share`, `drops`, `browse`, `pull`, `delete_drop`)
+- `toolbox.search` (`web`, `open`, `docs`, `weather`, `world`)
+- `toolbox.memory` (`profile`, `save`, `list`, `forget`, `lore`, `workspace_query`, `workspace_ingest`)
+- `toolbox.manager` (`models`, `load_model`, `preflight`, `settings`, `toggle`, `jobs`, `handoff`, `pip_list`)
+- `toolbox.media` (`spotify`, `image`, `music`)
+- `toolbox.system` (`pc_info`, `open_app`, `browser`, `osworld`, `run_cmd`, `coder`, `mcp_status`, `mcp_call`, `retrieve`)
+
+Call `toolbox.help('<branch>')` to load exact signatures on demand. Every branch call automatically passes through **`avs/policy.py`** (secret denylist, path jail, SSRF guard, and $S_1 \circ S_2$ compositional exfiltration taint tracking).
+
+### 7.2. Registering Your Own ArVOS Branch (`kernel.register_branch`)
+Extend ArVOS cleanly without editing `avs/kernel.py`:
+```python
+from avs import kernel
+
+kernel.register_branch(
+    "gamedev",
+    "Custom game-dev dice & asset helpers.",
+    [
+        {
+            "name": "roll",
+            "signature": "roll(sides=20)",
+            "summary": "Roll an N-sided die.",
+            "handler": lambda sides=20: {"ok": True, "roll": int(sides)},
+        }
+    ],
+)
+```
+
+### 7.3. Building Your Own Windshield (WMW) Shell (`custom_ui/`)
+Build a completely custom frontend (plain HTML/JS, React, Svelte, or mobile web app) without touching `ui_studio.html`:
+1. Copy `custom_ui/_template_wmw/` to `custom_ui/my_wmw/`.
+2. Edit `custom_ui/my_wmw/wmw.json` and `custom_ui/my_wmw/index.html` using the bundled zero-dependency **`arvos_client.js`** SDK (`new window.ArVOSClient("")`).
+3. Set `UI_SHELL = "my_wmw"` in `avs/project_meta.py` (or set `AVS_UI_SHELL=my_wmw`).
+4. Restart AVS and visit `http://127.0.0.1:8000/`. Stock Windshield always stays reachable at `/windshield`.
+
+---
+
+## 8. GitHub Source Hydration, Forking & Integrations (MIT)
+
+### 8.1. Fork & Rebrand in 60 Seconds (1-File Fork Identity)
+1. Fork `EnZeeeRu/AetherVault-Studio` on GitHub under the **MIT License**.
+2. Edit **`avs/project_meta.py`** once:
+   - `GITHUB_REPO = "YourHandle/Your-Fork"`
+   - `SUPPORT_EMAIL = "you@yourdomain.com"`
+   - `UI_SHELL = "windshield"` (or your `custom_ui/<name>` folder)
+   - `BUG_REPORT_RELAY_URL = ""` (optional Cloudflare Worker URL from `deploy/bug_report_worker.js`)
+   - `OTA_SIGNING_PUBKEY_B64 = ""` (optional 32-byte Ed25519 public key for `manifest.sig`)
+3. Recompute hashes in `manifest.json` and push via **Git CLI or GitHub Desktop** (avoid GitHub's web drag-and-drop, which truncates uploads at 100 files).
+4. Distribute just the 3-file bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`)—users automatically hydrate straight from your repo's `main` branch.
+
+### 8.2. Conflict-Free Upstream Sync (`Upstream + Overlay` Pattern)
+Keep your custom tools in `custom_tools/`, custom UI in `custom_ui/`, and presets in `presets/`. When upstream ships a new ArVOS engine release:
+```bash
+git remote add upstream https://github.com/EnZeeeRu/AetherVault-Studio.git
+git fetch upstream
+git merge upstream/main
+python tests/smoke.py
+```
+
+### 8.3. Zero-Secret Bug Reports & GitHub CI
+- **Bug Reporter Relay (`deploy/bug_report_worker.js`):** Deploy the included ~40-line Cloudflare Email-Routing Worker on Cloudflare's free tier, paste its URL into `BUG_REPORT_RELAY_URL` inside `avs/project_meta.py`, and users can click **📨 Send Report Now** to send secret-scrubbed `AVS-TKT-*` bundles straight to your inbox with zero SMTP passwords in your repo.
+- **Automated CI (`.github/workflows/smoke.yml`):** Already included—runs `tests/smoke.py`, `test_v10_integration.py`, `test_v9_integration.py`, `test_dirty_upgrade.py`, and `Launch.sh --boot-check-only` on every push and PR.
+- **GitHub API Plugins:** Store fine-grained GitHub PATs strictly via `CONFIG_SCHEMA` (`type: "secret"`) so they stay encrypted inside `api_keys_vault.json` and sealed by Strongbox.
+
+---
+
+> ### ⚠️ Appendix: Deprecated Compatibility Door (`avs/legacy_compat.py`)
+>
+> Legacy flat `vault.<method>()` calls (e.g., `vault.read_file()`, `vault.web()`, `vault.cloud_share()`) and `get_vault()` remain supported strictly through **`avs/legacy_compat.py` (`DeprecatedVaultDoor`)** during the `v10.0.0 — Ether` transition.
+> - **Zero Security Bypass:** Every legacy call is translated directly onto native `ArVOSKernel` (`toolbox.<branch>.<method>`) and still passes through `avs/policy.py` (secret denylist, path jail, SSRF, and $S_1 \circ S_2$ taint guard).
+> - **Invisible to the LLM:** Legacy flat names are hidden from the ArVOS Dashboard and `toolbox.help()` so compact models always emit modern `toolbox.<branch>` calls.
+> - **Sunset Plan:** Migrate custom scripts to `get_toolbox()` and `toolbox.<branch>.<method>()`; `avs/legacy_compat.py` is designed as a single removable module for a future major release.

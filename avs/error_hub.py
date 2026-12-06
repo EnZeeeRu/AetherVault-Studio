@@ -36,12 +36,26 @@ import sqlite3
 import sys
 import threading
 import time
+import smtplib
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
-SUPPORT_TICKET_EMAIL = "enzeeeru@proton.me"
+from avs import project_meta
+
+SUPPORT_TICKET_EMAIL = project_meta.get_support_email()
+BUG_REPORT_CATEGORIES: Tuple[Dict[str, str], ...] = (
+    {"id": "broken_script", "label": "Broken Script / Custom Tool"},
+    {"id": "broken_integration", "label": "Broken API / MCP / Cloud Integration"},
+    {"id": "broken_library", "label": "Missing / Broken Python Library"},
+    {"id": "osint_feed", "label": "World Pulse / OSINT Feed Issue"},
+    {"id": "windshield_ui", "label": "Windshield UI / Visual Bug"},
+    {"id": "general_bug", "label": "General Bug / Crash Report"},
+)
 CORRELATION_ID_HEADER = "X-AVS-Correlation-ID"
 CORRELATION_ID_ENV = "AVS_CORRELATION_ID"
 _SAFE_CID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -351,8 +365,11 @@ def build_support_ticket_bundle(
     app_codename: str = "Aries",
     sqlite_version: Optional[str] = None,
     user_note: str = "",
-    support_email: str = SUPPORT_TICKET_EMAIL,
+    category: str = "general_bug",
+    target_component: str = "",
+    support_email: str = "",
     max_log_lines: int = 50,
+    extra_secrets: Optional[Iterable[str]] = None,
 ) -> Dict[str, Any]:
     """
     Constructs a 100% secret-scrubbed, zero-telemetry Support Ticket Report bundle
@@ -385,7 +402,9 @@ def build_support_ticket_bundle(
     py_ver = platform.python_version()
     os_desc = f"{platform.system()} {platform.release()} ({platform.machine()})"
     now_utc = time.strftime("%Y-%m-%d %H:%M:%S")
-    dest_email = str(support_email or SUPPORT_TICKET_EMAIL).strip()
+    dest_email = str(support_email or project_meta.get_support_email() or SUPPORT_TICKET_EMAIL).strip()
+    clean_cat = re.sub(r"[^a-z0-9_-]", "_", str(category or "general_bug").strip().lower())[:40] or "general_bug"
+    clean_comp = scrub_secrets(str(target_component or "").strip(), extra_secrets=extra_secrets)[:120]
 
     diagnostics = {
         "app_version": f"v{app_version} {app_codename}",
@@ -466,18 +485,172 @@ def build_support_ticket_bundle(
         f"&body={urllib.parse.quote(mail_body_preview)}"
     )
 
+    gh_title = f"[{clean_cat}] {resolved_tkt}: {err_title}"[:120]
+    gh_body = scrub_secrets(
+        f"### Bug Report ({clean_cat})\n"
+        + (f"- **Affected Script / Integration / Library:** `{clean_comp}`\n" if clean_comp else "")
+        + f"- **Ticket ID:** `{resolved_tkt}`\n"
+        + f"- **Version:** `{diagnostics['app_version']}` | `{os_desc}` | Python `{py_ver}` | SQLite `{sq_ver}`\n"
+        + (f"- **Notes:** {clean_note}\n" if clean_note else "")
+        + "\n```text\n"
+        + "\n".join((lookup["matched_lines"] or lookup["recent_lines"])[-10:])[:1100]
+        + "\n```\n",
+        extra_secrets=extra_secrets,
+    )
+    github_issue_url = (
+        f"{project_meta.get_github_issues_url()}"
+        f"?title={urllib.parse.quote(gh_title)}"
+        f"&body={urllib.parse.quote(gh_body)}"
+    )
+
     return {
         "ok": True,
         "ticket_id": resolved_tkt,
         "correlation_id": resolved_cid,
+        "category": clean_cat,
+        "target_component": clean_comp,
         "error_code": err_code,
         "support_email": dest_email,
+        "github_repo": project_meta.get_github_repo(),
+        "github_issue_url": github_issue_url,
+        "relay_configured": bool(project_meta.get_bug_report_relay_url()),
         "support_prompt": f"Need help? Send this scrubbed report with Ticket ID {resolved_tkt} to {dest_email}.",
         "filename": f"{resolved_tkt}.txt",
         "mailto_uri": mailto_uri,
         "diagnostics": diagnostics,
         "matched_count": len(lookup["matched_lines"]),
         "bundle_text": bundle_text,
+    }
+
+
+def dispatch_bug_report(
+    log_path: Optional[Path],
+    *,
+    category: str = "general_bug",
+    target_component: str = "",
+    ticket_id: str = "",
+    user_note: str = "",
+    error_history: Optional[Sequence[Dict[str, Any]]] = None,
+    app_version: str = "",
+    app_codename: str = "",
+    delivery: str = "auto",
+    relay_url: str = "",
+    smtp_config: Optional[Dict[str, Any]] = None,
+    offline_mode: bool = False,
+    extra_secrets: Optional[Iterable[str]] = None,
+) -> Dict[str, Any]:
+    """
+    Strictly opt-in, user-clicked bug report dispatcher (zero silent phone-home).
+    Builds a 100% secret-scrubbed AVS-TKT-* report and sends via:
+      1. Configured write-only HTTPS intake relay (`deploy/bug_report_worker.js` -> SUPPORT_EMAIL), OR
+      2. Optional user-supplied BYOK SMTP (`smtplib` SSL/STARTTLS, creds kept strictly in api_keys_vault.json), OR
+      3. Graceful fallback returning pre-filled `mailto:` + GitHub Issue URLs.
+    """
+    bundle = build_support_ticket_bundle(
+        log_path,
+        ticket_id=ticket_id,
+        error_history=error_history,
+        app_version=app_version,
+        app_codename=app_codename,
+        user_note=user_note,
+        category=category,
+        target_component=target_component,
+        extra_secrets=extra_secrets,
+    )
+    mode = str(delivery or "auto").strip().lower()
+    eff_relay = str(relay_url or project_meta.get_bug_report_relay_url() or "").strip()
+
+    if offline_mode and mode in ("auto", "relay", "smtp"):
+        return {
+            **bundle,
+            "delivered": False,
+            "delivery_mode": "offline_fallback",
+            "message": "Offline mode active — use Download .txt, Email client (mailto), or GitHub Issue once online.",
+        }
+
+    # Lane 1: Write-only HTTPS Relay (Cloudflare Email-Routing Worker -> SUPPORT_EMAIL)
+    if mode in ("auto", "relay") and eff_relay:
+        from avs import security as _avs_sec
+        ok_u, u_err = _avs_sec.is_safe_public_url(eff_relay)
+        if not ok_u:
+            return {**bundle, "ok": False, "delivered": False, "delivery_mode": "relay", "error": f"Blocked unsafe relay URL: {u_err}"}
+        payload_bytes = json.dumps(
+            {
+                "ticket_id": bundle["ticket_id"],
+                "category": bundle["category"],
+                "target_component": bundle["target_component"],
+                "support_email": bundle["support_email"],
+                "bundle_text": bundle["bundle_text"],
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            eff_relay,
+            data=payload_bytes,
+            headers={"Content-Type": "application/json", "User-Agent": f"AetherVaultStudio/{app_version or '10.0.0'}"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12.0) as resp:
+                status_code = int(getattr(resp, "status", 200))
+                if 200 <= status_code < 300:
+                    return {
+                        **bundle,
+                        "delivered": True,
+                        "delivery_mode": "relay",
+                        "message": f"Scrubbed ticket {bundle['ticket_id']} delivered via intake relay to {bundle['support_email']}.",
+                    }
+                return {**bundle, "ok": False, "delivered": False, "delivery_mode": "relay", "error": f"Relay HTTP {status_code}"}
+        except Exception as exc:
+            return {**bundle, "ok": False, "delivered": False, "delivery_mode": "relay", "error": scrub_secrets(str(exc), extra_secrets=extra_secrets)}
+
+    # Lane 2: Optional BYOK SMTP (user's own outbound mail server — never bundled credentials!)
+    scfg = smtp_config if isinstance(smtp_config, dict) else {}
+    if mode in ("auto", "smtp") and str(scfg.get("host") or "").strip():
+        host = str(scfg.get("host") or "").strip()
+        port = int(scfg.get("port") or 587)
+        username = str(scfg.get("username") or "").strip()
+        password = str(scfg.get("password") or "").strip()
+        from_addr = str(scfg.get("from_address") or username or "").strip()
+        use_ssl = bool(scfg.get("use_ssl", port == 465))
+        if not from_addr:
+            return {**bundle, "ok": False, "delivered": False, "delivery_mode": "smtp", "error": "BYOK SMTP requires a sender address."}
+        msg = EmailMessage()
+        msg["Subject"] = f"[AVS Bug Report] [{bundle['category']}] {bundle['ticket_id']}"
+        msg["From"] = from_addr
+        msg["To"] = bundle["support_email"]
+        msg.set_content(bundle["bundle_text"])
+        try:
+            if use_ssl:
+                with smtplib.SMTP_SSL(host, port, timeout=15.0) as srv_s:
+                    if username and password:
+                        srv_s.login(username, password)
+                    srv_s.send_message(msg)
+            else:
+                with smtplib.SMTP(host, port, timeout=15.0) as srv_s:
+                    srv_s.ehlo()
+                    srv_s.starttls()
+                    if username and password:
+                        srv_s.login(username, password)
+                    srv_s.send_message(msg)
+            return {
+                **bundle,
+                "delivered": True,
+                "delivery_mode": "smtp",
+                "message": f"Scrubbed ticket {bundle['ticket_id']} emailed via BYOK SMTP to {bundle['support_email']}.",
+            }
+        except Exception as exc:
+            return {**bundle, "ok": False, "delivered": False, "delivery_mode": "smtp", "error": scrub_secrets(str(exc), extra_secrets=extra_secrets)}
+
+    # Lane 3: Ready-to-click Mailto / GitHub Issue fallback (always available out of the box)
+    return {
+        **bundle,
+        "delivered": False,
+        "delivery_mode": "mailto_or_github",
+        "message": (
+            f"Scrubbed report {bundle['ticket_id']} is ready. No intake relay or BYOK SMTP is configured — "
+            f"click Email ({bundle['support_email']}) or Open GitHub Issue."
+        ),
     }
 
 
@@ -543,6 +716,12 @@ def run_self_test() -> str:
         for leak in (canary_openai, canary_gemini, canary_custom):
             assert leak not in bundle["bundle_text"] and leak not in bundle["mailto_uri"]
 
+    # 5. Bug report dispatch SSRF block & fallback metadata
+    bad_rel = dispatch_bug_report(None, category="broken_script", target_component="demo.py", delivery="relay", relay_url="http://127.0.0.1:8000/evil")
+    assert bad_rel["ok"] is False and "Blocked unsafe relay URL" in bad_rel.get("error", "")
+    fb_rel = dispatch_bug_report(None, category="broken_library", target_component="llama_cpp", delivery="auto", relay_url="")
+    assert fb_rel["ok"] is True and fb_rel["delivery_mode"] == "mailto_or_github"
+    assert "github.com/" in fb_rel["github_issue_url"] and fb_rel["category"] == "broken_library"
     return "ERROR_HUB_SELFTEST_OK"
 
 

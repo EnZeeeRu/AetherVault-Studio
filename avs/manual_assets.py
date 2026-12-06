@@ -20,7 +20,7 @@ SVG_ARCHITECTURE = """<svg viewBox="0 0 720 205" width="100%" xmlns="http://www.
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="716" height="201" rx="12" fill="url(#bgGrad1)" stroke="#2e334d" stroke-width="1.5"/>
-  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v9.1.0 COMPASS :: 3-LAYER PORTABLE ARCHITECTURE</text>
+  <text x="20" y="26" fill="#a78bfa" font-family="Segoe UI,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">AETHERVAULT STUDIO v10.0.0 ETHER (ArVOS) :: 3-LAYER PORTABLE ARCHITECTURE</text>
 
   <!-- Layer 1: Frozen Bootstrapper -->
   <rect x="18" y="42" width="196" height="142" rx="10" fill="#14182a" stroke="#7c3aed" stroke-width="1.5"/>
@@ -288,7 +288,7 @@ SVG_ARIES_PLATFORM = """<svg viewBox="0 0 720 200" width="100%" xmlns="http://ww
 </svg>"""
 
 
-SVG_COMPASS_ECOSYSTEM = """<svg viewBox="0 0 720 225" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio v9.1.0 Compass Modular Ecosystem">
+SVG_COMPASS_ECOSYSTEM = """<svg viewBox="0 0 720 225" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AetherVault Studio v10.0.0 Ether (ArVOS + Windshield) Modular Ecosystem">
   <defs>
     <linearGradient id="cmpBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#071022"/><stop offset="100%" stop-color="#170f2e"/>
@@ -354,7 +354,7 @@ MANUAL_SECTIONS_EN = [
         "summary": "How the permanent 3-file bootstrapper, modular avs/ runtime, and portable local vaults fit together.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v9.1.0 Compass is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
+            "AetherVault Studio v10.0.0 Ether (ArVOS + Windshield) is a 100% portable, zero-footprint local AI, Python Workbench, AT Protocol bridge, and hardware telemetry workstation.\n"
             "FROZEN 3-FILE BOOTSTRAPPER (ENTRY LAYER):\n"
             "- Launch.bat (Windows) & Launch.sh (macOS/Linux): Detect Python 3.10+, offer automatic install (winget/brew/apt/dnf/pacman), and launch manager.py.\n"
             "- manager.py: Permanent Bootstrapper & Control Center (tkinter GUI + automatic CLI fallback). Dynamically reads runtime version from manifest.json, builds the isolated .venv, auto-hydrates missing runtime files on first boot, and pulls SHA-256-verified GitHub OTA updates without overwriting your frozen bootstrapper or personal data.\n"
@@ -648,6 +648,25 @@ MANUAL_SECTIONS_EN = [
         ),
         "tip": "Press Ctrl+Shift+L anytime Strongbox is unlocked to trigger instant Panic Lock (zeros RAM keys & seals all vaults immediately)."
     },
+{
+        "id": "ether_v10",
+        "badge": "ETHER v10.0.0",
+        "title": "14. v10.0.0 Ether: ArVOS Kernel, Policy Engine, Multi-Host Explorer 2.0, World Pulse OSINT & Custom WMW Fork SDK",
+        "subtitle": "AVS (Board) · ArVOS (OS Stage) · Windshield (WMW Frontend) — built for 4B-12B local models and effortless MIT forks.",
+        "svg": SVG_COMPASS_ECOSYSTEM,
+        "paragraphs": [
+            "ArVOS (avs/kernel.py) replaces verbose tool dumps with a ~250-token post-prefix KV-safe Dashboard, 7 shallow driver branches (files, cloud, search, memory, manager, media, system), on-demand toolbox.help(branch), and 1-line surgical self-repair hints.",
+            "avs/policy.py enforces deterministic permission profiles (chill, balanced, fortress, custom_experimental), unconditional secret denylists, canonical path jails, SSRF protection, and S1 -> S2 compositional exfiltration taint tracking across both native calls and the quarantined avs/legacy_compat.py door.",
+            "Explorer 2.0 (avs/file_hosts.py) adds 11 file hosting providers (Gofile, Litterbox, Pixeldrain, storage.to, Filebin, BuzzHeavier, Catbox, tmpfiles, 1Fichier, pure-stdlib SigV4 S3, and RFC 4918 WebDAV) backed by Strongbox-sealed stock_vault/file_hosts.db and checkpointed job_queue.py streaming transfers.",
+            "World Pulse (avs/world_feeds.py + avs/ui/world_pulse.js) adds a 0%-idle-CPU 2D Leaflet + optional 3D Globe public OSINT view (USGS Quakes, CelesTrak Satellites, adsb.fi Flights, GDELT 2.0 Events, Open-Meteo Weather) with Telegram /world parity and full source-owner credits.",
+            "Forking under MIT takes 60 seconds: edit avs/project_meta.py (GITHUB_REPO, SUPPORT_EMAIL, UI_SHELL, BUG_REPORT_RELAY_URL), drop a custom frontend in custom_ui/<name>/ using arvos_client.js, or extend ArVOS via kernel.register_branch()."
+        ],
+        "bullets": [
+            "Dual-Model Local Pairing: NVIDIA Nemotron-3.5-Bolt-E4B (temp 1.0, top_p 0.95) for tools & scripts + Google Gemma 4 E4B / Uncensored for general chat & roleplay.",
+            "SillyTavern-Style Browser Launch: Opens your predefined default browser at localhost with prominent Phone / LAN Wi-Fi access and isolated Telegram sessions.",
+            "Opt-In Bug Reporter: Secret-scrubbed AVS-TKT-* reports with category picker, mailto:, pre-filled GitHub Issue, optional BYOK SMTP, and deploy/bug_report_worker.js."
+        ],
+    },
 ]
 
 MANUAL_SECTIONS_ES = [
@@ -658,7 +677,7 @@ MANUAL_SECTIONS_ES = [
         "summary": "Cómo se conectan el lanzador permanente de 3 archivos, el runtime modular avs/ y tus bóvedas locales portables.",
         "svg": SVG_ARCHITECTURE,
         "body": (
-            "AetherVault Studio v9.1.0 Compass es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
+            "AetherVault Studio v10.0.0 Ether (ArVOS + Windshield) es una estación de trabajo 100% portable y sin rastros de IA local, Python Workbench, puente AT Protocol y telemetría de hardware.\n"
             "BOOTSTRAPPER DE 3 ARCHIVOS (CAPA DE ENTRADA CONGELADA):\n"
             "- Launch.bat (Windows) y Launch.sh (macOS/Linux): Detectan Python 3.10+, ofrecen instalación automática y ejecutan manager.py.\n"
             "- manager.py: Centro de Control permanente (GUI tkinter + modo CLI automático). Lee la versión del runtime desde manifest.json, arma el entorno aislado .venv, auto-hidrata archivos faltantes al arrancar y descarga actualizaciones OTA verificadas con SHA-256 sin pisar tus datos personales.\n"
@@ -939,6 +958,25 @@ MANUAL_SECTIONS_ES = [
         ),
         "tip": "Presioná Ctrl+Shift+L cuando Strongbox esté desbloqueado para activar el Bloqueo de Pánico instantáneo."
     },
+{
+        "id": "ether_v10",
+        "badge": "ETHER v10.0.0",
+        "title": "14. v10.0.0 Ether: Kernel ArVOS, Motor de Políticas, Explorer 2.0 Multi-Host, World Pulse OSINT y SDK WMW",
+        "subtitle": "AVS (Placa Base) · ArVOS (Escenario OS) · Windshield (Frontend WMW) — diseñado para modelos locales 4B-12B y forks MIT sin fricción.",
+        "svg": SVG_COMPASS_ECOSYSTEM,
+        "paragraphs": [
+            "ArVOS (avs/kernel.py) inyecta un Dashboard compacto de ~250 tokens compatible con caché KV, 7 ramas claras (files, cloud, search, memory, manager, media, system), ayuda progresiva toolbox.help() y sugerencias quirúrgicas de autocorrección en 1 línea.",
+            "avs/policy.py aplica perfiles deterministas (chill, balanced, fortress, custom_experimental), lista negra de secretos, jaula de rutas, protección SSRF y bloqueo composicional S1 -> S2.",
+            "Explorer 2.0 (avs/file_hosts.py) integra 11 proveedores (Gofile, Litterbox, Pixeldrain, storage.to, Filebin, BuzzHeavier, Catbox, tmpfiles, 1Fichier, S3 SigV4 y WebDAV) con sellado Strongbox en stock_vault/file_hosts.db.",
+            "World Pulse (avs/world_feeds.py) ofrece telemetría pública OSINT con 0% CPU en reposo (USGS, CelesTrak, adsb.fi, GDELT 2.0, Open-Meteo), mapa 2D Leaflet + Globo 3D y comando /world en Telegram.",
+            "Fork en 60 segundos bajo MIT: edita avs/project_meta.py, crea tu propio WMW en custom_ui/<nombre>/ con arvos_client.js o registra ramas nuevas con kernel.register_branch()."
+        ],
+        "bullets": [
+            "Doble Modelo Local: NVIDIA Nemotron-3.5-Bolt-E4B para herramientas y scripts + Google Gemma 4 E4B / Uncensored para chat y roleplay.",
+            "Inicio directo en tu navegador predeterminado con enlace LAN visible para tu teléfono y aislamiento estricto de sesiones de Telegram.",
+            "Reportador de errores opt-in con limpieza total de secretos (AVS-TKT-*), GitHub Issues prellenados y Worker de Cloudflare opcional."
+        ],
+    },
 ]
 
 
@@ -947,7 +985,7 @@ def get_manual_sections(lang: str = "en") -> list[dict]:
     return MANUAL_SECTIONS_ES if code == "es" else MANUAL_SECTIONS_EN
 
 
-def generate_manual_pdf(output_path, *, version: str = "9.1.0", codename: str = "Compass", lang: str = "en"):
+def generate_manual_pdf(output_path, *, version: str = "10.0.0", codename: str = "Ether", lang: str = "en"):
     """
     Generates a clean, printable `AetherVault_Studio_Manual.pdf` directly from `MANUAL_SECTIONS_*`
     using ReportLab so the downloadable PDF and in-app Visual Manual stay 100% synchronized.
@@ -1007,7 +1045,7 @@ def generate_manual_pdf(output_path, *, version: str = "9.1.0", codename: str = 
     def _pdf_3layer_diagram():
         d = Drawing(490, 128)
         d.add(Rect(0, 0, 490, 128, rx=8, ry=8, fillColor=colors.HexColor("#0f172a"), strokeColor=colors.HexColor("#334155"), strokeWidth=1))
-        d.add(String(12, 113, "AETHERVAULT STUDIO v9.1.0 COMPASS :: 3-FILE TO FULL STUDIO ARCHITECTURE", fontName="Helvetica-Bold", fontSize=8.5, fillColor=colors.HexColor("#7dd3fc")))
+        d.add(String(12, 113, "AETHERVAULT STUDIO v10.0.0 ETHER (ArVOS) :: 3-FILE TO FULL STUDIO ARCHITECTURE", fontName="Helvetica-Bold", fontSize=8.5, fillColor=colors.HexColor("#7dd3fc")))
         boxes = [
             (10, 14, 142, 90, "#7c3aed", "1. 3-FILE BOOTSTRAPPER", ["Launch.bat / Launch.sh", "manager.py (GUI + CLI)", "requirements.lock.txt", "Auto-hydrates via manifest"]),
             (174, 14, 152, 90, "#0284c7", "2. MODULAR RUNTIME", ["assistant_server.py", "avs/routers/ (7 routers)", "avs/ui/ (13 JS/CSS)", "rpc_contracts (70 RPCs)"]),
@@ -1027,7 +1065,7 @@ def generate_manual_pdf(output_path, *, version: str = "9.1.0", codename: str = 
     def _pdf_compass_diagram():
         d = Drawing(490, 132)
         d.add(Rect(0, 0, 490, 132, rx=8, ry=8, fillColor=colors.HexColor("#0b1120"), strokeColor=colors.HexColor("#475569"), strokeWidth=1))
-        d.add(String(12, 117, "v9.1.0 COMPASS :: FOUR ECOSYSTEM PILLARS + SINGLE-SOURCE FOUNDATION", fontName="Helvetica-Bold", fontSize=8.5, fillColor=colors.HexColor("#bae6fd")))
+        d.add(String(12, 117, "v10.0.0 ETHER :: ArVOS KERNEL, EXPLORER 2.0 & WORLD PULSE + SINGLE-SOURCE FOUNDATION", fontName="Helvetica-Bold", fontSize=8.5, fillColor=colors.HexColor("#bae6fd")))
         cols = [
             (10, "#0891b2", "MCP 2026-07-28", ["HTTP + stdio Gate", "SHA-256 Tool Pins", "SSRF + OAuth 2.1", "Panic Ctrl+Shift+L"]),
             (130, "#059669", "WORKSPACES", ["Isolated RAG DBs", "0 Cross-WS Leaks", "Bundled Presets", "Strongbox Sealed"]),

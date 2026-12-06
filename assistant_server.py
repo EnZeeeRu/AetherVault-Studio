@@ -138,8 +138,8 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "9.1.0"
-APP_CODENAME = "Compass"
+APP_VERSION = "10.0.0"
+APP_CODENAME = "Ether"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
 from avs import toolbox as avs_toolbox
@@ -186,6 +186,12 @@ from avs import workspace_rag as avs_workspace_rag
 from avs import conversation_tree as avs_conv_tree
 from avs import job_queue as avs_job_queue
 from avs import routers as avs_routers
+from avs import kernel as avs_kernel
+from avs import policy as avs_policy
+from avs import legacy_compat as avs_legacy_compat
+from avs import file_hosts as avs_file_hosts
+from avs import world_feeds as avs_world_feeds
+from avs import project_meta as avs_project_meta
 WARM_STANDBY_PRELOADER = avs_vram_guard.WarmStandbyPreloader()
 import signal
 RACK_ENV = avs_rack.get_env_overrides()
@@ -529,7 +535,11 @@ DEFAULT_CONFIG = {
         "brave_api_key": ""
     },
     "active_workspace": "default",
-    "active_preset": "",
+    "active_preset": "everyday_companion",
+    "policy_profile": "balanced",
+    "experimental_custom": False,
+    "policy_custom_overrides": {},
+    "allowed_branches": [],
     "allowed_tools_scope": [],
     "kv_cache_q8": False,
     "flash_attn": False,
@@ -596,13 +606,22 @@ MCP_BRIDGE = avs_mcp_bridge.MCPClientBridge(
     extra_secrets_provider=_iter_active_vault_secrets,
     audit_error_fn=record_unified_error,
 )
-WORKSPACE_RAG = avs_workspace_rag.WorkspaceRAGManager(BASE_DIR)
+WORKSPACE_RAG = avs_workspace_rag.WorkspaceRAGManager(BASE_DIR, code_dir=CODE_DIR)
+WORLD_FEEDS = avs_world_feeds.WorldFeedsManager(
+    offline_mode_provider=lambda: bool(STATE.get('offline_mode', False)),
+)
+FILE_HOSTS = avs_file_hosts.FileHostsManager(
+    BASE_DIR,
+    api_vault_loader=lambda: load_api_vault(),
+    api_vault_saver=lambda d: save_api_vault(d),
+)
 JOB_QUEUE = avs_job_queue.BackgroundJobEngine(
     BASE_DIR,
     rag_manager=WORKSPACE_RAG,
     vt_api_key_provider=lambda: str(_read_service_secrets_from_vault().get('virustotal_api_key') or '').strip(),
     offline_mode_provider=lambda: bool(STATE.get('offline_mode', False)),
     audit_error_fn=record_unified_error,
+    file_hosts_manager=FILE_HOSTS,
 )
 
 def _read_service_secrets_from_vault() -> dict:
@@ -832,16 +851,22 @@ STATE = {
 
 MODEL_BAG = [
     {
-        "name": "⚡ NVIDIA Nemotron-3.5-Bolt-E4B (6.18GB GGUF / ~4GB VRAM — Gemma 4 Agent & RP Beast)",
+        "name": "⚡ NVIDIA Nemotron-3.5-Bolt-E4B (6.18GB GGUF / ~4GB VRAM — Tools & Scripts Winner)",
         "repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
         "file": "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf",
         "license": "OpenMDW-1.1 / Apache-2.0 (NVIDIA Gemma-4-E4B Post-Train)"
     },
     {
-        "name": "⭐ Gemma-4-E4B-it Unsloth GGUF (~5.0GB - DEFAULT Offline Brain & Tool Master)",
+        "name": "⭐ Gemma-4-E4B-it Unsloth GGUF (~5.0GB - DEFAULT General Assistant & Chat)",
         "repo": "unsloth/gemma-4-E4B-it-GGUF",
         "file": "gemma-4-E4B-it-Q4_K_M.gguf",
         "license": "Apache-2.0 (Google DeepMind Gemma 4)"
+    },
+    {
+        "name": "🎭 Gemma-4-E4B Uncensored (HauhauCS Aggressive Q4_K_P — Roleplay & Lore Specialist)",
+        "repo": "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive",
+        "file": "Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P.gguf",
+        "license": "Apache-2.0 (Community Uncensored Gemma 4 E4B Fine-Tune)"
     },
     {
         "name": "Gemma-4-E2B-it Unsloth GGUF (~3.2GB - Fast Edge Gemma 4)",
@@ -2078,6 +2103,14 @@ def workspace_ingest(doc_name, content, workspace_id=''): return _rpc('workspace
 def vram_preflight(model_name='', n_ctx=0, kv_quant=''): return _rpc('vram_preflight', {'model_name': str(model_name or ''), 'n_ctx': int(n_ctx or 0), 'kv_quant': str(kv_quant or '')})
 def job_queue_status(job_id=''): return _rpc('job_queue_status', {'job_id': str(job_id or '')})
 def chat_tree(session_id='session_main'): return _rpc('chat_tree', {'session_id': str(session_id or 'session_main')})
+def cloud_roots(): return _rpc('cloud_roots', {})
+def cloud_hosts(): return _rpc('cloud_hosts', {})
+def cloud_share(path, host='auto', expire='24h', password='', guest=False): return _rpc_long('cloud_share', {'path': str(path or ''), 'host': str(host or 'auto'), 'expire': str(expire or '24h'), 'password': str(password or ''), 'guest': bool(guest)}, timeout=180)
+def cloud_drops(status='active'): return _rpc('cloud_drops', {'status': str(status or 'active')})
+def cloud_browse(host, folder_id='', query=''): return _rpc('cloud_browse', {'host': str(host or ''), 'folder_id': str(folder_id or ''), 'query': str(query or '')})
+def cloud_pull(host, item_id, dest_root='vault_files', url=''): return _rpc_long('cloud_pull', {'host': str(host or ''), 'item_id': str(item_id or ''), 'dest_root': str(dest_root or 'vault_files'), 'url': str(url or '')}, timeout=180)
+def cloud_delete_drop(drop_id, remote=True): return _rpc('cloud_delete_drop', {'drop_id': str(drop_id or ''), 'remote': bool(remote)})
+def world_briefing(lat=None, lon=None, radius_km=250, layers=None, query=''): return _rpc('world_briefing', {'lat': lat, 'lon': lon, 'radius_km': float(radius_km or 250), 'layers': layers, 'query': str(query or '')})
 """
 
 if not getattr(avs_workbench.write_dynamic_vault_shim, "_aries_wrapped", False):
@@ -2450,6 +2483,22 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
         return {"ok": True, "result": _LiveInProcessVault().job_queue_status(str(args.get("job_id") or ""))}
     elif act == "chat_tree":
         return {"ok": True, "result": _LiveInProcessVault().chat_tree(str(args.get("session_id") or "session_main"))}
+    elif act == "cloud_roots":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_roots()}
+    elif act == "cloud_hosts":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_hosts()}
+    elif act == "cloud_share":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_share(str(args.get("path") or ""), host=str(args.get("host") or "auto"), expire=str(args.get("expire") or "24h"), password=str(args.get("password") or ""), guest=bool(args.get("guest", False)))}
+    elif act == "cloud_drops":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_drops(status=str(args.get("status") or "active"))}
+    elif act == "cloud_browse":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_browse(str(args.get("host") or ""), folder_id=str(args.get("folder_id") or ""), query=str(args.get("query") or ""))}
+    elif act == "cloud_pull":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_pull(str(args.get("host") or ""), str(args.get("item_id") or ""), dest_root=str(args.get("dest_root") or "vault_files"), url=str(args.get("url") or ""))}
+    elif act == "cloud_delete_drop":
+        return {"ok": True, "result": _LiveInProcessVault().cloud_delete_drop(str(args.get("drop_id") or ""), remote=bool(args.get("remote", True)))}
+    elif act == "world_briefing":
+        return {"ok": True, "result": _LiveInProcessVault().world_briefing(lat=args.get("lat"), lon=args.get("lon"), radius_km=float(args.get("radius_km") or 250.0), layers=args.get("layers"), query=str(args.get("query") or ""))}
     return {"ok": False, "error": f"Unknown vault action: {act}"}
 
 
@@ -3830,7 +3879,7 @@ def manage_chat_sessions(action: str, session_id: str = "", title: str = "", que
         with get_db() as conn:
             c = conn.cursor()
             if not session_id:
-                c.execute("SELECT id FROM chat_sessions ORDER BY updated_at DESC LIMIT 1")
+                c.execute("SELECT id FROM chat_sessions WHERE id NOT LIKE 'telegram_%' AND id NOT LIKE 'bsky_%' ORDER BY updated_at DESC LIMIT 1")
                 r = c.fetchone()
                 session_id = r["id"] if r else "session_main"
             c.execute("UPDATE chat_sessions SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (new_t, session_id))
@@ -3897,7 +3946,7 @@ def manage_pc_filesystem(action: str, path: str = "", dest: str = "") -> str:
         return f"Filesystem '{act}' error: {e}"
 
 WORKBENCH_HELP_TOPICS = {
-    "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.youtube('query', private=True) | vault.docs('topic') | vault.api_probe('https://api...') -> Live web search, article reader, YouTube & HTTP API probing.",
+    "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.youtube('query', private=True) | vault.docs('topic') | vault.api_probe('https://api...') | vault.world_briefing(lat=None, lon=None, radius_km=250) -> Live web search, article reader, YouTube, HTTP API probing & World Pulse OSINT.",
     "weather": "vault.weather() -> Live Open-Meteo weather & 2-day forecast for user's saved card/pin (or pass 'City, Country').",
     "spotify": "vault.spotify('current_track'|'playlists'|'play_playlist'|'play_album'|'liked'|'play_liked'|'play'|'pause'|'next'|'prev', 'query')",
     "files": "vault.files('steam'|'C:/path'|'keyword') | vault.read_file('path') | vault.chunk_read('path', chunk_index=0, chunk_size=10000) | vault.write_file('Desktop/a.txt', 'text') | vault.write_desktop('a.txt', 'text') | vault.make_dir('dir') | vault.move_file(src, dst) | vault.delete_file(path)",
@@ -3913,7 +3962,7 @@ WORKBENCH_HELP_TOPICS = {
     "sandbox": "vault.sandbox_run(code, timeout=8) | vault.sandbox_analyze(path_or_code, virustotal=False) | vault.run_isolated(code, timeout=15) | vault.shield_scan(path) -> Contained behavioral sandbox, isolated subprocess runner & Script Shield.",
     "modding": "vault.aocc(section='') | vault.create_tool(name, code, test_code='') | vault.reload_tools() | vault.themes() | vault.create_theme(name, colors, custom_css='') | vault.modes() | vault.create_mode(name, ...) | vault.modpack_export(name, tools, themes, modes)",
     "plugins": "vault.toolbox.search('kw') | vault.toolbox.schema('name') (includes on-demand ai_instructions & examples!) | vault.call_tool('name', {args}) | vault.plugins() | vault.plugin_config('name') | vault.complete(prompt, system='', max_tokens=256) | vault.emit_step('msg') | vault.stop_requested() | vault.brain_is_parallel_safe()",
-    "cloud": "vault.cloud_sync('pull'|'push') | vault.pull_url_to_lore('https://...', subfolder='cloud') | vault.hf_inspect('org/repo') -> Cloud lore sync & Hugging Face GGUF repo inspection.",
+    "cloud": "vault.cloud_sync('pull'|'push') | vault.pull_url_to_lore('https://...', subfolder='cloud') | vault.hf_inspect('org/repo') | vault.cloud_roots() | vault.cloud_hosts() | vault.cloud_share(path, host='auto', expire='24h') | vault.cloud_drops() | vault.cloud_browse(host) | vault.cloud_pull(host, item_id) | vault.cloud_delete_drop(drop_id) -> Cloud lore sync, HF inspect & ArVOS multi-host sharing/mounts.",
     "security": "vault.strongbox_status() | vault.strongbox_lock() | vault.transparency() | vault.xray() | vault.propose_core_fix(file, old, new, reason) -> Strongbox, Zero-Telemetry audit, X-Ray inspector & Anti-Ouroboros staged self-heal.",
     "diagnostics": "vault.errors(keyword='', tail_lines=40) | vault.debug_log(keyword='', tail_lines=40) | vault.report_error(source, msg, code='ERR-19') | vault.inspect(target) | vault.retrieve('ref_id', query='') | vault.crusher_stats() | vault.job_status(job_id='')",
     "gauntlet": "vault.test_all(include_active=False) | vault.test_step('tool_name')",
@@ -4679,6 +4728,54 @@ class _LiveInProcessVault:
     def chat_tree(self, session_id: str = "session_main"):
         return avs_conv_tree.get_conversation_tree(DB_PATH, str(session_id or "session_main"))
 
+    def cloud_roots(self):
+        return {
+            "local_roots": _get_effective_cloud_roots(is_local_client=True),
+            "remote_mounts": FILE_HOSTS.list_mounts(),
+        }
+
+    def cloud_hosts(self):
+        return FILE_HOSTS.list_hosts()
+
+    def cloud_share(self, path: str, host: str = "auto", expire: str = "24h", password: str = "", guest: bool = False):
+        if bool(STATE.get("offline_mode", False)):
+            return {"ok": False, "error": "Offline Mode is active — outbound sharing is disabled."}
+        p_str = str(path or "").strip()
+        if not p_str:
+            return {"ok": False, "error": "Provide a local file path to share."}
+        cand = Path(p_str)
+        if not cand.is_absolute():
+            cand = (BASE_DIR / cand).resolve()
+        return FILE_HOSTS.upload_file(cand, host_id=str(host or "auto"), expire=str(expire or "24h"), password=str(password or ""), guest=bool(guest))
+
+    def cloud_drops(self, status: str = "active"):
+        return FILE_HOSTS.list_drops(status=str(status or "active"))
+
+    def cloud_browse(self, host: str, folder_id: str = "", query: str = ""):
+        if bool(STATE.get("offline_mode", False)):
+            return {"ok": False, "error": "Offline Mode is active."}
+        return FILE_HOSTS.browse_mount(str(host or ""), folder_id=str(folder_id or ""), query=str(query or ""))
+
+    def cloud_pull(self, host: str, item_id: str, dest_root: str = "vault_files", url: str = ""):
+        if bool(STATE.get("offline_mode", False)):
+            return {"ok": False, "error": "Offline Mode is active."}
+        target_url = str(url or (item_id if str(item_id).startswith(("http://", "https://")) else "")).strip()
+        if not target_url:
+            return {"ok": False, "error": "Provide a direct URL or remote item URL to pull."}
+        fname = Path(str(item_id or "pulled_file.bin").split("?")[0]).name or "pulled_file.bin"
+        dest_p = (BASE_DIR / str(dest_root or "vault_files") / fname).resolve()
+        return FILE_HOSTS.download_to_local(target_url, dest_p, host_id=str(host or ""))
+
+    def cloud_delete_drop(self, drop_id: str, remote: bool = True):
+        return FILE_HOSTS.delete_drop(str(drop_id or ""), remote=bool(remote))
+
+    def world_briefing(self, lat=None, lon=None, radius_km: float = 250.0, layers=None, query: str = ""):
+        if lat is None or lon is None:
+            card = load_user_profile_card()
+            if card.get("latitude") is not None and card.get("longitude") is not None:
+                lat, lon = float(card["latitude"]), float(card["longitude"])
+        return WORLD_FEEDS.build_regional_briefing(lat=lat, lon=lon, radius_km=float(radius_km or 250.0), layers=layers, query=str(query or ""))
+
 def execute_workbench_code(code_str: str) -> dict:
     """
     Hardened In-Process Python Workbench (v4.16):
@@ -4719,8 +4816,17 @@ def execute_workbench_code(code_str: str) -> dict:
     # Refresh live helpers & stdlib modules in the persistent in-process namespace
     ns_backup = dict(WORKBENCH_PERSISTENT_NS)
     WORKBENCH_PERSISTENT_NS.setdefault("__builtins__", __builtins__)
+    _live_v = _LiveInProcessVault()
+    _turn_pol = build_turn_policy_engine(str(STATE.get("last_user_msg") or ""))
+    _ab_cfg = WORKSPACE_CFG.get("allowed_branches")
+    _arvos_tb = avs_kernel.build_live_toolbox(
+        backend=_live_v,
+        policy_gate=_turn_pol.evaluate,
+        allowed_branches=(list(_ab_cfg) if isinstance(_ab_cfg, list) and _ab_cfg else None),
+    )
     WORKBENCH_PERSISTENT_NS.update({
-        "vault": _LiveInProcessVault(),
+        "vault": _live_v,
+        "toolbox": _arvos_tb,
         "os": os, "re": re, "json": json, "math": math, "time": time, "csv": csv,
         "glob": glob, "random": random, "shutil": shutil, "socket": socket,
         "platform": platform, "difflib": difflib, "datetime": datetime,
@@ -5326,6 +5432,55 @@ def _resolve_active_preset_samplers(
         except Exception:
             pass
     return out
+
+
+def build_arvos_dashboard_for_turn(user_prompt: str = "") -> str:
+    """Builds the ~250-token live ArVOS Dashboard header injected *after* the static KV Core prefix."""
+    active_pid = str(WORKSPACE_CFG.get("active_preset") or "everyday_companion").strip()
+    preset_obj = WORKSPACE_RAG.get_preset(active_pid) if active_pid else None
+    preset_label = str((preset_obj or {}).get("name") or active_pid or "Everyday Companion")
+    allowed_b = WORKSPACE_CFG.get("allowed_branches")
+    eff_branches = list(allowed_b) if isinstance(allowed_b, list) and allowed_b else None
+    try:
+        roots = [str(r.get("id") or r.get("label") or "vault_files") for r in _get_effective_cloud_roots(is_local_client=True)[:4]]
+    except Exception:
+        roots = ["vault_files", "knowledge"]
+    try:
+        jobs_list = JOB_QUEUE.list_jobs(status="running", limit=20)
+        active_jobs_cnt = len(jobs_list) if isinstance(jobs_list, list) else 0
+    except Exception:
+        active_jobs_cnt = 0
+    return avs_kernel.build_dashboard(
+        preset_name=preset_label,
+        policy_profile=str(WORKSPACE_CFG.get("policy_profile") or "balanced"),
+        workspace_id=str(WORKSPACE_CFG.get("active_workspace") or "default"),
+        workspace_mode=str(WORKSPACE_CFG.get("workspace_mode") or "assistant"),
+        trust_tier=str(WORKSPACE_CFG.get("workbench_trust") or "safe_auto"),
+        active_model=str(STATE.get("current_model") or WORKSPACE_CFG.get("last_loaded_model") or "standby"),
+        explorer_roots=roots,
+        cloud_hosts_summary=[
+            f"{h['name']}:{h['tier'].title()}" for h in FILE_HOSTS.list_hosts()
+            if h.get("connected") or h["id"] in ("gofile", "litterbox")
+        ][:4],
+        active_jobs_count=active_jobs_cnt,
+        allowed_branches=eff_branches,
+        experimental_custom=bool(WORKSPACE_CFG.get("experimental_custom", False)),
+    )
+
+
+def build_turn_policy_engine(user_prompt: str = "") -> avs_policy.PolicyEngine:
+    """Constructs a deterministic ArVOS PolicyEngine for the current turn."""
+    try:
+        roots = [Path(str(r.get("path"))) for r in _get_effective_cloud_roots(is_local_client=True) if r.get("path")]
+    except Exception:
+        roots = [BASE_DIR]
+    return avs_policy.PolicyEngine(
+        profile=str(WORKSPACE_CFG.get("policy_profile") or "balanced"),
+        trust_tier=str(WORKSPACE_CFG.get("workbench_trust") or "safe_auto"),
+        allowed_roots=roots,
+        user_prompt=user_prompt,
+        custom_overrides=WORKSPACE_CFG.get("policy_custom_overrides") if isinstance(WORKSPACE_CFG.get("policy_custom_overrides"), dict) else None,
+    )
 
 
 def _get_approved_mcp_tool_schemas() -> list:
@@ -8725,6 +8880,43 @@ def _tg_register_bot_commands(token: str):
     if res.get("ok"):
         _TG_REGISTERED_TOKENS.add(token)
 
+def _tg_send_or_share_large_file(token: str, chat_id: str, file_path: Path, caption: str = "") -> dict:
+    """
+    Sends a local file to Telegram directly if <= 48 MB; otherwise automatically uploads
+    via ArVOS FileHostsManager (Gofile/Litterbox) and delivers the share link to bypass
+    Telegram's hard 50 MB Bot API upload ceiling cleanly.
+    """
+    fp = Path(file_path).resolve()
+    if not fp.is_file():
+        return {"ok": False, "error": f"File not found: {fp.name}"}
+    blocked, b_rsn = avs_policy.is_secret_path(str(fp), outbound=True)
+    if blocked:
+        return {"ok": False, "blocked": True, "error": b_rsn}
+    fsize = fp.stat().st_size
+    if fsize <= 48 * 1024 * 1024:
+        try:
+            with fp.open("rb") as fh:
+                r = requests.post(
+                    f"https://api.telegram.org/bot{token}/sendDocument",
+                    data={"chat_id": chat_id, "caption": caption[:900]},
+                    files={"document": fh},
+                    timeout=60,
+                )
+            return {"ok": r.status_code == 200, "mode": "telegram_direct", "status_code": r.status_code}
+        except Exception as exc:
+            return {"ok": False, "error": avs_error_hub.scrub_secrets(str(exc))}
+    # > 48 MB: route through ArVOS multi-host ephemeral share!
+    up = FILE_HOSTS.upload_file(fp, host_id="auto", expire="24h")
+    if up.get("ok") and up.get("share_url"):
+        msg = f"📦 {caption or fp.name} ({round(fsize / (1024 * 1024), 1)} MB — exceeds Telegram 50 MB cap)\n☁️ {up['host_name']} Share Link (24h): {up['share_url']}"
+        try:
+            requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json={"chat_id": chat_id, "text": msg}, timeout=15)
+        except Exception:
+            pass
+        return {"ok": True, "mode": "file_host_overflow", "share_url": up["share_url"], "host_id": up["host_id"]}
+    return {"ok": False, "error": up.get("error") or "Large file share fallback failed."}
+
+
 def _tg_send_media(token: str, chat_id: str, img_url: str = None, audio_url: str = None):
     if img_url:
         img_path = GEN_IMG_DIR / Path(img_url).name
@@ -9411,6 +9603,20 @@ def telegram_polling_worker():
                             _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ Failed to send file: {sd_err}"}, timeout=10)
                     continue
 
+                if low_t == "/world" or low_t.startswith("/world "):
+                    _w_arg = text.split(None, 1)[1].strip() if " " in text else ""
+                    _w_rad = 250.0
+                    _w_q = ""
+                    if _w_arg.isdigit():
+                        _w_rad = max(50.0, min(500.0, float(_w_arg)))
+                    elif _w_arg:
+                        _w_q = _w_arg
+                    _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": "🌍 Gathering World Pulse public OSINT briefing..."}, timeout=8)
+                    _wb_res = _LiveInProcessVault().world_briefing(radius_km=_w_rad, query=_w_q)
+                    _wb_txt = str((_wb_res or {}).get("summary") or (_wb_res or {}).get("error") or "World Pulse unavailable.")
+                    _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": _wb_txt[:3900]}, timeout=15)
+                    continue
+
                 if low_t == "/sync" or low_t.startswith("/sync "):
                     dir_arg = text.split(None, 1)[1].strip().lower() if " " in text else "pull"
                     _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"☁️ Running Cloud Lore Vault sync ({dir_arg})..."}, timeout=8)
@@ -9874,7 +10080,7 @@ async def lan_guard(request: Request, call_next):
                 "/api/strongbox/status", "/api/strongbox/login", "/api/strongbox/recover",
                 "/api/strongbox/inspect_vault",
             }
-            _is_open = (_p_req in _sb_open_paths) or _p_req.startswith("/avs_ui/") or _p_req.startswith("/static/")
+            _is_open = (_p_req in _sb_open_paths) or _p_req in ("/windshield", "/api/ui/shells") or _p_req.startswith("/avs_ui/") or _p_req.startswith("/custom_ui/") or _p_req.startswith("/static/")
             if not _is_open:
                 _sb_tok = request.cookies.get("avs_strongbox_session") or request.headers.get("x-avs-strongbox") or ""
                 if not STRONGBOX.verify_session_token(_sb_tok):
@@ -12325,6 +12531,7 @@ def export_workspace_zip(include_keys: int = 0, scope: str = "full"):
             DB_PATH,
             BASE_DIR / "stock_vault" / "job_queue.db",
             BASE_DIR / "stock_vault" / "vt_cache.db",
+            BASE_DIR / "stock_vault" / "file_hosts.db",
         ]
         _ws_root_exp = BASE_DIR / "workspaces"
         if _ws_root_exp.exists() and _ws_root_exp.is_dir():
@@ -12344,6 +12551,7 @@ def export_workspace_zip(include_keys: int = 0, scope: str = "full"):
             "stock_vault/script_trust.json",
             "stock_vault/job_queue.db",
             "stock_vault/vt_cache.db",
+            "stock_vault/file_hosts.db",
         )
         _sc = str(scope or "full").strip().lower()
         if _sc == "mods":
@@ -13734,6 +13942,12 @@ async def chat_stream(request: Request, payload: dict):
                     dynamic_turn_context = f"{dynamic_turn_context}\n{_h_pre['extra_context']}".strip()
             except Exception:
                 pass
+            try:
+                _arvos_dash = build_arvos_dashboard_for_turn(user_msg)
+                STATE["last_debug"]["arvos_dashboard"] = _arvos_dash
+                dynamic_turn_context = f"{_arvos_dash}\n\n{dynamic_turn_context}".strip()
+            except Exception:
+                pass
             pc_anchor = build_pc_reality_anchor()
             if is_operator:
                 static_sys_prompt = build_assistant_workbench_system_prompt(ai_name, user_name, mem_context)
@@ -14529,7 +14743,7 @@ def sync_pseudo_memory_and_index():
                     "summary": (r["summary"] or "")[:120]
                 })
 
-            c.execute("SELECT id, title, updated_at FROM chat_sessions ORDER BY updated_at DESC LIMIT 8")
+            c.execute("SELECT id, title, updated_at FROM chat_sessions WHERE id NOT LIKE 'telegram_%' AND id NOT LIKE 'bsky_%' ORDER BY updated_at DESC LIMIT 8")
             sessions = c.fetchall()
             chat_recaps = []
             for s in sessions:
@@ -15881,6 +16095,12 @@ def api_capabilities_summary():
         "ok": True,
         "version": APP_VERSION,
         "codename": APP_CODENAME,
+        "os_name": avs_kernel.OS_NAME,
+        "ui_name": avs_kernel.UI_NAME,
+        "arvos_branches": avs_kernel.list_branch_names(),
+        "active_preset": str(WORKSPACE_CFG.get("active_preset") or "everyday_companion"),
+        "policy_profile": str(WORKSPACE_CFG.get("policy_profile") or "balanced"),
+        "experimental_custom": bool(WORKSPACE_CFG.get("experimental_custom", False)),
         "workbench_help_topics": sorted(WORKBENCH_HELP_TOPICS.keys()),
         "workbench_help_topic_count": len(WORKBENCH_HELP_TOPICS),
         "enabled_plugin_tools": enabled_tools,
@@ -16340,14 +16560,95 @@ def api_safe_save_and_shutdown():
         "message": "All memories, configs, and chat logs saved! Local .temp_cache folder deleted and server shut down safely."
     }
 
+def _render_ui_html_with_boot_token(html_path: Path) -> HTMLResponse:
+    html_src = html_path.read_text(encoding="utf-8", errors="ignore")
+    meta_tag = f'<meta name="avs-token" content="{avs_security.BOOT_SESSION_TOKEN}">'
+    if "</head>" in html_src:
+        html_src = html_src.replace("</head>", f"{meta_tag}\n</head>", 1)
+    return HTMLResponse(html_src)
+
+
+def _resolve_custom_ui_root() -> Path:
+    cand = BASE_DIR / "custom_ui"
+    if cand.is_dir():
+        return cand
+    return CODE_DIR / "custom_ui"
+
+
+@app.get("/api/ui/shells")
+def api_list_ui_shells(include_templates: bool = False):
+    active = avs_project_meta.get_ui_shell()
+    shells = [{
+        "id": "windshield",
+        "name": avs_project_meta.UI_FULL_NAME,
+        "source": "stock",
+        "active": active == "windshield",
+        "url": "/windshield",
+    }]
+    croot = _resolve_custom_ui_root()
+    if croot.is_dir():
+        for d in sorted(croot.iterdir()):
+            if not d.is_dir():
+                continue
+            if d.name.startswith("_") and not include_templates:
+                continue
+            idx_p = d / "index.html"
+            if not idx_p.is_file():
+                continue
+            meta_j = {}
+            wmw_p = d / "wmw.json"
+            if wmw_p.is_file():
+                try:
+                    meta_j = json.loads(wmw_p.read_text(encoding="utf-8"))
+                except Exception:
+                    meta_j = {}
+            shells.append({
+                "id": d.name,
+                "name": str(meta_j.get("name") or d.name),
+                "tagline": str(meta_j.get("tagline") or ""),
+                "author": str(meta_j.get("author") or ""),
+                "version": str(meta_j.get("version") or "1.0.0"),
+                "source": "template" if d.name.startswith("_") else "custom",
+                "active": active == d.name.lower(),
+                "url": f"/custom_ui/{d.name}/index.html",
+            })
+    return {"ok": True, "active_shell": active, "shells": shells}
+
+
+@app.get("/custom_ui/{shell_name}/{asset_path:path}")
+def serve_custom_ui_asset(shell_name: str, asset_path: str):
+    croot = _resolve_custom_ui_root().resolve()
+    safe_shell = re.sub(r"[^A-Za-z0-9_-]", "", str(shell_name or ""))
+    if not safe_shell:
+        raise HTTPException(404, "Invalid custom UI shell")
+    target = (croot / safe_shell / str(asset_path or "index.html").lstrip("/")).resolve()
+    if croot not in target.parents or not target.is_file():
+        raise HTTPException(404, "Custom UI asset not found")
+    if target.suffix.lower() in (".html", ".htm"):
+        return _render_ui_html_with_boot_token(target)
+    mime = "text/css; charset=utf-8" if target.suffix.lower() == ".css" else (
+        "application/javascript; charset=utf-8" if target.suffix.lower() == ".js" else avs_cloud_files.guess_mime(target)
+    )
+    return FileResponse(str(target), media_type=mime, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/windshield", response_class=HTMLResponse)
+def serve_stock_windshield_ui():
+    if UI_HTML_PATH.exists():
+        return _render_ui_html_with_boot_token(UI_HTML_PATH)
+    raise HTTPException(404, "Stock Windshield UI (ui_studio.html) not found")
+
+
 @app.get("/", response_class=HTMLResponse)
 def serve_ui():
+    active_shell = avs_project_meta.get_ui_shell()
+    if active_shell and active_shell != "windshield":
+        croot = _resolve_custom_ui_root().resolve()
+        custom_idx = (croot / active_shell / "index.html").resolve()
+        if croot in custom_idx.parents and custom_idx.is_file():
+            return _render_ui_html_with_boot_token(custom_idx)
     if UI_HTML_PATH.exists():
-        html_src = UI_HTML_PATH.read_text(encoding="utf-8", errors="ignore")
-        meta_tag = f'<meta name="avs-token" content="{avs_security.BOOT_SESSION_TOKEN}">'
-        if "</head>" in html_src:
-            html_src = html_src.replace("</head>", f"{meta_tag}\n</head>", 1)
-        return HTMLResponse(html_src)
+        return _render_ui_html_with_boot_token(UI_HTML_PATH)
     return HTMLResponse(
         "<body style='background:#0d0e12;color:#e5e7eb;font-family:sans-serif;padding:40px;'>"
         "<h2>⚡ AetherVault Studio Backend is Online!</h2>"
@@ -17938,6 +18239,9 @@ _MOUNTED_ROUTERS = avs_routers.mount_all_routers(app, {
     "mcp_bridge": MCP_BRIDGE,
     "workspace_rag": WORKSPACE_RAG,
     "job_queue": JOB_QUEUE,
+    "file_hosts": FILE_HOSTS,
+    "world_feeds": WORLD_FEEDS,
+    "get_cloud_roots": lambda: _get_effective_cloud_roots(is_local_client=True),
     "db_path": DB_PATH,
     "base_dir": BASE_DIR,
     "error_log_path": ERROR_AUDIT_LOG_PATH,

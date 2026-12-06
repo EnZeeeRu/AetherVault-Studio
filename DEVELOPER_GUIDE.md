@@ -1,4 +1,4 @@
-# 🧭 AetherVault Studio `v9.1.0 — Compass` Developer & Modding Reference
+# 🧭 AetherVault Studio `v10.0.0 — Ether` Developer & Modding Reference
 ### *"Any Owl Can Build a Tool, Theme, Mode, or Mod Pack — Safely, Locally, and Without Forking Core Code"*
 
 > 🦉 **Quick AI-Ready Blueprint:** Looking for the single copy-paste specification designed to be fed straight into an AI model (or followed step-by-step by non-programmers)? Open **[`AOCC.md`](AOCC.md)** (*Any Owl Can Code* — **MIT License**).  
@@ -31,7 +31,7 @@ Files starting with `_` (such as [`_hello_world.py`](custom_tools/_hello_world.p
 ```python
 from __future__ import annotations
 from typing import Any, Dict
-from avs.tool_sdk import avs_tool, get_vault
+from avs.tool_sdk import avs_tool, get_toolbox
 
 # Optional: missing pip dependencies trigger a 1-click "📦 Install Deps" button in Toolbox!
 PIP_REQUIRES = []
@@ -239,3 +239,16 @@ flowchart TB
   * `python tests/smoke.py` — 7-gate full integrity, AST/portability, JS syntax, integration & dirty-upgrade suite
   * `python tests/test_v9_integration.py` — Real FastAPI `TestClient` (inside `.venv`) or stdlib ASGI middleware harness
   * `python tests/test_dirty_upgrade.py` — Authentic `v8.0 / v8.5.5 -> v9.1.0` migration & Strongbox v1 -> v2 test
+
+
+---
+
+## 11. `v10.0.0 — Ether` Platform Architecture (AVS · ArVOS · Windshield)
+
+- **Architecture & Agent Contracts:** See [`ARCHITECTURE.md`](ARCHITECTURE.md), [`AGENTS.md`](AGENTS.md), and [`SECURITY.md`](SECURITY.md).
+- **1-File Fork Identity (`avs/project_meta.py`):** Centralizes `GITHUB_REPO`, `SUPPORT_EMAIL`, `UI_SHELL`, `BUG_REPORT_RELAY_URL`, and `OTA_SIGNING_PUBKEY_B64` for instant MIT forks.
+- **ArVOS Kernel & Policy Engine (`avs/kernel.py`, `avs/policy.py`):** ~250-token post-prefix KV-safe Dashboard, 7 shallow driver branches, `register_branch()` extension API, deterministic profiles (`chill`, `balanced`, `fortress`, `custom_experimental`), and $S_1 \circ S_2$ compositional exfiltration taint tracking.
+- **Multi-Host File Engine (`avs/file_hosts.py` + `avs/routers/file_hosts.py`):** 11 hosting providers (Gofile, Litterbox, Pixeldrain, storage.to, Filebin, BuzzHeavier, Catbox, tmpfiles, 1Fichier, pure-stdlib SigV4 S3, RFC 4918 WebDAV) backed by Strongbox-sealed `stock_vault/file_hosts.db` and `job_queue.py` streaming jobs.
+- **World Pulse OSINT (`avs/world_feeds.py` + `avs/routers/world_routes.py` + `avs/ui/world_pulse.js`):** 0%-idle-CPU, TTL-cached public telemetry (USGS, CelesTrak, adsb.fi, GDELT 2.0, Open-Meteo) with 2D Leaflet + zero-dependency 3D Globe view and `/world` Telegram command.
+- **Custom WMW Starter SDK (`custom_ui/_template_wmw/`):** Zero-dependency `arvos_client.js` + `UI_SHELL` switcher (with permanent `/windshield` fallback to stock UI).
+- **Verification Gates:** Run `python tests/smoke.py`, `python tests/test_v10_integration.py`, `python tests/test_v9_integration.py`, and `python tests/test_dirty_upgrade.py` (automated in `.github/workflows/smoke.yml`).

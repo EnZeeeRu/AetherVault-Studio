@@ -1,0 +1,42 @@
+{
+  "id": "pc_operator",
+  "name": "PC Operator & Coder",
+  "icon": "🛠️",
+  "category": "master",
+  "order": 3,
+  "source": "stock",
+  "description": "NVIDIA Nemotron-3.5-Bolt-E4B (tools & scripts winner, official temp 1.0 / top_p 0.95) for deterministic coding & PC Workbench automation.",
+  "workspace_id": "default",
+  "workspace_mode": "architect",
+  "policy_profile": "balanced",
+  "workbench_trust": "safe_auto",
+  "speed_preset": "balanced",
+  "experimental_custom": false,
+  "allowed_branches": [
+    "files",
+    "search",
+    "memory",
+    "manager",
+    "system"
+  ],
+  "allowed_tools": [],
+  "model": "NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-Q4_K_M.gguf",
+  "system_prompt": "",
+  "sampler": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64,
+    "min_p": 0.05,
+    "repeat_penalty": 1.05,
+    "max_tokens": 2048,
+    "n_ctx": 8192
+  },
+  "guardrails": {
+    "delirium_guard": true,
+    "lore_referee": false,
+    "uncertainty_web_rescue": false,
+    "output_polisher": true,
+    "kv_prefix_lock": true,
+    "show_sources": true
+  }
+}

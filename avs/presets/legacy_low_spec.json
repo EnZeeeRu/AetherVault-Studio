@@ -1,0 +1,39 @@
+{
+  "id": "legacy_low_spec",
+  "name": "Legacy / Low-Spec Safe",
+  "icon": "💻",
+  "category": "master",
+  "order": 5,
+  "source": "stock",
+  "description": "Lean CPU/APU preset for older laptops & 4 GB RAM machines: 2K context cap, fast short replies, zero background rescue loops.",
+  "workspace_id": "default",
+  "workspace_mode": "assistant",
+  "policy_profile": "balanced",
+  "workbench_trust": "safe_auto",
+  "speed_preset": "evergreen_raw",
+  "experimental_custom": false,
+  "allowed_branches": [
+    "memory",
+    "search"
+  ],
+  "allowed_tools": [],
+  "model": "",
+  "system_prompt": "",
+  "sampler": {
+    "temperature": 0.7,
+    "top_p": 0.92,
+    "top_k": 40,
+    "min_p": 0.1,
+    "repeat_penalty": 1.12,
+    "max_tokens": 512,
+    "n_ctx": 2048
+  },
+  "guardrails": {
+    "delirium_guard": true,
+    "lore_referee": false,
+    "uncertainty_web_rescue": false,
+    "output_polisher": false,
+    "kv_prefix_lock": true,
+    "show_sources": true
+  }
+}

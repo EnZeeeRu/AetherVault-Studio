@@ -61,12 +61,14 @@ def mount_all_routers(app: Any, ctx: Dict[str, Any]) -> List[str]:
     """Builds and mounts all 7 modular domain routers onto `app`."""
     from avs.routers import (
         error_ticket_routes,
+        file_hosts,
         jobs_routes,
         mcp_routes,
         strongbox_routes,
         tree_routes,
         vram_routes,
         workspace_routes,
+        world_routes,
     )
 
     builders = [
@@ -77,6 +79,8 @@ def mount_all_routers(app: Any, ctx: Dict[str, Any]) -> List[str]:
         ("tree", tree_routes.build_router),
         ("jobs", jobs_routes.build_router),
         ("error_tickets", error_ticket_routes.build_router),
+        ("file_hosts", file_hosts.build_router),
+        ("world_feeds", world_routes.build_router),
     ]
     mounted: List[str] = []
     for name, fn in builders:

@@ -37,7 +37,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 from avs import error_hub, sandbox_lab, script_shield, sqlite_wal, vt_cache, workspace_rag
 
 JOB_QUEUE_DB_REL = Path("stock_vault") / "job_queue.db"
-VALID_JOB_TYPES = frozenset({"rag_index", "vt_batch_scan", "sandbox_audit"})
+VALID_JOB_TYPES = frozenset({"rag_index", "vt_batch_scan", "sandbox_audit", "file_host_upload", "file_host_download"})
 
 
 def _is_pid_alive(pid: int) -> bool:
@@ -80,6 +80,7 @@ class BackgroundJobEngine:
         vt_api_key_provider: Optional[Callable[[], str]] = None,
         offline_mode_provider: Optional[Callable[[], bool]] = None,
         audit_error_fn: Optional[Callable[..., Any]] = None,
+        file_hosts_manager: Optional[Any] = None,
     ) -> None:
         self.base_dir = Path(base_dir).resolve()
         self.db_path = self.base_dir / JOB_QUEUE_DB_REL
@@ -87,6 +88,7 @@ class BackgroundJobEngine:
         self._vt_key_provider = vt_api_key_provider
         self._offline_provider = offline_mode_provider
         self._audit_error_fn = audit_error_fn
+        self._file_hosts_manager = file_hosts_manager
         self._lock = threading.RLock()
         self._cancel_flags: Dict[str, threading.Event] = {}
         self._init_db()
@@ -471,6 +473,85 @@ class BackgroundJobEngine:
     # -------------------------------------------------------------------------
     # Execution & Async Launchers
     # -------------------------------------------------------------------------
+    def _get_file_hosts_manager(self) -> Any:
+        if self._file_hosts_manager is not None:
+            return self._file_hosts_manager
+        from avs import file_hosts as _fh
+        self._file_hosts_manager = _fh.FileHostsManager(self.base_dir)
+        return self._file_hosts_manager
+
+    def _exec_file_host_upload(
+        self,
+        job_id: str,
+        payload: Dict[str, Any],
+        checkpoint: Dict[str, Any],
+        cancel_ev: threading.Event,
+        on_item_checkpoint: Optional[Callable[[int, int], None]] = None,
+    ) -> Dict[str, Any]:
+        fp = Path(str(payload.get("local_path") or "")).resolve()
+        if not fp.is_file():
+            raise FileNotFoundError(f"Upload target not found: {fp}")
+        total_kb = max(1, (fp.stat().st_size + 1023) // 1024)
+        self._save_checkpoint(job_id, total_items=total_kb, completed_items=0, checkpoint={"phase": "uploading", "file_name": fp.name, "host_id": str(payload.get("host_id") or "auto")})
+
+        def _prog(done_b: int, tot_b: int) -> None:
+            d_kb = max(0, (int(done_b) + 1023) // 1024)
+            t_kb = max(total_kb, (int(tot_b) + 1023) // 1024)
+            self._save_checkpoint(job_id, total_items=t_kb, completed_items=min(d_kb, t_kb), checkpoint={"phase": "uploading", "bytes_done": int(done_b), "bytes_total": int(tot_b)})
+            if callable(on_item_checkpoint):
+                on_item_checkpoint(min(d_kb, t_kb), t_kb)
+
+        mgr = self._get_file_hosts_manager()
+        res = mgr.upload_file(
+            fp,
+            host_id=str(payload.get("host_id") or "auto"),
+            expire=str(payload.get("expire") or "24h"),
+            password=str(payload.get("password") or ""),
+            guest=bool(payload.get("guest", False)),
+            remote_folder=str(payload.get("remote_folder") or ""),
+            progress_cb=_prog,
+            cancel_ev=cancel_ev,
+        )
+        if not res.get("ok") and not res.get("cancelled"):
+            raise RuntimeError(str(res.get("error") or "file_host_upload failed"))
+        res["total_files"] = total_kb
+        return res
+
+    def _exec_file_host_download(
+        self,
+        job_id: str,
+        payload: Dict[str, Any],
+        checkpoint: Dict[str, Any],
+        cancel_ev: threading.Event,
+        on_item_checkpoint: Optional[Callable[[int, int], None]] = None,
+    ) -> Dict[str, Any]:
+        url = str(payload.get("url") or "").strip()
+        dest = Path(str(payload.get("dest_path") or "")).resolve()
+        if not url or not str(payload.get("dest_path") or "").strip():
+            raise ValueError("file_host_download requires 'url' and 'dest_path'.")
+        self._save_checkpoint(job_id, total_items=1, completed_items=0, checkpoint={"phase": "downloading", "dest": dest.name})
+
+        def _prog(done_b: int, tot_b: int) -> None:
+            d_kb = max(1, (int(done_b) + 1023) // 1024)
+            t_kb = max(d_kb, (int(tot_b) + 1023) // 1024) if tot_b > 0 else d_kb
+            self._save_checkpoint(job_id, total_items=t_kb, completed_items=d_kb, checkpoint={"phase": "downloading", "bytes_done": int(done_b), "bytes_total": int(tot_b)})
+            if callable(on_item_checkpoint):
+                on_item_checkpoint(d_kb, t_kb)
+
+        mgr = self._get_file_hosts_manager()
+        res = mgr.download_to_local(
+            url,
+            dest,
+            host_id=str(payload.get("host_id") or ""),
+            allow_private_lan=bool(payload.get("allow_private_lan", False)),
+            progress_cb=_prog,
+            cancel_ev=cancel_ev,
+        )
+        if not res.get("ok") and not res.get("cancelled"):
+            raise RuntimeError(str(res.get("error") or "file_host_download failed"))
+        res["total_files"] = max(1, (int(res.get("bytes_written") or 1024) + 1023) // 1024)
+        return res
+
     def run_job_sync(
         self,
         job_id: str,
@@ -511,6 +592,10 @@ class BackgroundJobEngine:
                 res = self._exec_vt_batch_scan(jid, payload, checkpoint, cancel_ev, on_item_checkpoint=on_item_checkpoint)
             elif jtype == "sandbox_audit":
                 res = self._exec_sandbox_audit(jid, payload, checkpoint, cancel_ev, on_item_checkpoint=on_item_checkpoint)
+            elif jtype == "file_host_upload":
+                res = self._exec_file_host_upload(jid, payload, checkpoint, cancel_ev, on_item_checkpoint=on_item_checkpoint)
+            elif jtype == "file_host_download":
+                res = self._exec_file_host_download(jid, payload, checkpoint, cancel_ev, on_item_checkpoint=on_item_checkpoint)
             else:
                 raise ValueError(f"Unknown job type: {jtype}")
 
