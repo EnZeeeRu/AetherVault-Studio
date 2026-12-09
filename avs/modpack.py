@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from avs import mode_kit, script_shield, theme_kit, tool_sdk
 
-ALLOWED_PACK_PREFIXES = ("custom_tools/", "custom_themes/", "custom_modes/")
+ALLOWED_PACK_PREFIXES = ("custom_tools/", "custom_themes/", "custom_modes/", "custom_ui/", "custom_locales/", "presets/")
 MAX_PACK_FILES = 200
 MAX_PACK_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100.0
@@ -192,6 +192,9 @@ def _extract_capabilities_for_asset(file_path: Path, norm_rel: str, raw_bytes: b
     }
 
 
+SHIPPED_DEFAULT_TOOLS = {"README.md", "_hello_world.py", "_template_tool.py", "_polyglot_demo.js", "council.py", "ftp_drop.py", "coder_forge.py"}
+
+
 def export_modpack_bytes(
     base_dir: Path,
     name: str = "AetherVault Mod Pack",
@@ -200,6 +203,10 @@ def export_modpack_bytes(
     tools: Optional[List[str]] = None,
     themes: Optional[List[str]] = None,
     modes: Optional[List[str]] = None,
+    custom_uis: Optional[List[str]] = None,
+    locales: Optional[List[str]] = None,
+    presets: Optional[List[str]] = None,
+    include_defaults: bool = False,
 ) -> Dict[str, Any]:
     base = Path(base_dir).resolve()
     buf = io.BytesIO()
@@ -209,7 +216,9 @@ def export_modpack_bytes(
         ct_dir = base / "custom_tools"
         for t_item in (tools or []):
             safe_name = Path(str(t_item or "")).name
-            if not safe_name or safe_name.startswith("_"):
+            if not safe_name or (safe_name.startswith("_") and not include_defaults):
+                continue
+            if (not include_defaults) and safe_name in SHIPPED_DEFAULT_TOOLS and safe_name not in (tools or []):
                 continue
             cand = (ct_dir / safe_name).resolve()
             if not cand.exists() and not cand.suffix:
@@ -261,6 +270,41 @@ def export_modpack_bytes(
                 zf.write(mf, arcname=m_arc)
                 packed_files.append(m_arc)
 
+        cui_dir = base / "custom_ui"
+        for ui_id in (custom_uis or []):
+            clean_ui = re.sub(r"[^a-zA-Z0-9_-]", "", str(ui_id or "").strip())
+            if not clean_ui or (clean_ui.startswith("_") and not include_defaults):
+                continue
+            sub_ui = (cui_dir / clean_ui).resolve()
+            if cui_dir.resolve() in sub_ui.parents and sub_ui.exists() and sub_ui.is_dir() and not sub_ui.is_symlink():
+                for f in sorted(sub_ui.rglob("*")):
+                    if f.is_file() and not f.is_symlink():
+                        u_arc = f"custom_ui/{clean_ui}/{f.relative_to(sub_ui).as_posix()}"
+                        zf.write(f, arcname=u_arc)
+                        packed_files.append(u_arc)
+
+        loc_dir = base / "custom_locales"
+        for loc_id in (locales or []):
+            clean_loc = re.sub(r"[^a-zA-Z0-9_-]", "", str(loc_id or "").strip().replace(".json", ""))
+            if not clean_loc or clean_loc.lower() == "readme":
+                continue
+            lf = (loc_dir / f"{clean_loc}.json").resolve()
+            if loc_dir.resolve() in lf.parents and lf.exists() and lf.is_file() and not lf.is_symlink():
+                l_arc = f"custom_locales/{lf.name}"
+                zf.write(lf, arcname=l_arc)
+                packed_files.append(l_arc)
+
+        pre_dir = base / "presets"
+        for pid in (presets or []):
+            clean_pid = re.sub(r"[^a-zA-Z0-9_-]", "", str(pid or "").strip().replace(".json", ""))
+            if not clean_pid:
+                continue
+            pf = (pre_dir / f"{clean_pid}.json").resolve()
+            if pre_dir.resolve() in pf.parents and pf.exists() and pf.is_file() and not pf.is_symlink():
+                p_arc = f"presets/{pf.name}"
+                zf.write(pf, arcname=p_arc)
+                packed_files.append(p_arc)
+
         pack_meta = {
             "format": "avspack-v1",
             "name": str(name or "AetherVault Mod Pack").strip()[:64],
@@ -279,7 +323,7 @@ def export_modpack_bytes(
         "file_count": len(packed_files),
         "files": packed_files,
         "bytes": buf.getvalue(),
-        "error": "" if packed_files else "Select at least one custom tool, theme, or mode to pack.",
+        "error": "" if packed_files else "Select at least one tool, theme, mode, WMW shell, locale, or preset to pack.",
     }
 
 

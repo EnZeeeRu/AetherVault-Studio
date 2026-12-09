@@ -138,7 +138,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "10.0.0"
+APP_VERSION = "10.1.1"
 APP_CODENAME = "Ether"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -2111,6 +2111,10 @@ def cloud_browse(host, folder_id='', query=''): return _rpc('cloud_browse', {'ho
 def cloud_pull(host, item_id, dest_root='vault_files', url=''): return _rpc_long('cloud_pull', {'host': str(host or ''), 'item_id': str(item_id or ''), 'dest_root': str(dest_root or 'vault_files'), 'url': str(url or '')}, timeout=180)
 def cloud_delete_drop(drop_id, remote=True): return _rpc('cloud_delete_drop', {'drop_id': str(drop_id or ''), 'remote': bool(remote)})
 def world_briefing(lat=None, lon=None, radius_km=250, layers=None, query=''): return _rpc('world_briefing', {'lat': lat, 'lon': lon, 'radius_km': float(radius_km or 250), 'layers': layers, 'query': str(query or '')})
+def fs_tree(path='.', depth=2): return _rpc('fs_tree', {'path': str(path or '.'), 'depth': int(depth or 2)})
+def fetch_url(url, max_chars=3200): return _rpc('fetch_url', {'url': str(url or ''), 'max_chars': int(max_chars or 3200)})
+def docs(topic): return _rpc('docs', {'topic': str(topic or '')})
+def coder(action='list', **kw): return _rpc('coder', {'action': str(action or 'list'), **kw})
 """
 
 if not getattr(avs_workbench.write_dynamic_vault_shim, "_aries_wrapped", False):
@@ -2499,6 +2503,12 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
         return {"ok": True, "result": _LiveInProcessVault().cloud_delete_drop(str(args.get("drop_id") or ""), remote=bool(args.get("remote", True)))}
     elif act == "world_briefing":
         return {"ok": True, "result": _LiveInProcessVault().world_briefing(lat=args.get("lat"), lon=args.get("lon"), radius_km=float(args.get("radius_km") or 250.0), layers=args.get("layers"), query=str(args.get("query") or ""))}
+    elif act == "fs_tree":
+        return {"ok": True, "result": _LiveInProcessVault().fs_tree(str(args.get("path") or "."), depth=int(args.get("depth") or 2))}
+    elif act == "fetch_url":
+        return {"ok": True, "result": _LiveInProcessVault().fetch_url(str(args.get("url") or ""), max_chars=int(args.get("max_chars") or 3200))}
+    elif act == "docs":
+        return {"ok": True, "result": _LiveInProcessVault().docs(str(args.get("topic") or ""))}
     return {"ok": False, "error": f"Unknown vault action: {act}"}
 
 
@@ -3949,7 +3959,7 @@ WORKBENCH_HELP_TOPICS = {
     "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.youtube('query', private=True) | vault.docs('topic') | vault.api_probe('https://api...') | vault.world_briefing(lat=None, lon=None, radius_km=250) -> Live web search, article reader, YouTube, HTTP API probing & World Pulse OSINT.",
     "weather": "vault.weather() -> Live Open-Meteo weather & 2-day forecast for user's saved card/pin (or pass 'City, Country').",
     "spotify": "vault.spotify('current_track'|'playlists'|'play_playlist'|'play_album'|'liked'|'play_liked'|'play'|'pause'|'next'|'prev', 'query')",
-    "files": "vault.files('steam'|'C:/path'|'keyword') | vault.read_file('path') | vault.chunk_read('path', chunk_index=0, chunk_size=10000) | vault.write_file('Desktop/a.txt', 'text') | vault.write_desktop('a.txt', 'text') | vault.make_dir('dir') | vault.move_file(src, dst) | vault.delete_file(path)",
+    "files": "vault.fs_tree('.', depth=2) | vault.files('steam'|'C:/path'|'keyword') | vault.read_file('path') | vault.chunk_read('path', chunk_index=0, chunk_size=10000) | vault.write_file('Desktop/a.txt', 'text') | vault.write_desktop('a.txt', 'text') | vault.make_dir('dir') | vault.move_file(src, dst) | vault.delete_file(path)",
     "fs": "vault.fs.tree(path='.', depth=2) | vault.fs.copy(src, dst) | vault.fs.move(src, dst) | vault.fs.rename(src, new_name) | vault.fs.mkdir(path) | vault.fs.trash(path) | vault.fs.relocate_app(src, dst) | vault.shortcuts.create/list/rewrite(...) -> Safe guarded filesystem & desktop shortcut ops.",
     "pc": "vault.pc_info() | vault.specs() | vault.hardware() | vault.disk_usage() | vault.ps_list(limit=20) | vault.clipboard('read'|'write', text) | vault.notify(title, msg) | vault.timer(secs, msg) | vault.open_app('steam') | vault.browser(...) | vault.run_cmd(...) | vault.osworld('screenshot'|'list_windows'|'open_app', arg)",
     "studio": "vault.toggle(key, value) | vault.toggles() | vault.settings() | vault.set_theme(preset=..., colors=...) | vault.update_identity(ai_name=..., persona_prompt=...) | vault.update_partner_bond(...) | vault.models() | vault.load_model('name') | vault.handoff('roleplay'|'assistant', reason='') | vault.pip_list() | vault.pip_install('pkg')",
@@ -4768,6 +4778,9 @@ class _LiveInProcessVault:
 
     def cloud_delete_drop(self, drop_id: str, remote: bool = True):
         return FILE_HOSTS.delete_drop(str(drop_id or ""), remote=bool(remote))
+
+    def fs_tree(self, path: str = ".", depth: int = 2):
+        return self.fs.tree(path, depth=depth)
 
     def world_briefing(self, lat=None, lon=None, radius_km: float = 250.0, layers=None, query: str = ""):
         if lat is None or lon is None:
@@ -5736,6 +5749,11 @@ def classify_task_gear(user_msg: str, attached_name: str = "", recent_turns: lis
     _act_mode = _get_mode_manager().get_mode(ws_mode)
     _mode_is_assistant = (_act_mode.get("base_engine") == "assistant")
     _mode_wb_on = bool(_act_mode.get("enable_workbench", _mode_is_assistant))
+    _rp_bal = max(0, min(100, int(WORKSPACE_CFG.get("assistant_roleplay_balance", 80 if ws_mode in ("roleplay", "worldbuilder") else 25))))
+    if _rp_bal >= 75 and not is_operator_or_system_query(user_msg):
+        _mode_is_assistant = False
+    elif _rp_bal <= 20 and _mode_wb_on:
+        _mode_is_assistant = True
     if _mode_is_assistant:
         # Evergreen-Speed Fast-Path: keep quick casual chat in instant Gear 1 Reflex (auto-escalates if model calls a tool!)
         if (
@@ -8995,9 +9013,32 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
     STATE["stop_requested"] = False; STATE["handoff_count_turn"] = 0
     STATE["last_user_msg"] = user_text
 
+    _tg_time_note = ""
     with get_db() as conn:
         c = conn.cursor()
         c.execute("INSERT OR IGNORE INTO chat_sessions (id, title) VALUES (?, '📱 Telegram Bot Chat')", (session_id,))
+        try:
+            import datetime as _dt
+            _prev_row = c.execute("SELECT timestamp FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1", (session_id,)).fetchone()
+            _now_dt = _dt.datetime.now()
+            _gap_str = "first message in this Telegram thread"
+            if _prev_row and _prev_row["timestamp"]:
+                try:
+                    _prev_dt = _dt.datetime.fromisoformat(str(_prev_row["timestamp"]).replace("Z", ""))
+                    _secs = max(0, int((_now_dt - _prev_dt).total_seconds()))
+                    if _secs < 90:
+                        _gap_str = f"{_secs}s ago (live conversation)"
+                    elif _secs < 3600:
+                        _gap_str = f"{_secs // 60} min ago"
+                    elif _secs < 86400:
+                        _gap_str = f"{_secs // 3600}h {(_secs % 3600) // 60}m ago"
+                    else:
+                        _gap_str = f"{_secs // 86400} day(s) {(_secs % 86400) // 3600}h ago"
+                except Exception:
+                    _gap_str = "earlier"
+            _tg_time_note = f"[Telegram Recurrent Chat Clock: {_now_dt.strftime('%Y-%m-%d %H:%M')} | Last message: {_gap_str}]"
+        except Exception:
+            _tg_time_note = ""
         c.execute("INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)", (session_id, user_text))
         conn.commit()
         c.execute("SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 6", (session_id,))
@@ -9025,7 +9066,7 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
             _notify(f"⚡ Gear 1 Reflex: {gear_reason}...", major=False)
             mem_short = format_memories_for_prompt(limit=3)
             digest = PRIORITY_CACHE["reflex_core_digest"] or build_reflex_persona_digest(WORKSPACE_CFG["persona_prompt"], ai_n, usr_n)
-            static_sys = f"{digest}\n\n=== SESSION STATE ===\n{mem_short}"
+            static_sys = f"{digest}\n\n=== SESSION STATE ===\n{mem_short}" + (f"\n{_tg_time_note}" if _tg_time_note else "")
             messages = build_safe_messages(static_sys, "", recent_turns, max_turns=3)
             cfg = get_governor_settings("reflex", sum(len(m["content"]) for m in messages))
             _g1_parts = []
@@ -9077,14 +9118,20 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
                     _notify(_tg_rnote, major=True)
             _notify("🛠️ Preparing Assistant & Python Workbench..." if is_op else "🧠 Gear 2 Deep Context + Workbench...", major=False)
             mem_context = format_memories_for_prompt(limit=4 if is_op else 12)
+            _tg_arvos_dash = build_arvos_dashboard_for_turn(user_text)
+            _tg_policy = build_turn_policy_engine(user_text)
+            _tg_preset = WORKSPACE_RAG.get_preset(str(WORKSPACE_CFG.get("active_preset") or "everyday_companion")) or {}
+            _tg_samp = _tg_preset.get("sampler") if isinstance(_tg_preset.get("sampler"), dict) else {}
+            _tg_temp = float(_tg_samp.get("temperature", _tg_preset.get("temperature", 0.75)))
+            _tg_top_p = float(_tg_samp.get("top_p", 0.95))
             if is_op:
                 static_sys = build_assistant_workbench_system_prompt(ai_n, usr_n, mem_context) + get_telegram_sticker_prompt_hint()
-                dyn_ctx = ""
+                dyn_ctx = (_tg_arvos_dash + "\n" if _tg_arvos_dash else "") + _tg_time_note
             else:
                 core_rules = PRIORITY_CACHE["core_rules_text"] or WORKSPACE_CFG["persona_prompt"].replace("{ai_name}", ai_n).replace("{user_name}", usr_n)
                 retrieved_lore, _ = retrieve_relevant_lore(user_text, top_k=2)
                 static_sys = f"=== PRIORITY 1: MEMORY VAULT ===\n{mem_context}\n\n=== PRIORITY 2: CORE IDENTITY ===\n{core_rules}\n\n{build_pc_reality_anchor()}"
-                dyn_ctx = retrieved_lore
+                dyn_ctx = (f"{_tg_time_note}\n" if _tg_time_note else "") + (retrieved_lore or "")
 
             is_g, g_act = is_tool_gauntlet_query(user_text)
             if is_g:
@@ -9114,7 +9161,7 @@ def generate_sync_reply_for_telegram(user_text: str, session_id: str = "telegram
                 _tg_last_tick = _tg_t0
                 for _ch in dispatch_brain_stream(
                     messages=messages, max_tokens=cfg["max_tokens"],
-                    temperature=0.75, top_p=0.95, min_p=0.12, repeat_penalty=1.15,
+                    temperature=_tg_temp, top_p=_tg_top_p, min_p=0.12, repeat_penalty=1.15,
                     stop=["<START>", f"\n{usr_n}:", "\nUser:", "[INST]", "[/INST]"]
                 ):
                     if STATE["stop_requested"]:
@@ -9591,16 +9638,10 @@ def telegram_polling_worker():
                     if not matched_p:
                         _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ No file matching '{want_f}' found in /priority_pdfs. Run /files to list files."}, timeout=10)
                     else:
-                        try:
-                            with open(matched_p, "rb") as fh_doc:
-                                requests.post(
-                                    f"https://api.telegram.org/bot{token}/sendDocument",
-                                    data={"chat_id": chat_id, "caption": f"📄 /priority_pdfs/{matched_p.relative_to(PDF_DIR).as_posix()}"},
-                                    files={"document": (matched_p.name, fh_doc)},
-                                    timeout=25,
-                                )
-                        except Exception as sd_err:
-                            _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ Failed to send file: {sd_err}"}, timeout=10)
+                        _gf_cap = f"📄 /priority_pdfs/{matched_p.relative_to(PDF_DIR).as_posix()}"
+                        _gf_res = _tg_send_or_share_large_file(token, chat_id, matched_p, caption=_gf_cap)
+                        if not _gf_res.get("ok"):
+                            _tg_api_post(token, "sendMessage", {"chat_id": chat_id, "text": f"⚠️ Failed to send file: {_gf_res.get('error', 'unknown error')}"}, timeout=10)
                     continue
 
                 if low_t == "/world" or low_t.startswith("/world "):
@@ -10201,6 +10242,11 @@ def get_status():
         },
         "custom_skills": load_custom_skills(),
         "telegram_queue": TELEGRAM_QUEUE_STATE,
+        "active_preset": str(WORKSPACE_CFG.get("active_preset") or "everyday_companion"),
+        "policy_profile": str(WORKSPACE_CFG.get("policy_profile") or "balanced"),
+        "experimental_custom": bool(WORKSPACE_CFG.get("experimental_custom", False)),
+        "ui_shell": avs_project_meta.get_ui_shell(),
+        "assistant_roleplay_balance": max(0, min(100, int(WORKSPACE_CFG.get("assistant_roleplay_balance", 25)))),
         "bluesky": BSKY_STATE,
         "mind_map_nodes": len(MEMORY_COMPACTOR.mind_map),
         "ram": get_system_ram_info(),
@@ -11518,6 +11564,9 @@ def api_export_custom_theme(payload: dict):
             preview_gradient=str(p.get("preview_gradient") or ""),
             preview_text_color=str(p.get("preview_text_color") or ""),
             preview_border=str(p.get("preview_border") or ""),
+            window_shape=str(p.get("window_shape") or "editorial_pill"),
+            chat_layout=str(p.get("chat_layout") or "editorial"),
+            svg_backdrop_markup=str(p.get("svg_backdrop_markup") or ""),
         )
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
@@ -11832,6 +11881,10 @@ def api_export_modpack(payload: dict):
         tools=list(p.get("tools") or []),
         themes=list(p.get("themes") or []),
         modes=list(p.get("modes") or []),
+        custom_uis=list(p.get("custom_uis") or []),
+        locales=list(p.get("locales") or []),
+        presets=list(p.get("presets") or []),
+        include_defaults=bool(p.get("include_defaults", False)),
     )
     if not res.get("ok"):
         return JSONResponse(status_code=400, content={"ok": False, "error": res.get("error") or "Nothing selected."})
@@ -12012,6 +12065,10 @@ def api_get_xray_snapshot():
         "app_version": f"v{APP_VERSION} {APP_CODENAME}",
         "active_mode": active_m,
         "plugin_counts": rt.summary_counts(),
+        "active_preset": str(WORKSPACE_CFG.get("active_preset") or "everyday_companion"),
+        "policy_profile": str(WORKSPACE_CFG.get("policy_profile") or "balanced"),
+        "experimental_custom": bool(WORKSPACE_CFG.get("experimental_custom", False)),
+        "arvos_dashboard": str((STATE.get("last_debug") or {}).get("arvos_dashboard") or build_arvos_dashboard_for_turn(str(STATE.get("last_user_msg") or ""))),
         "last_debug": dict(STATE.get("last_debug") or {}),
         "xray": dict(STATE.get("last_xray") or {}),
     }
@@ -12515,7 +12572,7 @@ def get_workspace_transfer_status():
 
 
 @app.get("/workspace/export_zip")
-def export_workspace_zip(include_keys: int = 0, scope: str = "full"):
+def export_workspace_zip(include_keys: int = 0, scope: str = "full", sections: str = ""):
     stamp = time.strftime("%Y%m%d_%H%M%S")
     safe_ai = re.sub(r"[^a-zA-Z0-9_-]", "_", WORKSPACE_CFG.get("ai_name", "Aether"))
     zip_path = BACKUPS_DIR / f"AetherVault_{safe_ai}_{stamp}.zip"
@@ -12554,13 +12611,52 @@ def export_workspace_zip(include_keys: int = 0, scope: str = "full"):
             "stock_vault/file_hosts.db",
         )
         _sc = str(scope or "full").strip().lower()
-        if _sc == "mods":
-            export_list = [PLUGIN_CONFIG_PATH]
-            _stock_vault_rel_files = ("stock_vault/script_trust.json", "stock_vault/mcp_trust.json")
-        elif _sc == "lore":
-            export_list = [DB_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH]
-            _stock_vault_rel_files = ()
-        if include_keys and _sc == "full":
+        _sec_set = {s.strip().lower() for s in str(sections or "").split(",") if s.strip()}
+        _presets_dir_exp = BASE_DIR / "presets"
+        _custom_ui_dir_exp = BASE_DIR / "custom_ui"
+        _custom_loc_dir_exp = BASE_DIR / "custom_locales"
+        if _sec_set:
+            export_list = []
+            _sv_list = []
+            _dir_list = []
+            if "chats" in _sec_set or "memories" in _sec_set:
+                export_list.append(DB_PATH)
+            if "chats" in _sec_set:
+                _dir_list.append(CHAT_LOG_DIR)
+            if "memories" in _sec_set:
+                export_list.extend([GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH])
+                _dir_list.append(MEMORY_DIR)
+            if "lore" in _sec_set:
+                _dir_list.extend([PDF_DIR, _ws_root_exp])
+            if "persona" in _sec_set:
+                export_list.extend([CONFIG_PATH, USER_PROFILE_CARD_PATH, VIBE_STATE_PATH, STICKERS_PATH, SKILLS_PATH])
+                _dir_list.append(ASSETS_DIR)
+            if "themes_modes" in _sec_set:
+                _dir_list.extend([CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, _custom_ui_dir_exp, _custom_loc_dir_exp])
+            if "plugins" in _sec_set:
+                export_list.extend([PLUGIN_CONFIG_PATH, CUSTOM_REQS_PATH])
+                _sv_list.extend(["stock_vault/script_trust.json", "stock_vault/mcp_trust.json"])
+                _dir_list.append(CUSTOM_TOOLS_DIR)
+            if "presets" in _sec_set:
+                _dir_list.append(_presets_dir_exp)
+            if "media" in _sec_set:
+                _sv_list.append("stock_vault/file_hosts.db")
+                _dir_list.extend([GEN_IMG_DIR, GEN_AUDIO_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR])
+            _stock_vault_rel_files = tuple(_sv_list)
+            _exp_dirs = tuple(_dir_list)
+        else:
+            if _sc == "mods":
+                export_list = [PLUGIN_CONFIG_PATH]
+                _stock_vault_rel_files = ("stock_vault/script_trust.json", "stock_vault/mcp_trust.json")
+            elif _sc == "lore":
+                export_list = [DB_PATH, USER_PROFILE_CARD_PATH, GLOSSARY_PATH, PSEUDO_INDEX_JSON_PATH, PARTNER_EVOLUTION_PATH]
+                _stock_vault_rel_files = ()
+            _exp_dirs = (
+                (CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, _custom_ui_dir_exp, _custom_loc_dir_exp, _presets_dir_exp) if _sc == "mods"
+                else ((PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, _ws_root_exp) if _sc == "lore"
+                      else (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, _custom_ui_dir_exp, _custom_loc_dir_exp, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, _ws_root_exp, _presets_dir_exp))
+            )
+        if include_keys and (_sc == "full" or bool(_sec_set)):
             if API_VAULT_PATH.exists():
                 export_list.append(API_VAULT_PATH)
             _sp_cache = BASE_DIR / ".spotify_token_cache"
@@ -12577,12 +12673,6 @@ def export_workspace_zip(include_keys: int = 0, scope: str = "full"):
             if _sv_fp.exists() and _sv_fp.is_file() and not _sv_fp.is_symlink() and _sv_rel not in _seen_arcs:
                 items_to_pack.append((_sv_fp, _sv_rel))
                 _seen_arcs.add(_sv_rel)
-        _presets_dir_exp = BASE_DIR / "presets"
-        _exp_dirs = (
-            (CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, _presets_dir_exp) if _sc == "mods"
-            else ((PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, _ws_root_exp) if _sc == "lore"
-                  else (PDF_DIR, MEMORY_DIR, CHAT_LOG_DIR, ASSETS_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, _ws_root_exp, _presets_dir_exp))
-        )
         for folder in _exp_dirs:
             if folder.exists():
                 for f in sorted(folder.rglob("*")):
@@ -12647,6 +12737,7 @@ async def import_workspace_zip(
     vault_username: str = Form(default=""),
     vault_password: str = Form(default=""),
     vault_recovery_code: str = Form(default=""),
+    sections: str = Form(default=""),
 ):
     global WORKSPACE_CFG
     t0 = time.time()
@@ -12704,6 +12795,30 @@ async def import_workspace_zip(
                     rel_m = rel_m[len(strip_prefix):]
                 if not rel_m or ".." in rel_m or rel_m.startswith("/"):
                     continue
+                _imp_secs = {s.strip().lower() for s in str(sections or "").split(",") if s.strip()}
+                if _imp_secs:
+                    _rm_low = rel_m.lower()
+                    _allow_m = False
+                    if ("chats" in _imp_secs or "memories" in _imp_secs) and _rm_low == "memory_core.db":
+                        _allow_m = True
+                    if "chats" in _imp_secs and _rm_low.startswith("chat_logs/"):
+                        _allow_m = True
+                    if "memories" in _imp_secs and (_rm_low.startswith("memory_vault/") or _rm_low in ("glossary_index.json", "pseudo_memory_index.json", "partner_evolution.json")):
+                        _allow_m = True
+                    if "lore" in _imp_secs and (_rm_low.startswith("priority_pdfs/") or _rm_low.startswith("workspaces/")):
+                        _allow_m = True
+                    if "persona" in _imp_secs and (_rm_low.startswith("custom_assets/") or _rm_low in ("workspace_config.json", "user_profile_card.json", "vibe_state.json", "telegram_stickers.json", "custom_skills.json")):
+                        _allow_m = True
+                    if "themes_modes" in _imp_secs and (_rm_low.startswith("custom_themes/") or _rm_low.startswith("custom_modes/") or _rm_low.startswith("custom_ui/") or _rm_low.startswith("custom_locales/")):
+                        _allow_m = True
+                    if "plugins" in _imp_secs and (_rm_low.startswith("custom_tools/") or _rm_low in ("custom_tools_config.json", "stock_vault/script_trust.json", "stock_vault/mcp_trust.json")):
+                        _allow_m = True
+                    if "presets" in _imp_secs and _rm_low.startswith("presets/"):
+                        _allow_m = True
+                    if "media" in _imp_secs and (_rm_low.startswith(("generated_images/", "generated_audio/", "vault_files/", "downloaded_media/", "coded_projects/")) or _rm_low == "stock_vault/file_hosts.db"):
+                        _allow_m = True
+                    if not _allow_m:
+                        continue
                 target_out = (BASE_DIR / rel_m).resolve()
                 if base_res not in target_out.parents and target_out != base_res:
                     continue

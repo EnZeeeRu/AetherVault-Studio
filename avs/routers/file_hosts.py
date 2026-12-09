@@ -6,7 +6,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import Body
+try:
+    from fastapi import Body
+except ImportError:  # pragma: no cover
+    def Body(default=None, **_kw):  # type: ignore[misc]
+        return default
 
 from avs import error_hub as avs_error_hub, policy as avs_policy, security as avs_security
 from avs.routers import make_router
@@ -17,18 +21,33 @@ except ImportError:  # pragma: no cover
     Response = Any  # type: ignore[misc,assignment]
 
 
-def _resolve_allowed_local_file(ctx: Dict[str, Any], raw_path: str) -> tuple[Optional[Path], str]:
+def _resolve_allowed_local_file(ctx: Dict[str, Any], raw_path: str, root_id: str = "") -> tuple[Optional[Path], str]:
     p_str = str(raw_path or "").strip()
     if not p_str:
         return None, "Missing local file path."
     blocked, b_rsn = avs_policy.is_secret_path(p_str, outbound=True)
     if blocked:
         return None, b_rsn
-    roots_raw = ctx["get_cloud_roots"]() if callable(ctx.get("get_cloud_roots")) else [{"path": str(ctx["base_dir"])}]
+    roots_raw = ctx["get_cloud_roots"]() if callable(ctx.get("get_cloud_roots")) else [{"id": "base", "path": str(ctx["base_dir"])}]
     roots = [Path(str(r.get("path"))) for r in roots_raw if r.get("path")]
+    rid_clean = str(root_id or "").strip().lower()
     cand = Path(p_str)
     if not cand.is_absolute():
-        cand = (roots[0] / cand) if roots else (Path(ctx["base_dir"]) / cand)
+        matched_root = None
+        if rid_clean:
+            for r in roots_raw:
+                if str(r.get("id") or "").strip().lower() == rid_clean and r.get("path"):
+                    matched_root = Path(str(r["path"]))
+                    break
+        if matched_root is not None:
+            cand = matched_root / p_str.lstrip("/\\")
+        else:
+            # Also handle legacy "vault_files/foo.txt" relative to BASE_DIR without doubling
+            base_cand = Path(ctx["base_dir"]) / p_str.lstrip("/\\")
+            if base_cand.exists():
+                cand = base_cand
+            else:
+                cand = (roots[0] / p_str.lstrip("/\\")) if roots else base_cand
     ok_j, j_rsn = avs_policy.is_path_within_roots(str(cand), roots)
     if not ok_j:
         return None, j_rsn
@@ -76,7 +95,7 @@ def build_router(ctx: Dict[str, Any]) -> Any:
         p = payload or {}
         if bool(ctx["state"].get("offline_mode", False)):
             return {"ok": False, "error": "Offline Mode is active — outbound sharing is disabled."}
-        fp, err = _resolve_allowed_local_file(ctx, str(p.get("path") or ""))
+        fp, err = _resolve_allowed_local_file(ctx, str(p.get("path") or ""), root_id=str(p.get("root_id") or ""))
         if fp is None:
             return {"ok": False, "blocked": True, "error": err}
         if not fp.is_file():

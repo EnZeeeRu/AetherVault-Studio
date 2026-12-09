@@ -18,7 +18,7 @@ export interface AvsErrorCard {
   ts: string;
 }
 
-export type AvsRpcAction = "aocc" | "brain_is_parallel_safe" | "browser" | "call_tool" | "chat_tree" | "cloud_browse" | "cloud_delete_drop" | "cloud_drops" | "cloud_hosts" | "cloud_pull" | "cloud_roots" | "cloud_share" | "coder" | "create_mode" | "create_theme" | "create_tool" | "crusher_stats" | "emit_step" | "files" | "fs_op" | "generate_image" | "generate_music" | "handoff" | "job_queue_status" | "knowledge" | "llm_complete" | "load_model" | "lore" | "mcp_call" | "mcp_status" | "memory_delete" | "memory_edit" | "memory_list" | "memory_save" | "models" | "modes" | "modpack_export" | "open_app" | "osworld" | "pc_info" | "pip_install" | "pip_list" | "plugin_config" | "profile" | "propose_core_fix" | "read_file" | "reload_tools" | "report_error" | "retrieve_ccr" | "run_cmd" | "sandbox_analyze" | "sandbox_run" | "sessions" | "set_theme" | "settings" | "shield_scan" | "spotify" | "stop_requested" | "strongbox_lock" | "strongbox_status" | "test_all" | "test_step" | "themes" | "toggle" | "toolbox_schema" | "toolbox_search" | "transparency" | "update_identity" | "update_partner" | "update_profile" | "vram_preflight" | "weather" | "web" | "workspace_ingest" | "workspace_query" | "world_briefing" | "write_file" | "xray";
+export type AvsRpcAction = "aocc" | "brain_is_parallel_safe" | "browser" | "call_tool" | "chat_tree" | "cloud_browse" | "cloud_delete_drop" | "cloud_drops" | "cloud_hosts" | "cloud_pull" | "cloud_roots" | "cloud_share" | "coder" | "create_mode" | "create_theme" | "create_tool" | "crusher_stats" | "docs" | "emit_step" | "fetch_url" | "files" | "fs_op" | "fs_tree" | "generate_image" | "generate_music" | "handoff" | "job_queue_status" | "knowledge" | "llm_complete" | "load_model" | "lore" | "mcp_call" | "mcp_status" | "memory_delete" | "memory_edit" | "memory_list" | "memory_save" | "models" | "modes" | "modpack_export" | "open_app" | "osworld" | "pc_info" | "pip_install" | "pip_list" | "plugin_config" | "profile" | "propose_core_fix" | "read_file" | "reload_tools" | "report_error" | "retrieve_ccr" | "run_cmd" | "sandbox_analyze" | "sandbox_run" | "sessions" | "set_theme" | "settings" | "shield_scan" | "spotify" | "stop_requested" | "strongbox_lock" | "strongbox_status" | "test_all" | "test_step" | "themes" | "toggle" | "toolbox_schema" | "toolbox_search" | "transparency" | "update_identity" | "update_partner" | "update_profile" | "vram_preflight" | "weather" | "web" | "workspace_ingest" | "workspace_query" | "world_briefing" | "write_file" | "xray";
 
 export interface RpcAoccArgs {
   section?: string;
@@ -239,12 +239,35 @@ export interface RpcCrusherStatsResponse {
   contract_errors?: string[];
 }
 
+export interface RpcDocsArgs {
+  topic: string;
+}
+export interface RpcDocsResponse {
+  ok: boolean;
+  result?: unknown;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
 export interface RpcEmitStepArgs {
   text?: string;
 }
 export interface RpcEmitStepResponse {
   ok: boolean;
   result?: boolean;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcFetchUrlArgs {
+  max_chars?: number;
+  url: string;
+}
+export interface RpcFetchUrlResponse {
+  ok: boolean;
+  result?: unknown;
   error?: string | null;
   data?: unknown;
   contract_errors?: string[];
@@ -267,6 +290,18 @@ export interface RpcFsOpArgs {
   path?: string;
 }
 export interface RpcFsOpResponse {
+  ok: boolean;
+  result?: unknown;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcFsTreeArgs {
+  depth?: number;
+  path?: string;
+}
+export interface RpcFsTreeResponse {
   ok: boolean;
   result?: unknown;
   error?: string | null;
@@ -987,9 +1022,12 @@ export interface AvsRpcMethodMap {
   "create_theme": { args: RpcCreateThemeArgs; response: RpcCreateThemeResponse };
   "create_tool": { args: RpcCreateToolArgs; response: RpcCreateToolResponse };
   "crusher_stats": { args: RpcCrusherStatsArgs; response: RpcCrusherStatsResponse };
+  "docs": { args: RpcDocsArgs; response: RpcDocsResponse };
   "emit_step": { args: RpcEmitStepArgs; response: RpcEmitStepResponse };
+  "fetch_url": { args: RpcFetchUrlArgs; response: RpcFetchUrlResponse };
   "files": { args: RpcFilesArgs; response: RpcFilesResponse };
   "fs_op": { args: RpcFsOpArgs; response: RpcFsOpResponse };
+  "fs_tree": { args: RpcFsTreeArgs; response: RpcFsTreeResponse };
   "generate_image": { args: RpcGenerateImageArgs; response: RpcGenerateImageResponse };
   "generate_music": { args: RpcGenerateMusicArgs; response: RpcGenerateMusicResponse };
   "handoff": { args: RpcHandoffArgs; response: RpcHandoffResponse };

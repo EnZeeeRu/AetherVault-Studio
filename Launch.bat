@@ -22,6 +22,18 @@ goto :resolve_pyw
 where py >nul 2>&1
 if errorlevel 1 goto :try_python
 del /q "%TMP_PY%" >nul 2>&1
+py -3.12 -c "import sys; print(sys.executable if sys.version_info.major == 3 and sys.version_info.minor in range(10, 99) else '')" > "%TMP_PY%" 2>nul
+if exist "%TMP_PY%" set /p PY_CMD=<"%TMP_PY%"
+del /q "%TMP_PY%" >nul 2>&1
+if defined PY_CMD goto :resolve_pyw
+py -3.11 -c "import sys; print(sys.executable if sys.version_info.major == 3 and sys.version_info.minor in range(10, 99) else '')" > "%TMP_PY%" 2>nul
+if exist "%TMP_PY%" set /p PY_CMD=<"%TMP_PY%"
+del /q "%TMP_PY%" >nul 2>&1
+if defined PY_CMD goto :resolve_pyw
+py -3.10 -c "import sys; print(sys.executable if sys.version_info.major == 3 and sys.version_info.minor in range(10, 99) else '')" > "%TMP_PY%" 2>nul
+if exist "%TMP_PY%" set /p PY_CMD=<"%TMP_PY%"
+del /q "%TMP_PY%" >nul 2>&1
+if defined PY_CMD goto :resolve_pyw
 py -3 -c "import sys; print(sys.executable if sys.version_info.major == 3 and sys.version_info.minor in range(10, 99) else '')" > "%TMP_PY%" 2>nul
 if exist "%TMP_PY%" set /p PY_CMD=<"%TMP_PY%"
 del /q "%TMP_PY%" >nul 2>&1

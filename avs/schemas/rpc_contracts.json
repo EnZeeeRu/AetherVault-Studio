@@ -3599,6 +3599,123 @@
           "ok"
         ]
       }
+    },
+    "fs_tree": {
+      "description": "Return a compact directory tree listing for a local Explorer path",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 15,
+      "request": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Directory path",
+            "default": "."
+          },
+          "depth": {
+            "type": "integer",
+            "description": "Max traversal depth",
+            "default": 2
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "fetch_url": {
+      "description": "Fetch and extract clean readable text from a public URL (SSRF-safe)",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 20,
+      "request": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Public HTTP/HTTPS URL"
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "Maximum characters to extract",
+            "default": 3200
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "docs": {
+      "description": "Fetch concise library/API documentation snippets",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 20,
+      "request": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "description": "Library or API topic"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
     }
   },
   "http_contracts": {

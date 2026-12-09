@@ -1,12 +1,12 @@
 <div align="center">
   <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v10.0.0 Ether Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v10.0.0 — Ether (AVS · ArVOS · Windshield)</h1>
+  <h1>AetherVault Studio v10.1.1 — Ether (AVS · ArVOS · Windshield)</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v10.0.0%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.0.0 Ether" />
+      <img src="https://img.shields.io/badge/Release-v10.1.1%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.0.0 Ether" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -57,9 +57,9 @@
 
 ---
 
-## ✨ What's New in `v10.0.0 — Ether` (`AVS · ArVOS · Windshield`)
+## ✨ What's New in `v10.1.1 — Ether` (`AVS · ArVOS · Windshield`)
 
-AetherVault Studio `v10.0.0 — Ether` formalizes a clean, fork-ready three-layer stack under the **MIT License**:
+AetherVault Studio `v10.1.1 — Ether` formalizes a clean, fork-ready three-layer stack under the **MIT License**:
 
 * **AVS (Main Board):** Portable 3-file bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`), SQLite WAL vaults, AES-256-GCM Strongbox, 9 modular FastAPI routers, and SillyTavern-style default-browser launch with prominent Phone/LAN Wi-Fi access.
 * **ArVOS (Main Stage — `avs/kernel.py`, `avs/policy.py`):** A ~250-token post-prefix KV-safe OS Dashboard, 7 shallow driver branches (`files`, `cloud`, `search`, `memory`, `manager`, `media`, `system`), on-demand `toolbox.help(branch)`, 1-line surgical self-repair hints, cascading Master Presets, and deterministic boundary enforcement (secret denylist, canonical path jail, SSRF guard, and $S_1 \circ S_2$ compositional exfiltration taint tracking).
@@ -218,6 +218,18 @@ Want a brand-new AI tool, a custom theme from the 90s/2000s/2010s, or a lifecycl
 
 <a id="changelog"></a>
 ## 📜 Changelog
+
+### ✨ `v10.1.1 — Ether` (Theme Engine 2.0, Claude/DeepSeek/Gemini PC & Mobile Polish, Customizable Backups & 100% OTA Parity)
+* **🎨 Dynamic Theme Engine 2.0 & OWASP SVG Sanitizer (`avs/theme_kit.py`, `avs/themes/*`, `avs/ui/v10_ux.js`):** Added SillyTavern-style Window Shapes (`editorial_pill`, `sharp_bevel`, `glossy_aero`, `flat_holo`, `neon_chamfer`), Chat Reading Layouts (`editorial` vs. `bubbles`), and a 100% stdlib OWASP SVG sanitizer (`<!DOCTYPE`/XXE, `<script>`, `<foreignObject>`, `on*`, external URL blockers). Shipped full **Vaporwave** (`vaporwave.css` + chamfered chrome + SVG synth-sun horizon) and **Frutiger Aero** (`frutiger_aero.css` + glossy aqua glass + SVG bokeh sky/bubbles) skins alongside upgraded **90s / 2000s / 2010s** era geometry.
+* **📱 PC & Phone QoL Polish (`avs/ui/v10_ux.js`, `avs/ui/studio.css`):** Editorial reading canvas with hover-only message actions, code-block language + Copy/Wrap headers, floating `↓ Jump to latest` pill, `Ctrl+K` Spotlight Command Palette, **5-tab Mobile Thumb-Zone Bottom Nav Bar** (`viewport-fit=cover` + `visualViewport` keyboard-aware composer), and an integrated **Assistant ↔ Roleplay Balance Slider** (`0–100`) wired directly into the gear shift.
+* **📦 Customizable Workspace Backups vs. Modular Mod Packs (`avs/modpack.py`, `assistant_server.py`):** Separated Workspace customization exports/imports (8 granular checkboxes: Chats, Memories, Lore, Persona, Themes/Modes/WMW, Plugins, Presets, Media) from `.avspack.zip` Functionality Mod Packs (Tools, Themes, Modes, Custom WMW UIs, Locales, optional Presets, and an `include_defaults` failsafe toggle).
+* **🛡️ Historical Corroboration & 100% OTA Parity (`avs/updater.py`, `manager.py`, `avs/kernel.py`, `avs/workspace_rag.py`):** Synced both OTA allowlists to accept 100% of `manifest.json` files (zero skipped files on 3-file bootstrapper hydration), restored all 4 Compass 1-click UI actions (`applyRecommendedVramPlanUI`, `runBackgroundJobUI`, `cancelBackgroundJobUI`, `continueFromSplitBranchUI`), added `sampling` + `fallback_models` preset compatibility, and added a compact **Quick Routing (Similar Actions)** map in `avs/kernel.py` for 4B–12B models.
+
+### ✨ `v10.1.0 — Ether` (4-Sweep Bugfix, Explorer 2.0 Root Resolution & Telegram ArVOS Parity)
+* Fixed Explorer 2.0 `☁️ Share Online` path resolution across all roots (`root_id` + `path`), added `Launch.bat` Python `3.12 → 3.11 → 3.10 → 3` preference + `--only-binary=llama-cpp-python` wheel guards, achieved `44/44` ArVOS kernel ↔ workbench parity (`81` RPCs, `0` issues), wired ArVOS Dashboard + active preset samplers + recurrent-chat clock into Telegram, and aligned `pc_operator` / `cloud_research` presets to `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf`.
+
+### ✨ `v10.0.0 — Ether` (ArVOS Agent OS, Windshield WMW, Explorer 2.0 Multi-Host, World Pulse OSINT & MIT Fork SDK)
+* Formalized the 3-layer **AVS · ArVOS · Windshield** stack: ~250-token KV-safe ArVOS Dashboard + 7 shallow branches (`avs/kernel.py`), deterministic Policy Engine + $S_1 \circ S_2$ compositional exfiltration taint guard (`avs/policy.py`), 11-host Explorer 2.0 + Strongbox-sealed `file_hosts.db` (`avs/file_hosts.py`), 0%-idle-CPU World Pulse 2D/3D OSINT map + Telegram `/world` (`avs/world_feeds.py`), opt-in secret-scrubbed Bug Reporter (`deploy/bug_report_worker.js`), Custom WMW Fork SDK (`custom_ui/_template_wmw/`, `arvos_client.js`, `UI_SHELL`, `kernel.register_branch()`), SillyTavern-style default-browser launch, and dual-model **Nemotron-3.5-Bolt-E4B** + **Gemma 4 E4B** support.
 
 ### 🧭 `v9.1.0 — Compass` (Full-Stack Wiring, Modular Routers & Cockpit UI, Proofreader, Drop-In i18n, Ticketed Error Hub & Cross-Platform Lockfile)
 * **🧱 Modular Backend & Frontend Split (`avs/routers/*.py`, `avs/ui/v9_*.js`, `avs/ui/error_tickets.js`):** Extracted 52 FastAPI routes into 7 focused `APIRouter` modules with zero route changes, extracted `AvsTokenEstimator` & new v9 panels into zero-build vanilla JS IIFEs, collapsed duplicate `@media (max-width: 960px)` CSS rules, and suspended background timers on hidden tabs (`AvsVisibilityPoller`).

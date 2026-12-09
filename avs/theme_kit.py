@@ -11,6 +11,63 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 REQUIRED_COLOR_KEYS = ("bg", "sidebar", "panel", "accent", "accent_soft", "text", "border")
+
+VALID_WINDOW_SHAPES = ("editorial_pill", "sharp_bevel", "glossy_aero", "flat_holo", "neon_chamfer")
+VALID_CHAT_LAYOUTS = ("editorial", "bubbles")
+
+WINDOW_SHAPE_PRESETS: Dict[str, Dict[str, str]] = {
+    "editorial_pill": {
+        "radius_window": "16px",
+        "radius_card": "12px",
+        "radius_bubble": "16px",
+        "radius_input": "22px",
+        "radius_btn": "10px",
+        "backdrop_blur": "14px",
+        "shadow_window": "0 18px 48px rgba(0,0,0,0.42)",
+    },
+    "sharp_bevel": {
+        "radius_window": "0px",
+        "radius_card": "0px",
+        "radius_bubble": "0px",
+        "radius_input": "0px",
+        "radius_btn": "0px",
+        "backdrop_blur": "0px",
+        "shadow_window": "inset -1px -1px #0a0a0a, inset 1px 1px #ffffff, inset -2px -2px #808080, inset 2px 2px #dfdfdf",
+    },
+    "glossy_aero": {
+        "radius_window": "14px",
+        "radius_card": "12px",
+        "radius_bubble": "14px",
+        "radius_input": "18px",
+        "radius_btn": "18px",
+        "backdrop_blur": "16px",
+        "shadow_window": "0 12px 34px rgba(0,115,204,0.28), inset 0 1px 0 rgba(255,255,255,0.72)",
+    },
+    "flat_holo": {
+        "radius_window": "3px",
+        "radius_card": "3px",
+        "radius_bubble": "4px",
+        "radius_input": "3px",
+        "radius_btn": "3px",
+        "backdrop_blur": "4px",
+        "shadow_window": "0 4px 16px rgba(0,0,0,0.38)",
+    },
+    "neon_chamfer": {
+        "radius_window": "2px",
+        "radius_card": "4px",
+        "radius_bubble": "6px",
+        "radius_input": "4px",
+        "radius_btn": "3px",
+        "backdrop_blur": "10px",
+        "shadow_window": "0 0 26px rgba(255,42,133,0.34), 0 0 10px rgba(0,240,255,0.22)",
+    },
+}
+
+SVG_RESPONSE_HEADERS: Dict[str, str] = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+}
 DEFAULT_COLORS: Dict[str, str] = {
     "bg": "#0d0e12",
     "sidebar": "#14151c",
@@ -25,6 +82,7 @@ _DANGEROUS_CSS_PATTERNS = (
     (re.compile(r"@import\b[^;]*;?", re.I), "Removed blocked @import rule"),
     (re.compile(r"expression\s*\([^)]*\)", re.I), "Removed legacy CSS expression()"),
     (re.compile(r"javascript\s*:", re.I), "Removed javascript: URI"),
+    (re.compile(r"data\s*:\s*(?:text/html|application/javascript|text/javascript)", re.I), "Removed active data: URI"),
     (re.compile(r"vbscript\s*:", re.I), "Removed vbscript: URI"),
     (re.compile(r"behavior\s*:[^;{}]*;?", re.I), "Removed IE behavior: directive"),
     (re.compile(r"-moz-binding\s*:[^;{}]*;?", re.I), "Removed -moz-binding directive"),
@@ -60,6 +118,65 @@ def _scope_selector_list(selector_str: str, prefix: str) -> str:
         else:
             out.append(f"{prefix} {p}")
     return ", ".join(out) if out else prefix
+
+
+
+def sanitize_svg_markup(raw_svg: str, max_bytes: int = 128 * 1024) -> Tuple[str, List[str]]:
+    """OWASP-hardened 100% stdlib SVG sanitizer (blocks XXE/DOCTYPE, script, foreignObject, on*, external URLs)."""
+    warnings: List[str] = []
+    txt = str(raw_svg or "").strip()
+    if not txt:
+        return "", warnings
+    if len(txt.encode("utf-8", errors="ignore")) > max_bytes:
+        return "", [f"SVG exceeds {max_bytes // 1024} KB limit"]
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", txt, re.I):
+        return "", ["Rejected SVG containing DOCTYPE/ENTITY (XXE guard)"]
+    if not re.search(r"<svg\b", txt, re.I):
+        return "", ["Invalid SVG: missing <svg> root element"]
+
+    for tag in ("script", "foreignObject", "iframe", "object", "embed", "audio", "video", "meta", "link"):
+        pat_pair = re.compile(rf"<\s*{tag}\b[^>]*>[\s\S]*?<\s*/\s*{tag}\s*>", re.I)
+        pat_self = re.compile(rf"<\s*{tag}\b[^>]*/?\s*>", re.I)
+        if pat_pair.search(txt):
+            txt = pat_pair.sub("", txt)
+            warnings.append(f"Removed blocked <{tag}> element")
+        if pat_self.search(txt):
+            txt = pat_self.sub("", txt)
+            warnings.append(f"Removed blocked <{tag}/> element")
+
+    on_pat = re.compile(r"\s+on[a-zA-Z0-9_-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
+    if on_pat.search(txt):
+        txt = on_pat.sub("", txt)
+        warnings.append("Removed inline on* event handler attribute")
+
+    uri_pat = re.compile(r"\s+(?:xlink:)?(?:href|src)\s*=\s*(?:\"[^\"]*(?:javascript:|vbscript:|data:text/html|https?:|//|file:)[^\"]*\"|'[^']*(?:javascript:|vbscript:|data:text/html|https?:|//|file:)[^']*')", re.I)
+    if uri_pat.search(txt):
+        txt = uri_pat.sub("", txt)
+        warnings.append("Removed unsafe or external href/src reference")
+
+    ext_url_pat = re.compile(r"url\s*\(\s*['\"]?\s*(?:https?:|//|file:|javascript:)[^)]*\)", re.I)
+    if ext_url_pat.search(txt):
+        txt = ext_url_pat.sub("none", txt)
+        warnings.append("Removed external CSS url() inside SVG")
+
+    return txt.strip(), warnings
+
+
+def svg_to_safe_data_uri(raw_svg: str) -> Tuple[str, List[str]]:
+    clean, warns = sanitize_svg_markup(raw_svg)
+    if not clean:
+        return "", warns
+    import urllib.parse as _up
+    return "data:image/svg+xml;utf8," + _up.quote(clean, safe=":,;/=?@!$'*+"), warns
+
+
+def _clean_token_val(val: Any, fallback: str) -> str:
+    s = str(val or "").strip()
+    if not s or len(s) > 160:
+        return fallback
+    if any(bad in s.lower() for bad in ("javascript:", "expression(", "url(", "</style", "<script")):
+        return fallback
+    return s
 
 
 def sanitize_custom_theme_css(raw_css: str, theme_id: str = "custom") -> Tuple[str, List[str]]:
@@ -122,6 +239,32 @@ def normalize_theme_dict(raw: Dict[str, Any], fallback_id: str, source: str = "s
             clean_css = str(css_text)
         else:
             clean_css, css_warnings = sanitize_custom_theme_css(css_text, tid)
+    _wshape = str(raw.get("window_shape") or "").strip().lower()
+    if _wshape not in VALID_WINDOW_SHAPES:
+        _wshape = (
+            "sharp_bevel" if tid == "retro_90s"
+            else ("glossy_aero" if tid in ("retro_2000s", "frutiger_aero")
+                  else ("flat_holo" if tid == "retro_2010s"
+                        else ("neon_chamfer" if tid == "vaporwave" else "editorial_pill")))
+        )
+    _clay = str(raw.get("chat_layout") or ("bubbles" if tid in ("retro_90s", "retro_2000s") else "editorial")).strip().lower()
+    if _clay not in VALID_CHAT_LAYOUTS:
+        _clay = "editorial"
+    base_toks = dict(WINDOW_SHAPE_PRESETS.get(_wshape) or WINDOW_SHAPE_PRESETS["editorial_pill"])
+    raw_toks = raw.get("tokens") if isinstance(raw.get("tokens"), dict) else {}
+    _norm_tokens = {k: _clean_token_val(raw_toks.get(k), v) for k, v in base_toks.items()}
+    for extra_k in ("font_ui", "font_body"):
+        if raw_toks.get(extra_k):
+            _norm_tokens[extra_k] = _clean_token_val(raw_toks.get(extra_k), "")
+    _svg_uri = ""
+    _svg_warns: List[str] = []
+    raw_svg_inline = str(raw.get("svg_backdrop_markup") or "").strip()
+    if raw_svg_inline:
+        _svg_uri, _svg_warns = svg_to_safe_data_uri(raw_svg_inline)
+    elif str(raw.get("svg_backdrop") or "").strip().startswith("data:image/svg+xml"):
+        _cand_u = str(raw.get("svg_backdrop")).strip()
+        if not re.search(r"(?:<script|onload=|onclick=|onerror=|javascript:|foreignobject)", _cand_u, re.I):
+            _svg_uri = _cand_u
     return {
         "id": tid,
         "name": str(raw.get("name") or tid.replace("_", " ").title())[:64],
@@ -137,6 +280,11 @@ def normalize_theme_dict(raw: Dict[str, Any], fallback_id: str, source: str = "s
         "preview_gradient": str(raw.get("preview_gradient") or f"linear-gradient(135deg,{colors['bg']},{colors['accent']})")[:180],
         "preview_text_color": _clean_color(raw.get("preview_text_color"), colors["text"]),
         "preview_border": str(raw.get("preview_border") or f"1px solid {colors['border']}")[:80],
+        "window_shape": _wshape,
+        "chat_layout": _clay,
+        "tokens": _norm_tokens,
+        "svg_backdrop": _svg_uri,
+        "svg_warnings": _svg_warns,
         "colors": colors,
         "css": clean_css,
         "css_warnings": css_warnings,
@@ -241,6 +389,11 @@ class ThemeManager:
         custom_css: str = "",
         theme_id: str = "",
         preview_gradient: str = "",
+        preview_text_color: str = "",
+        preview_border: str = "",
+        window_shape: str = "editorial_pill",
+        chat_layout: str = "editorial",
+        svg_backdrop_markup: str = "",
     ) -> Dict[str, Any]:
         tid = sanitize_theme_id(theme_id or name)
         if not tid:
@@ -264,9 +417,16 @@ class ThemeManager:
             "version": "1.0.0",
             "license": "CC BY 4.0",
             "preview_gradient": str(preview_gradient or f"linear-gradient(135deg,{norm_colors['bg']},{norm_colors['accent']})")[:180],
-            "preview_text_color": norm_colors["text"],
+            "preview_text_color": _clean_color(preview_text_color, norm_colors["text"]) if preview_text_color else norm_colors["text"],
+            "preview_border": _clean_color(preview_border, norm_colors["border"]) if preview_border else norm_colors["border"],
+            "window_shape": window_shape if window_shape in VALID_WINDOW_SHAPES else "editorial_pill",
+            "chat_layout": chat_layout if chat_layout in VALID_CHAT_LAYOUTS else "editorial",
             "colors": norm_colors,
         }
+        if svg_backdrop_markup and svg_backdrop_markup.strip():
+            clean_svg, _ = sanitize_svg_markup(svg_backdrop_markup)
+            if clean_svg:
+                meta["svg_backdrop_markup"] = clean_svg
         if clean_css:
             meta["css_file"] = "theme.css"
             (dest_dir / "theme.css").write_text(clean_css + "\n", encoding="utf-8", newline="\n")

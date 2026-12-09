@@ -301,6 +301,12 @@ def format_progressive_help(branch: str = "", allowed_branches: Optional[Iterabl
             if len(mspecs) > 5:
                 m_preview += ", ..."
             lines.append(f"- toolbox.{bname}: {bdesc} [{m_preview}]")
+        lines.append("")
+        lines.append("QUICK ROUTING (Similar Actions):")
+        lines.append("  • Read/Explore: files.read (local file) | search.open (web URL) | memory.lore (saved PDFs/notes) | cloud.browse (remote S3/WebDAV)")
+        lines.append("  • Search/Intel: search.web (internet) | search.world (OSINT quakes/flights/weather) | memory.workspace_query (workspace RAG)")
+        lines.append("  • Send/Export: cloud.share (upload link) | files.write_desktop (save to Desktop) | media.image (generate art)")
+        lines.append("  • System/Apps: system.open_app (launch app) | system.run_cmd (shell) | manager.toggle (flip AVS setting)")
         return "\n".join(lines)
 
     if q in ARVOS_BRANCH_SPECS:

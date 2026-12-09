@@ -20,7 +20,7 @@
     "manager"
   ],
   "allowed_tools": [],
-  "model": "NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-Q4_K_M.gguf",
+  "model": "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf",
   "system_prompt": "",
   "sampler": {
     "temperature": 1.0,
