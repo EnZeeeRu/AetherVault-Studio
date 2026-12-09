@@ -429,6 +429,7 @@
     if (inp) {
       inp.value = promptText;
       inp.focus();
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
     }
     if (typeof window.showToast === "function") window.showToast("🌍 World Pulse briefing loaded into Chat — press Enter to analyze!");
   };
@@ -446,4 +447,18 @@
     _state.active = false;
     _state.globeDragging = false;
   };
+
+  window.addEventListener("avs:pin-updated", function (ev) {
+    const det = (ev && ev.detail) || {};
+    if (det.latitude != null && det.longitude != null && !isNaN(Number(det.latitude)) && !isNaN(Number(det.longitude))) {
+      _state.lat = Number(det.latitude);
+      _state.lon = Number(det.longitude);
+      _state.globeRotLat = _state.lat;
+      _state.globeRotLon = _state.lon;
+      _state.pinLoaded = true;
+      _updateCoordPill();
+      if (_state.map) _state.map.setView([_state.lat, _state.lon], 6);
+      if (_state.active) window.refreshWorldPulseFeeds(false);
+    }
+  });
 })();

@@ -35,7 +35,7 @@ POLYGLOT_EXT_DEFAULTS: Dict[str, List[str]] = {
 }
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_args, get_origin, get_type_hints
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, get_args, get_origin, get_type_hints
 
 try:
     from avs.contracts import ToolResult, ToolSpec, clamp_text
@@ -676,13 +676,24 @@ class PluginRuntimeManager:
                     return True
         return False
 
-    def build_prompt_toolbox_roster(self, max_items: int = 16) -> str:
+    def build_prompt_toolbox_roster(
+        self,
+        max_items: int = 16,
+        allowed_tools: Optional[Iterable[str]] = None,
+    ) -> str:
+        allow_set = (
+            {str(x).strip().lower() for x in allowed_tools if str(x).strip()}
+            if allowed_tools is not None
+            else None
+        )
         lines: List[str] = []
         for pname, entry in self.manifest.items():
             if not entry.get("ok") or not entry.get("enabled"):
                 continue
             for t in (entry.get("tools") or []):
-                tname = t.get("name") or ""
+                tname = str(t.get("name") or "")
+                if allow_set is not None and tname.lower() not in allow_set and str(pname).lower() not in allow_set:
+                    continue
                 at_c = t.get("at_cmd") or entry.get("at_cmd") or ""
                 sl_c = t.get("slash_cmd") or entry.get("slash_cmd") or ""
                 desc = str(t.get("description") or "")[:110]

@@ -18,5 +18,9 @@
     "accent_soft": "#00f0ff",
     "text": "#fff1ff",
     "border": "#5b21b6"
-  }
+  },
+  "css_file": "vaporwave.css",
+  "window_shape": "neon_chamfer",
+  "chat_layout": "editorial",
+  "svg_backdrop_markup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1200 700\" preserveAspectRatio=\"xMidYMax slice\"><defs><linearGradient id=\"vwSky\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#0d0221\"/><stop offset=\"58%\" stop-color=\"#2a0845\"/><stop offset=\"100%\" stop-color=\"#ff2a85\" stop-opacity=\"0.32\"/></linearGradient><linearGradient id=\"vwSun\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#fde047\"/><stop offset=\"55%\" stop-color=\"#fb7185\"/><stop offset=\"100%\" stop-color=\"#ff2a85\"/></linearGradient></defs><rect width=\"1200\" height=\"700\" fill=\"url(#vwSky)\"/><circle cx=\"600\" cy=\"410\" r=\"145\" fill=\"url(#vwSun)\" opacity=\"0.28\"/><rect x=\"440\" y=\"388\" width=\"320\" height=\"7\" fill=\"#120428\" opacity=\"0.65\"/><rect x=\"440\" y=\"408\" width=\"320\" height=\"9\" fill=\"#120428\" opacity=\"0.72\"/><rect x=\"440\" y=\"432\" width=\"320\" height=\"12\" fill=\"#120428\" opacity=\"0.80\"/><rect x=\"440\" y=\"458\" width=\"320\" height=\"15\" fill=\"#120428\" opacity=\"0.88\"/><g stroke=\"#00f0ff\" stroke-opacity=\"0.22\" stroke-width=\"1.4\" fill=\"none\"><line x1=\"0\" y1=\"470\" x2=\"1200\" y2=\"470\"/><line x1=\"0\" y1=\"496\" x2=\"1200\" y2=\"496\"/><line x1=\"0\" y1=\"530\" x2=\"1200\" y2=\"530\"/><line x1=\"0\" y1=\"576\" x2=\"1200\" y2=\"576\"/><line x1=\"0\" y1=\"636\" x2=\"1200\" y2=\"636\"/><line x1=\"600\" y1=\"470\" x2=\"600\" y2=\"700\"/><line x1=\"600\" y1=\"470\" x2=\"410\" y2=\"700\"/><line x1=\"600\" y1=\"470\" x2=\"790\" y2=\"700\"/><line x1=\"600\" y1=\"470\" x2=\"180\" y2=\"700\"/><line x1=\"600\" y1=\"470\" x2=\"1020\" y2=\"700\"/><line x1=\"600\" y1=\"470\" x2=\"-60\" y2=\"700\"/><line x1=\"600\" y1=\"470\" x2=\"1260\" y2=\"700\"/></g></svg>"
 }

@@ -105,9 +105,11 @@
       }
       const L = d.left || {};
       const R = d.right || {};
+      const btnL = L.branch_id ? "<div style='margin-top:8px;'><button class='secondary small-btn' onclick=\"continueFromSplitBranchUI('" + _esc(L.branch_id) + "')\">⑂ Continue from Left Branch</button></div>" : "";
+      const btnR = R.branch_id ? "<div style='margin-top:8px;'><button class='secondary small-btn' onclick=\"continueFromSplitBranchUI('" + _esc(R.branch_id) + "')\">⑂ Continue from Right Branch</button></div>" : "";
       out.innerHTML = "<div class='form-grid'>"
-        + "<div class='avs-v9-card'><b>" + _esc(L.label || "Left") + "</b> <span class='avs-pill-green'>" + _esc(L.tokens_per_sec || 0) + " tok/s · " + _esc(L.latency_ms || 0) + "ms</span><div style='margin-top:6px;white-space:pre-wrap;font-size:0.76rem;'>" + _esc(L.reply || L.error || "") + "</div></div>"
-        + "<div class='avs-v9-card'><b>" + _esc(R.label || "Right") + "</b> <span class='avs-pill-green'>" + _esc(R.tokens_per_sec || 0) + " tok/s · " + _esc(R.latency_ms || 0) + "ms</span><div style='margin-top:6px;white-space:pre-wrap;font-size:0.76rem;'>" + _esc(R.reply || R.error || "") + "</div></div>"
+        + "<div class='avs-v9-card'><b>" + _esc(L.label || "Left") + "</b> <span class='avs-pill-green'>" + _esc(L.tokens_per_sec || 0) + " tok/s · " + _esc(L.latency_ms || 0) + "ms</span><div style='margin-top:6px;white-space:pre-wrap;font-size:0.76rem;'>" + _esc(L.reply || L.error || "") + "</div>" + btnL + "</div>"
+        + "<div class='avs-v9-card'><b>" + _esc(R.label || "Right") + "</b> <span class='avs-pill-green'>" + _esc(R.tokens_per_sec || 0) + " tok/s · " + _esc(R.latency_ms || 0) + "ms</span><div style='margin-top:6px;white-space:pre-wrap;font-size:0.76rem;'>" + _esc(R.reply || R.error || "") + "</div>" + btnR + "</div>"
         + "</div>";
       window.refreshBranchTreeUI(window.currentSessionId);
     } catch (e) {
@@ -196,5 +198,12 @@
     } catch (e) {
       if (typeof window.showToast === "function") window.showToast("❌ Inline edit error: " + e);
     }
+  };
+
+  window.continueFromSplitBranchUI = async function (branchId) {
+    if (!branchId) return;
+    window.closeSplitChatModal();
+    await window.loadBranchTimelineUI(branchId);
+    if (typeof window.showToast === "function") window.showToast("⑂ Switched chat timeline to branch: " + branchId);
   };
 })();

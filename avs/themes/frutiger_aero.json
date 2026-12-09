@@ -18,5 +18,9 @@
     "accent_soft": "#22c55e",
     "text": "#0b2942",
     "border": "#7dd3fc"
-  }
+  },
+  "css_file": "frutiger_aero.css",
+  "window_shape": "glossy_aero",
+  "chat_layout": "editorial",
+  "svg_backdrop_markup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1200 700\" preserveAspectRatio=\"xMidYMid slice\"><defs><linearGradient id=\"faSky\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#bae6fd\"/><stop offset=\"55%\" stop-color=\"#e0f7ff\"/><stop offset=\"100%\" stop-color=\"#bbf7d0\"/></linearGradient><radialGradient id=\"faOrb\" cx=\"35%\" cy=\"30%\" r=\"65%\"><stop offset=\"0%\" stop-color=\"#ffffff\" stop-opacity=\"0.88\"/><stop offset=\"55%\" stop-color=\"#38bdf8\" stop-opacity=\"0.28\"/><stop offset=\"100%\" stop-color=\"#0284c7\" stop-opacity=\"0.06\"/></radialGradient></defs><rect width=\"1200\" height=\"700\" fill=\"url(#faSky)\"/><path d=\"M0,520 Q300,430 620,510 T1200,470 L1200,700 L0,700 Z\" fill=\"#4ade80\" opacity=\"0.22\"/><path d=\"M0,585 Q380,505 760,575 T1200,535 L1200,700 L0,700 Z\" fill=\"#22c55e\" opacity=\"0.18\"/><circle cx=\"190\" cy=\"170\" r=\"88\" fill=\"url(#faOrb)\" stroke=\"#ffffff\" stroke-opacity=\"0.55\" stroke-width=\"2\"/><circle cx=\"980\" cy=\"210\" r=\"112\" fill=\"url(#faOrb)\" stroke=\"#ffffff\" stroke-opacity=\"0.5\" stroke-width=\"2\"/><circle cx=\"840\" cy=\"110\" r=\"42\" fill=\"url(#faOrb)\" stroke=\"#ffffff\" stroke-opacity=\"0.6\" stroke-width=\"1.5\"/><circle cx=\"310\" cy=\"260\" r=\"34\" fill=\"url(#faOrb)\" stroke=\"#ffffff\" stroke-opacity=\"0.55\" stroke-width=\"1.5\"/></svg>"
 }

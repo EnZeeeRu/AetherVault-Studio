@@ -1,4 +1,4 @@
-/* avs/ui/v9_cockpit.js — AetherVault Studio v9.1.0 Compass Core Cockpit Helpers */
+/* avs/ui/v9_cockpit.js — AetherVault Studio v10.1.0 Ether Core Cockpit Helpers */
 (function () {
   "use strict";
 
@@ -240,10 +240,12 @@
       const cls = d.status === "green" ? "avs-pill-green" : (d.status === "red" ? "avs-pill-red" : "avs-pill-amber");
       const icon = d.status === "green" ? "🟢" : (d.status === "red" ? "🔴" : "🟡");
       const recs = (d.recommendations || []).map(function (x) { return "<div style='color:#fde68a;font-size:0.71rem;'>• " + escHtml(x) + "</div>"; }).join("");
+      window._avsLastVramPlan = d;
+      const applyBtn = (d.recommended_ctx || d.recommended_kv_quant) ? "<button class='secondary small-btn' onclick='applyRecommendedVramPlanUI()' style='margin-left:auto;'>⚡ Apply Plan</button>" : "";
       const html = "<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>"
         + "<span class='" + cls + "'>" + icon + " " + escHtml(d.verdict || d.status) + "</span>"
         + "<span style='font-size:0.72rem;color:#cbd5e1;'>Est: " + escHtml(d.estimated_vram_gb) + " GB (KV " + escHtml(d.kv_cache_gb) + " GB " + escHtml(String(d.kv_quant || "").toUpperCase()) + ") vs " + escHtml(d.usable_vram_gb) + " GB usable VRAM</span>"
-        + "</div>" + recs;
+        + applyBtn + "</div>" + recs;
       if (out) { out.style.display = "block"; out.innerHTML = html; }
       if (strip) { strip.style.display = "flex"; strip.innerHTML = "<span class='" + cls + "'>" + icon + " " + escHtml(d.estimated_vram_gb) + " GB / " + escHtml(d.usable_vram_gb) + " GB VRAM</span>"; }
     } catch (e) {
@@ -286,7 +288,7 @@
         const pct = j.total_items ? Math.round((Number(j.completed_items || 0) / Number(j.total_items)) * 100) : (j.status === "completed" ? 100 : 0);
         return "<div class='avs-v9-card' style='padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;'>"
           + "<div><span class='" + cls + "'>" + escHtml(j.status) + "</span> <b>" + escHtml(j.job_type) + "</b> <code style='font-size:0.68rem;'>" + escHtml(j.job_id) + "</code></div>"
-          + "<div style='font-size:0.7rem;color:#cbd5e1;'>" + pct + "% (" + escHtml(j.completed_items || 0) + "/" + escHtml(j.total_items || 0) + ")</div>"
+          + "<div style='display:flex;align-items:center;gap:5px;font-size:0.7rem;color:#cbd5e1;'>" + "<span>" + pct + "% (" + escHtml(j.completed_items || 0) + "/" + escHtml(j.total_items || 0) + ")</span>" + ((j.status === "queued" || j.status === "pending") ? "<button class='secondary small-btn' onclick=\"runBackgroundJobUI('" + escHtml(j.job_id) + "')\">▶</button>" : "") + ((j.status === "running" || j.status === "queued" || j.status === "pending") ? "<button class='secondary small-btn' onclick=\"cancelBackgroundJobUI('" + escHtml(j.job_id) + "')\">✖</button>" : "") + "</div>"
           + "</div>";
       }).join("");
     } catch (_) {}
@@ -398,4 +400,54 @@
       } catch (_) {}
     }, 350);
   });
+
+  window.syncArvosTopbarFromStatus = function (statusData) {
+    if (!statusData || typeof statusData !== "object") return;
+    const sel = byId("avs-master-preset-select");
+    const expBtn = byId("avs-exp-policy-reset-btn");
+    if (sel && statusData.active_preset && sel.value !== statusData.active_preset) {
+      const hasOpt = Array.from(sel.options || []).some(function (o) { return o.value === statusData.active_preset; });
+      if (hasOpt) sel.value = statusData.active_preset;
+    }
+    if (expBtn) {
+      const isExp = Boolean(statusData.experimental_custom) || String(statusData.policy_profile || "") === "custom_experimental";
+      expBtn.style.display = isExp ? "inline-flex" : "none";
+    }
+  };
+
+  window.applyRecommendedVramPlanUI = async function () {
+    const plan = window._avsLastVramPlan;
+    if (!plan) return;
+    const upd = {};
+    if (plan.recommended_ctx) upd.local_ctx_size = Number(plan.recommended_ctx);
+    if (plan.recommended_kv_quant) upd.kv_cache_q8 = (String(plan.recommended_kv_quant).toLowerCase() !== "fp16");
+    if (typeof plan.recommended_gpu_layers === "number") upd.gpu_layers = plan.recommended_gpu_layers;
+    try {
+      await fetch("/config/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(upd) });
+      if (typeof window.showToast === "function") window.showToast("⚡ Applied recommended VRAM / KV-Cache plan!");
+      if (typeof window.refreshStatus === "function") window.refreshStatus();
+    } catch (e) {
+      if (typeof window.showToast === "function") window.showToast("❌ Failed to apply VRAM plan: " + e);
+    }
+  };
+
+  window.runBackgroundJobUI = async function (jobId) {
+    if (!jobId) return;
+    try {
+      const r = await fetch("/api/jobs/" + encodeURIComponent(jobId) + "/run", { method: "POST" });
+      const d = await r.json();
+      if (typeof window.showToast === "function") window.showToast(d.ok ? ("▶ Job executed: " + jobId) : ("⚠️ " + (d.error || "Run failed")));
+      window.refreshBackgroundJobsUI();
+    } catch (_) {}
+  };
+
+  window.cancelBackgroundJobUI = async function (jobId) {
+    if (!jobId) return;
+    try {
+      const r = await fetch("/api/jobs/" + encodeURIComponent(jobId) + "/cancel", { method: "POST" });
+      const d = await r.json();
+      if (typeof window.showToast === "function") window.showToast(d.ok ? ("🛑 Job cancelled: " + jobId) : ("⚠️ " + (d.error || "Cancel failed")));
+      window.refreshBackgroundJobsUI();
+    } catch (_) {}
+  };
 })();

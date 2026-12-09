@@ -474,6 +474,20 @@
       "properties": {},
       "result_type": "object"
     },
+    "docs": {
+      "trust_tier": "safe_auto",
+      "timeout_sec": 20,
+      "required": [
+        "topic"
+      ],
+      "properties": {
+        "topic": {
+          "type": "string",
+          "nullable": false
+        }
+      },
+      "result_type": "any"
+    },
     "emit_step": {
       "trust_tier": "safe_auto",
       "timeout_sec": 30,
@@ -485,6 +499,24 @@
         }
       },
       "result_type": "boolean"
+    },
+    "fetch_url": {
+      "trust_tier": "safe_auto",
+      "timeout_sec": 20,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "max_chars": {
+          "type": "integer",
+          "nullable": false
+        },
+        "url": {
+          "type": "string",
+          "nullable": false
+        }
+      },
+      "result_type": "any"
     },
     "files": {
       "trust_tier": "safe_auto",
@@ -509,6 +541,22 @@
         },
         "dest": {
           "type": "string",
+          "nullable": false
+        },
+        "path": {
+          "type": "string",
+          "nullable": false
+        }
+      },
+      "result_type": "any"
+    },
+    "fs_tree": {
+      "trust_tier": "safe_auto",
+      "timeout_sec": 15,
+      "required": [],
+      "properties": {
+        "depth": {
+          "type": "integer",
           "nullable": false
         },
         "path": {

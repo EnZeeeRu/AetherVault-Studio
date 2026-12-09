@@ -94,7 +94,8 @@ OTA_TEXT_EXTS = {
 OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
     "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "AOCC.md",
-    "manifest.json", "manifest.sig", "requirements.lock.txt", ".gitattributes", "Launch.bat", "Launch.sh", "manager.py",
+    "manifest.json", "manifest.sig", "requirements.lock.txt", ".gitattributes", ".gitignore",
+    "AGENTS.md", "ARCHITECTURE.md", "SECURITY.md", "Launch.bat", "Launch.sh", "manager.py",
 }
 OTA_SHIPPED_CUSTOM = {
     "custom_tools/README.md", "custom_tools/_hello_world.py", "custom_tools/_template_tool.py", "custom_tools/_polyglot_demo.js",
@@ -103,8 +104,12 @@ OTA_SHIPPED_CUSTOM = {
     "custom_themes/_template_theme/theme.css",
     "custom_modes/README.md", "custom_modes/_template_mode.json",
     "custom_locales/README.md",
+    "custom_ui/README.md",
+    "custom_ui/_template_wmw/index.html",
+    "custom_ui/_template_wmw/wmw.json",
+    "custom_ui/_template_wmw/arvos_client.js",
 }
-OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/")
+OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/", ".github/")
 
 QUICK_MODELS = [
     ("Gemma-4-E4B-it Unsloth GGUF (~5.0 GB - Default Roleplay & Lore Brain)",
@@ -883,7 +888,7 @@ def ensure_venv_and_packages(
             log_fn("[AI ENGINE] Installing llama-cpp-python (Vulkan GPU wheel)...")
             rc_vk = _run_pip(
                 vpy,
-                ["install", "--prefer-binary", "--extra-index-url", VULKAN_WHEEL_URL] + offline_args + ["llama-cpp-python"],
+                ["install", "--only-binary=llama-cpp-python", "--extra-index-url", VULKAN_WHEEL_URL] + offline_args + ["llama-cpp-python"],
                 log_fn=log_fn,
             )
             installed_llama = (rc_vk == 0)
@@ -893,7 +898,7 @@ def ensure_venv_and_packages(
             log_fn("[AI ENGINE] Installing llama-cpp-python (Safe CPU wheel)...")
             _run_pip(
                 vpy,
-                ["install", "--prefer-binary", "--extra-index-url", CPU_WHEEL_URL] + offline_args + ["llama-cpp-python"],
+                ["install", "--only-binary=llama-cpp-python", "--extra-index-url", CPU_WHEEL_URL] + offline_args + ["llama-cpp-python"],
                 log_fn=log_fn,
             )
 
@@ -1549,7 +1554,7 @@ def run_steam_splash(skip_update: bool = False, post_self_update: bool = False) 
 
 
 def run_control_center_gui(auto_open_studio: bool = False) -> None:
-    """AetherVault Compass Command Deck — Polished 100% Stdlib Cross-Platform Bootstrapper & Control Center."""
+    """AetherVault Ether Command Deck — Polished 100% Stdlib Cross-Platform Bootstrapper & Control Center."""
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
@@ -1570,7 +1575,7 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
 
     root = tk.Tk()
     rt_v, rt_c = detect_runtime_version(), detect_runtime_codename()
-    root.title(f"AetherVault Studio - {rt_c or 'Compass'} Command Deck (v{rt_v} {rt_c})")
+    root.title(f"AetherVault Studio - {rt_c or 'Ether'} Command Deck (v{rt_v} {rt_c})")
     root.geometry("1040x700")
     root.minsize(900, 580)
     root.configure(bg=BG)
@@ -2182,13 +2187,13 @@ def run_control_center_gui(auto_open_studio: bool = False) -> None:
     btn_run.pack(side="right")
     _bind_hover(btn_run, ACCENT, ACCENT_HOV, "#ffffff", "#ffffff")
 
-    ui_log(f"=== AetherVault Studio · {rt_c or 'Compass'} Command Deck (Runtime v{rt_v} {rt_c}) ===")
+    ui_log(f"=== AetherVault Studio · {rt_c or 'Ether'} Command Deck (Runtime v{rt_v} {rt_c}) ===")
     ui_log(f"Localhost: {local_url}  |  LAN (Phone/Wi-Fi): {lan_url}")
     ui_log("Tip: Scroll the left Command Deck with your mouse wheel, click URL pills to copy, or type /help below.")
     def _bg_open_studio_foreground() -> None:
         try:
             via = open_studio_ui()
-            ui_log(f"[OK] Studio opened in {via} - Compass Command Deck staying open in background.")
+            ui_log(f"[OK] Studio opened in {via} - Ether Command Deck staying open in background.")
         except Exception as exc:
             ui_log(f"[WARN] Could not auto-open browser: {exc}")
 

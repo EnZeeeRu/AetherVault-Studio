@@ -362,7 +362,7 @@ class WorkspaceRAGManager:
         else:
             allowed_branches = []
 
-        sampler = dict(p.get("sampler") or p.get("active_samplers") or {})
+        sampler = dict(p.get("sampler") or p.get("sampling") or p.get("active_samplers") or {})
         for k, caster in (("temperature", float), ("top_p", float), ("top_k", int), ("min_p", float), ("repeat_penalty", float), ("max_tokens", int), ("n_ctx", int)):
             if k in p and k not in sampler and p[k] is not None:
                 try:
@@ -392,6 +392,10 @@ class WorkspaceRAGManager:
             "allowed_branches": allowed_branches,
             "allowed_tools": [str(x).strip() for x in allowed_tools if str(x).strip()],
             "model": str(p.get("model") or "").strip(),
+            "fallback_models": [str(x).strip() for x in (p.get("fallback_models") or []) if str(x).strip()] if isinstance(p.get("fallback_models"), list) else [],
+            "enable_thinking": p.get("enable_thinking") if isinstance(p.get("enable_thinking"), bool) else None,
+            "strip_prior_thinking": bool(p.get("strip_prior_thinking", True)),
+            "assistant_roleplay_balance": max(0, min(100, int(p.get("assistant_roleplay_balance") if p.get("assistant_roleplay_balance") is not None else (85 if str(p.get("workspace_mode") or "") in ("roleplay", "worldbuilder") else 25)))),
             "system_prompt": str(p.get("system_prompt") or ""),
             "sampler": {
                 "temperature": float(sampler.get("temperature", 0.72)),
@@ -498,6 +502,12 @@ class WorkspaceRAGManager:
             cfg["local_ctx_size"] = int(sampler["n_ctx"])
         cfg["preset_sampler"] = dict(sampler)
         cfg["active_samplers"] = dict(sampler)
+        if preset.get("fallback_models"):
+            cfg["preset_fallback_models"] = list(preset["fallback_models"])
+        if preset.get("enable_thinking") is not None:
+            cfg["enable_thinking"] = bool(preset["enable_thinking"])
+        if preset.get("assistant_roleplay_balance") is not None:
+            cfg["assistant_roleplay_balance"] = max(0, min(100, int(preset["assistant_roleplay_balance"])))
         if isinstance(preset.get("guardrails"), dict) and preset["guardrails"]:
             g_cur = dict(cfg.get("guardrails") or {})
             g_cur.update(preset["guardrails"])

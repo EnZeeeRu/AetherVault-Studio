@@ -1183,3 +1183,197 @@ body[data-theme-fx="crystal_glass"] .msg.assistant {
   color: #7dd3fc;
   text-decoration: none;
 }
+
+
+/* === v10.1.1 ETHER — THEME ENGINE 2.0, EDITORIAL CANVAS, CODE BARS, CTRL+K & MOBILE BOTTOM NAV === */
+:root {
+  --avs-radius-window: 16px;
+  --avs-radius-card: 12px;
+  --avs-radius-bubble: 16px;
+  --avs-radius-input: 22px;
+  --avs-radius-btn: 10px;
+  --avs-blur: 14px;
+  --avs-shadow-window: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+
+#avs-theme-svg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.card { border-radius: var(--avs-radius-card); }
+.modal-content { border-radius: var(--avs-radius-window); box-shadow: var(--avs-shadow-window); }
+
+/* Claude / DeepSeek / Gemini Editorial Reading Mode (active on modern themes) */
+body[data-chat-layout="editorial"] .msg.assistant {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  line-height: 1.66;
+}
+body[data-chat-layout="editorial"] .msg.user {
+  border-radius: var(--avs-radius-bubble);
+}
+@media (hover: hover) {
+  body[data-chat-layout="editorial"] .msg-row .msg-actions {
+    opacity: 0.16;
+    transition: opacity 0.16s ease;
+  }
+  body[data-chat-layout="editorial"] .msg-row:hover .msg-actions,
+  body[data-chat-layout="editorial"] .msg-row:focus-within .msg-actions {
+    opacity: 1;
+  }
+}
+
+/* Code Block Language + Copy / Wrap Header */
+.avs-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  margin: -8px -10px 8px -10px;
+  background: rgba(15, 23, 42, 0.72);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 6px 6px 0 0;
+  font-size: 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #94a3b8;
+}
+.avs-code-btns { display: inline-flex; gap: 5px; }
+.avs-code-btn {
+  padding: 2px 7px !important;
+  font-size: 0.67rem !important;
+  border-radius: 5px !important;
+  background: rgba(30, 41, 59, 0.88) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  cursor: pointer;
+}
+pre.avs-code-wrap, pre.avs-code-wrap code {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+}
+
+/* Floating Jump-to-Latest Pill */
+.avs-jump-bottom-btn {
+  position: sticky;
+  bottom: 12px;
+  align-self: center;
+  z-index: 20;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.9);
+  color: #bae6fd;
+  border: 1px solid var(--accent-soft);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+/* Ctrl+K Spotlight Command Palette */
+.avs-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+}
+.avs-cmd-modal {
+  width: min(540px, 92vw);
+  background: var(--panel);
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--avs-radius-window);
+  box-shadow: var(--avs-shadow-window);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.avs-cmd-modal input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+.avs-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.avs-cmd-row {
+  text-align: left;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid transparent;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.avs-cmd-row:hover {
+  background: rgba(124, 58, 237, 0.18);
+  border-color: var(--accent-soft);
+}
+
+/* Mobile Thumb-Zone Bottom Navigation Bar (<= 768px) */
+.avs-mobile-bottom-nav { display: none; }
+@media (max-width: 768px) {
+  .avs-mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 950;
+    background: color-mix(in srgb, var(--sidebar) 92%, transparent);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)) 6px;
+    justify-content: space-around;
+    align-items: center;
+  }
+  body.avs-kb-open .avs-mobile-bottom-nav { display: none !important; }
+  body:not(.avs-kb-open) #leo-composer-wrap {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .avs-mbn-btn {
+    flex: 1;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    background: transparent !important;
+    border: none !important;
+    color: #94a3b8 !important;
+    font-size: 0.66rem !important;
+    padding: 4px 2px !important;
+    border-radius: 8px !important;
+    cursor: pointer;
+  }
+  .avs-mbn-btn.active {
+    color: var(--accent-soft) !important;
+    background: rgba(124, 58, 237, 0.16) !important;
+    font-weight: 700;
+  }
+  .avs-mbn-ico { font-size: 1.05rem; line-height: 1.1; }
+}

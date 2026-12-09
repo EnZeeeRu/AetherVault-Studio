@@ -32,7 +32,8 @@ OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
     "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "AOCC.md",
     "manifest.json", "manifest.sig", "requirements.lock.txt", "LICENSE",
-    ".gitattributes", "Launch.bat", "Launch.sh", "manager.py",
+    ".gitattributes", ".gitignore", "AGENTS.md", "ARCHITECTURE.md", "SECURITY.md",
+    "Launch.bat", "Launch.sh", "manager.py",
 }
 OTA_SHIPPED_CUSTOM_TOOLS = {
     "custom_tools/README.md",
@@ -49,8 +50,12 @@ OTA_SHIPPED_CUSTOM_TOOLS = {
     "custom_modes/_template_mode.json",
     "custom_locales/README.md",
     "custom_assets/fang_kilroy.png",
+    "custom_ui/README.md",
+    "custom_ui/_template_wmw/index.html",
+    "custom_ui/_template_wmw/wmw.json",
+    "custom_ui/_template_wmw/arvos_client.js",
 }
-OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/")
+OTA_MANAGED_PREFIXES = ("avs/", "locales/", "tests/", "deploy/", ".github/")
 
 
 def is_managed_ota_path(rel_path: str) -> bool:

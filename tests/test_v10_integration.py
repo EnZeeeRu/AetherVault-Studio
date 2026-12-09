@@ -277,6 +277,38 @@ def _check_7_telegram_isolation_and_browser_debloat() -> Dict[str, Any]:
     from avs import updater as _upd_v10
     assert _upd_v10._parse_semver_key("10.0.0") > _upd_v10._parse_semver_key("9.1.0")
     assert not _upd_v10.is_remote_version_newer("10.0.0", "9.1.0")
+    from avs import tool_sdk as _tsdk_v10, theme_kit as _tk_v10
+    _pr_v10 = _tsdk_v10.PluginRuntimeManager(ROOT / "custom_tools", ROOT)
+    _r_all = _pr_v10.build_prompt_toolbox_roster(max_items=12, allowed_tools=None)
+    _r_fil = _pr_v10.build_prompt_toolbox_roster(max_items=12, allowed_tools=["consult_council"])
+    assert isinstance(_r_all, str) and isinstance(_r_fil, str)
+    with tempfile.TemporaryDirectory() as _tk_td:
+        _tm_v10 = _tk_v10.ThemeManager(ROOT / "avs" / "themes", Path(_tk_td))
+        _tr_v10 = _tm_v10.export_custom_theme(name="HF2 Test", colors={"bg":"#0b0f19","sidebar":"#111827","panel":"#1e293b","accent":"#38bdf8","accent_soft":"#7dd3fc","text":"#f8fafc","border":"#334155"}, preview_text_color="#f8fafc", preview_border="#38bdf8")
+        assert _tr_v10.get("ok") is True
+    # V101 regression checks: Explorer 2.0 root_id resolution, 44/44 ArVOS parity, Nemotron preset filename
+    from avs.routers import file_hosts as _fhr_v101
+    with tempfile.TemporaryDirectory() as _r_td:
+        _r_base = Path(_r_td); (_r_base / "priority_pdfs").mkdir(); _pdf_f = _r_base / "priority_pdfs" / "demo.pdf"; _pdf_f.write_text("ok", encoding="utf-8")
+        _fp_res, _fp_err = _fhr_v101._resolve_allowed_local_file({"base_dir": _r_base, "get_cloud_roots": lambda: [{"id": "vault_files", "path": str(_r_base / "vault_files")}, {"id": "priority_pdfs", "path": str(_r_base / "priority_pdfs")}]}, "demo.pdf", root_id="priority_pdfs")
+        assert _fp_res is not None and _fp_res.name == "demo.pdf" and not _fp_err
+    assert "def fs_tree(" in srv_txt and "_tg_arvos_dash = build_arvos_dashboard_for_turn(" in srv_txt
+    assert json.loads((ROOT / "avs/presets/pc_operator.json").read_text(encoding="utf-8"))["model"] == "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf"
+    # V101.1 regression checks: OWASP SVG sanitizer, Theme Engine 2.0 shapes, Modpack custom_ui + include_defaults, Preset sampling alias
+    _c_svg, _w_svg = _tk_v10.sanitize_svg_markup('<svg onload="alert(1)"><script>x()</script><foreignObject><div/></foreignObject><rect width="4" height="4"/></svg>')
+    assert "<script" not in _c_svg and "onload=" not in _c_svg and "foreignObject" not in _c_svg and "<rect" in _c_svg and _w_svg
+    assert _tk_v10.sanitize_svg_markup('<!DOCTYPE x [<!ENTITY y SYSTEM "file:///etc/passwd">]><svg/>')[0] == ""
+    with tempfile.TemporaryDirectory() as _tm2_td:
+        _tm2 = _tk_v10.ThemeManager(ROOT, Path(_tm2_td))
+        assert _tm2.themes["vaporwave"]["window_shape"] == "neon_chamfer" and _tm2.themes["vaporwave"]["svg_backdrop"].startswith("data:image/svg+xml")
+        assert _tm2.themes["frutiger_aero"]["window_shape"] == "glossy_aero" and _tm2.themes["retro_90s"]["window_shape"] == "sharp_bevel"
+    from avs import workspace_rag as _wr_v1011, modpack as _mp_v1011
+    with tempfile.TemporaryDirectory() as _p2_td:
+        _wrm2 = _wr_v1011.WorkspaceRAGManager(Path(_p2_td), code_dir=ROOT)
+        _np2 = _wrm2._normalize_preset_payload({"id": "g4_rp_test", "name": "G4 RP", "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 64}, "fallback_models": ["gemma-4-E4B-it-Q4_K_M.gguf"], "enable_thinking": False, "assistant_roleplay_balance": 90})
+        assert _np2["sampler"]["temperature"] == 1.0 and _np2["fallback_models"] == ["gemma-4-E4B-it-Q4_K_M.gguf"] and _np2["enable_thinking"] is False and _np2["assistant_roleplay_balance"] == 90
+        _mp_r = _mp_v1011.export_modpack_bytes(ROOT, name="WMW Test", custom_uis=["_template_wmw"], include_defaults=True)
+        assert _mp_r["ok"] and any("custom_ui/_template_wmw/index.html" in f for f in _mp_r["files"])
 
     return {"ok": True, "pillar": "telegram_isolation_and_browser_debloat"}
 

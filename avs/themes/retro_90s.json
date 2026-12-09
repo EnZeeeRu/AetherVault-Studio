@@ -20,5 +20,7 @@
     "accent_soft": "#0000ee",
     "text": "#111111",
     "border": "#808080"
-  }
+  },
+  "window_shape": "sharp_bevel",
+  "chat_layout": "bubbles"
 }

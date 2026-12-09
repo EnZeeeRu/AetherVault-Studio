@@ -188,14 +188,13 @@
       resBox.style.display = "block";
       resBox.innerHTML = "<span class='avs-pill-amber'>⏳ Uploading " + _esc(_shareTarget.name) + "...</span>";
     }
-    const localPath = (_shareTarget.rootId && _shareTarget.rootId !== "vault_files")
-      ? (_shareTarget.relPath || _shareTarget.name)
-      : ("vault_files/" + (_shareTarget.relPath || _shareTarget.name)).replace(/\/+/g, "/");
+    const relPath = String(_shareTarget.relPath || _shareTarget.name || "").replace(/^\/+/, "");
+    const rootId = String(_shareTarget.rootId || "vault_files");
     try {
       const r = await fetch("/api/file_hosts/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: localPath, host: hostId, expire: expire, password: password, guest: guest }),
+        body: JSON.stringify({ root_id: rootId, path: relPath, host: hostId, expire: expire, password: password, guest: guest }),
       });
       const d = await r.json();
       if (!resBox) return;
@@ -241,6 +240,7 @@
       + "<input readonly value='" + safeUrl + "' onclick='this.select()' style='width:100%;font-size:0.74rem;padding:5px 7px;'>"
       + "<div style='display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;'>"
       + "<button class='small-btn' onclick=\"navigator.clipboard && navigator.clipboard.writeText('" + safeUrl + "')\">📋 Copy Link</button>"
+      + "<button class='secondary small-btn' onclick=\"insertFileHostLinkIntoChatUI('" + safeUrl + "', '" + _esc(d.file_name || _shareTarget.name || "Shared File") + "')\">💬 Send to Chat</button>"
       + "<a href='" + safeUrl + "' target='_blank' rel='noopener'><button class='secondary small-btn'>🔗 Open</button></a>"
       + "</div></div>"
       + "<div>" + _buildOfflineShareBadgeSvg(url) + "</div>"
@@ -352,6 +352,7 @@
           + "<div style='flex:1;min-width:0;'><b>" + _esc(dr.file_name) + "</b> <span class='avs-pill-green'>" + _esc(dr.host_id) + "</span> <span style='font-size:0.7rem;color:#fde68a;'>" + _fmtCountdown(dr.seconds_remaining) + "</span></div>"
           + "<div style='display:flex;gap:4px;'>"
           + "<button class='small-btn' onclick=\"navigator.clipboard && navigator.clipboard.writeText('" + surl + "')\">📋 Copy</button>"
+          + "<button class='secondary small-btn' onclick=\"insertFileHostLinkIntoChatUI('" + surl + "', '" + _esc(dr.file_name || "file") + "')\" title='Insert share link into Chat'>💬</button>"
           + "<a href='" + surl + "' target='_blank' rel='noopener'><button class='secondary small-btn'>🔗</button></a>"
           + "<button class='secondary small-btn' onclick=\"deleteActiveDropUI('" + did + "')\" title='Delete drop'>🗑️</button>"
           + "</div></div>";
@@ -381,5 +382,19 @@
       window.showToast(d.ok ? ("🗑️ Deleted drop " + dropId) : ("⚠️ " + (d.error || "Delete failed")));
     }
     window.refreshActiveDropsUI();
+  };
+
+  window.insertFileHostLinkIntoChatUI = function (shareUrl, fileName) {
+    if (!shareUrl) return;
+    window.closeFileHostShareModal();
+    if (typeof window.switchMainView === "function") window.switchMainView("chat");
+    const inp = document.getElementById("user-input");
+    if (inp) {
+      const prefix = inp.value.trim() ? (inp.value.trim() + "\n") : "";
+      inp.value = prefix + "Shared file (" + String(fileName || "file") + "): " + shareUrl;
+      inp.focus();
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (typeof window.showToast === "function") window.showToast("💬 Share link inserted into Chat!");
   };
 })();

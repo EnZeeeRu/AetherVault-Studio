@@ -423,7 +423,7 @@ def main() -> int:
     from avs import world_feeds as _wf_smk
     assert _wf_smk.run_self_test() == "WORLD_FEEDS_SELFTEST_OK"
     assert (ROOT / "avs" / "routers" / "world_routes.py").is_file(), "Missing avs/routers/world_routes.py!"
-    assert 'APP_VERSION = "10.0.0"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
+    assert 'APP_VERSION = "10.1.1"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
     assert "stock_vault/file_hosts.db" in _srv_src_chk and "low_t == \"/world\"" in _srv_src_chk
     assert "HauhauCS/Gemma-4-E4B-Uncensored" in _srv_src_chk
     for _wmw_f in ("custom_ui/README.md", "custom_ui/_template_wmw/index.html", "custom_ui/_template_wmw/wmw.json", "custom_ui/_template_wmw/arvos_client.js"):
@@ -435,6 +435,14 @@ def main() -> int:
     assert "v10.0 ETHER" in (ROOT / "release_emblem.svg").read_text(encoding="utf-8")
     assert "Source-Owner Credits" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert "about-source-credits-card" in (ROOT / "ui_studio.html").read_text(encoding="utf-8")
+    for _v1011_f in ("avs/ui/v10_ux.js", "avs/themes/vaporwave.css", "avs/themes/frutiger_aero.css"):
+        assert (ROOT / _v1011_f).is_file(), f"Missing v10.1.1 asset: {_v1011_f}"
+    _man_ota_chk = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8")).get("files", {})
+    from avs import updater as _upd_ota_chk
+    import manager as _mgr_ota_chk
+    _bad_u = [f for f in _man_ota_chk if not _upd_ota_chk.is_managed_ota_path(f)]
+    _bad_m = [f for f in _man_ota_chk if not _mgr_ota_chk.is_managed_ota_path(f)]
+    assert not _bad_u and not _bad_m, f"Manifest files rejected by OTA allowlist! updater={_bad_u}, manager={_bad_m}"
 
     assert rack_ops.is_aries_privileged_mutation("/api/workspaces/create", "POST") and rack_ops.is_aries_privileged_mutation("/api/presets/save", "POST")
     assert "API_VAULT_PATH.write_text(" not in _srv_src_chk and "CONFIG_PATH.write_text(" not in _srv_src_chk, "Non-atomic vault/config write detected!"
