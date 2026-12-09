@@ -21,6 +21,8 @@
 
     document.body.setAttribute("data-window-shape", wshape);
     document.body.setAttribute("data-chat-layout", clay);
+    const hstyle = String((reg && reg.tokens && reg.tokens.hud_style) || (k === "daylight_studio" ? "uefi_light" : (k === "frutiger_aero" || k === "crystal_glass" ? "uefi_glass" : "uefi_dark")));
+    document.body.setAttribute("data-hud-style", hstyle);
 
     const toks = (reg && reg.tokens && typeof reg.tokens === "object") ? reg.tokens : {};
     const root = document.documentElement;
@@ -303,4 +305,14 @@
     initMobileBottomNav();
     setTimeout(function () { window.applyThemeEngine20(); }, 250);
   });
+
+  /* -------------------------------------------------------------------------
+   * 7. Gigabyte UEFI / Game HUD Live Telemetry Mirror (0 extra network calls)
+   * ------------------------------------------------------------------------- */
+  window.syncUefiHudTelemetry = function (cpuPct, gpuPct, ramPct) {
+    const cEl = byId("hud-cpu-val");
+    const gEl = byId("hud-gpu-val");
+    if (cEl && cpuPct != null && !isNaN(Number(cpuPct))) cEl.textContent = "CPU " + Math.round(Number(cpuPct)) + "%";
+    if (gEl && gpuPct != null && !isNaN(Number(gpuPct))) gEl.textContent = "GPU " + Math.round(Number(gpuPct)) + "%";
+  };
 })();

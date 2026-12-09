@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>AetherVault Studio v10.1.1 Ether — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v10.1.2 Ether — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -978,9 +978,10 @@
 
   #persistent-toast-stack {
     position: fixed;
-    bottom: 52px;
-    left: 268px;
-    right: auto;
+    top: 60px;
+    right: 16px;
+    left: auto;
+    bottom: auto;
     z-index: 360;
     display: flex;
     flex-direction: column;
@@ -1571,7 +1572,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v10.1.1
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v10.1.2
         </div>
       </div>
     </div>
@@ -1621,14 +1622,20 @@
 
 <!-- MAIN CHAT AREA -->
 <div id="main">
-  <div id="top-status">
-    <div class="topbar-group">
-      <button class="mobile-nav-btn" onclick="toggleMobileSidebar('history-sidebar')">☰</button>
-      <button class="topbar-chip" id="heartbeat-pill" onclick="toggleTelemetryPopover(event)" title="Click for live RAM, GPU, Localhost &amp; Phone LAN URLs">
-        <span class="hb-dot" id="hb-dot"></span><span id="hb-text">Alive</span>
+  <div id="top-status" class="avs-uefi-hud">
+    <!-- HUD ZONE 1: UEFI TELEMETRY CLUSTER (LEFT) -->
+    <div class="topbar-group hud-zone-left">
+      <button class="mobile-nav-btn" onclick="toggleMobileSidebar('history-sidebar')" aria-label="Chats">☰</button>
+      <button class="topbar-chip hud-telemetry-pill" id="heartbeat-pill" onclick="toggleTelemetryPopover(event)" title="Live UEFI System Telemetry — Click for full Specs, Context &amp; LAN">
+        <span class="hb-dot" id="hb-dot"></span>
+        <span class="hud-mono" id="hb-text">RAM --%</span>
+        <span class="hud-sep hide-on-mobile">│</span>
+        <span class="hud-mono hud-cpu hide-on-mobile" id="hud-cpu-val">CPU --%</span>
+        <span class="hud-sep hide-on-narrow">│</span>
+        <span class="hud-mono hud-gpu hide-on-narrow" id="hud-gpu-val">GPU --%</span>
       </button>
-      <button class="topbar-chip" id="topbar-connect-pill" onclick="toggleTelemetryPopover(event)" title="View clickable PC Localhost &amp; Phone Wi-Fi LAN IP addresses">📱 LAN / PC</button>
-      <button class="topbar-chip model-chip" onclick="openStudioModal('tab-smartapi')" title="Switch Brain, Local GGUF or Smart APIs">
+      <button class="topbar-chip hud-lan-pill hide-on-mobile" id="topbar-connect-pill" onclick="toggleTelemetryPopover(event)" title="Click for PC Localhost &amp; Phone Wi-Fi LAN QR">📱 LAN</button>
+      <button class="topbar-chip model-chip hud-brain-pill" onclick="openStudioModal('tab-smartapi')" title="Switch Brain, Local GGUF or Smart APIs">
         <span id="active-model-label">Model: Standby</span>
       </button>
       <span class="gear-pill" id="live-step-pill" style="display:none; background:rgba(124,58,237,0.28); color:#e9d5ff; border-color:var(--accent-soft);">Working...</span>
@@ -1636,26 +1643,24 @@
       <span class="gear-pill" id="update-avail-pill" onclick="openStudioModal('tab-terminal'); checkForGithubUpdates(true);" style="display:none; cursor:pointer; background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fde68a;" title="Newer update available on GitHub">✨ Update</span>
     </div>
 
-    <div class="topbar-group">
-      <button class="topbar-chip hide-on-mobile" id="top-speed-pill" onclick="openStudioModal('tab-advanced')" title="Speed Preset &amp; Guardrails Toggle Wall — switch to Evergreen Raw for max prompt speed">⚖️ Balanced</button>
-      <select class="topbar-select hide-on-mobile" id="avs-master-preset-select" onchange="applyMasterPresetTopbarUI(this.value)" title="ArVOS Master Preset (cascades mode, policy, branches, model &amp; samplers)"><option value="everyday_companion">🗣️ Everyday Companion</option></select>
-      <button class="topbar-chip hide-on-mobile" id="avs-exp-policy-reset-btn" onclick="resetMasterPresetTopbarUI()" style="display:none;border-color:#f59e0b;color:#fde68a;" title="Experimental Custom policy active — click to 1-click Reset back to curated defaults">🧪 Exp · ↩️ Reset</button>
-      <select class="topbar-select hide-on-mobile" id="quick-mode-select" onchange="setWorkspaceMode(this.value)" title="Switch Workspace Mode (Stock &amp; custom_modes/)">
+    <!-- HUD ZONE 2: TACTICAL LOADOUT & QUICK SWITCHERS (CENTER, CLEANLY SCROLLABLE IF NARROW) -->
+    <div class="topbar-group hud-zone-center hide-on-mobile">
+      <select class="topbar-select hud-select" id="avs-master-preset-select" onchange="applyMasterPresetTopbarUI(this.value)" title="ArVOS Master Preset (cascades mode, policy, branches, model &amp; samplers)"><option value="everyday_companion">🗣️ Everyday Companion</option></select>
+      <button class="topbar-chip" id="avs-exp-policy-reset-btn" onclick="resetMasterPresetTopbarUI()" style="display:none;border-color:#f59e0b;color:#fde68a;" title="Experimental Custom policy active — click to 1-click Reset back to curated defaults">🧪 Reset</button>
+      <select class="topbar-select hud-select" id="quick-mode-select" onchange="setWorkspaceMode(this.value)" title="Switch Workspace Mode (Stock &amp; custom_modes/)">
         <option value="assistant">🛠️ Assistant</option>
         <option value="roleplay">🎭 Roleplay &amp; Lore</option>
         <option value="worldbuilder">📖 Worldbuilder</option>
         <option value="architect">🦉 Code &amp; Modder</option>
       </select>
-      <select class="topbar-select hide-on-mobile" id="quick-workspace-select" onchange="switchActiveWorkspaceUI(this.value)" title="Switch Isolated Per-Workspace RAG Store (Zero Cross-Workspace Leakage)">
+      <select class="topbar-select hud-select hide-on-narrow" id="quick-workspace-select" onchange="switchActiveWorkspaceUI(this.value)" title="Switch Isolated Per-Workspace RAG Store">
         <option value="default">🗂️ Default</option>
       </select>
-      <button class="topbar-chip hide-on-mobile" id="workspace-mode-pill" onclick="openStudioModal('tab-identity'); setTimeout(() => toggleModeStudioPanel(true), 120);" title="Open Mode Studio (edit or create custom_modes/)">🎛️ Modes</button>
-      <button class="topbar-chip hide-on-mobile" id="xray-toggle-btn" onclick="toggleXrayDrawer()" title="Live X-Ray Dev Inspector: Prompt, Mode, Hooks &amp; Tool RPC">🩻 X-Ray</button>
-      <button class="topbar-chip hide-on-mobile" id="split-eval-btn" onclick="openSplitChatModal()" title="Side-by-Side Split-Chat Diff Evaluation (compare two providers concurrently)">⚖️ Split</button>
-      <button class="topbar-chip" id="strongbox-lock-btn" onclick="lockStrongboxNow()" style="display:none; border-color:#f59e0b; color:#fde68a;" title="Lock Strongbox &amp; seal all keys/memories on disk immediately">🔒 Lock</button>
-      <button class="topbar-chip" id="strongbox-panic-btn" onclick="panicStrongboxNow()" style="display:none; border-color:#ef4444; color:#fca5a5;" title="PANIC LOCK (Ctrl+Shift+L): Immediately zero RAM keys &amp; seal vault">🚨 Panic</button>
-      <button class="topbar-chip" id="api-quota-pill" onclick="openStudioModal('tab-smartapi')" style="display:none; border-color:#38bdf8; color:#bae6fd;" title="Smart API Quota">API</button>
-      <select class="topbar-select hide-on-mobile" id="quick-theme-select" onchange="applyThemePreset(this.value)" title="Quick Theme Preset">
+      <button class="topbar-chip hide-on-narrow" id="top-speed-pill" onclick="openStudioModal('tab-advanced')" title="Speed Preset &amp; Guardrails Toggle Wall">⚖️ Balanced</button>
+      <button class="topbar-chip hide-on-narrow" id="workspace-mode-pill" onclick="openStudioModal('tab-identity'); setTimeout(() => toggleModeStudioPanel(true), 120);" title="Open Mode Studio">🎛️ Modes</button>
+      <button class="topbar-chip hud-icon-btn" id="xray-toggle-btn" onclick="toggleXrayDrawer()" title="Live X-Ray Dev Inspector (ArVOS Dashboard, Prompt &amp; Tool RPC)">🩻</button>
+      <button class="topbar-chip hud-icon-btn" id="split-eval-btn" onclick="openSplitChatModal()" title="Side-by-Side Split-Chat Diff Evaluation">⚖️</button>
+      <select class="topbar-select hud-select hide-on-narrow" id="quick-theme-select" onchange="applyThemePreset(this.value)" title="Quick Theme Preset">
         <option value="">🎨 Theme</option>
         <option value="aether_violet">Aether Violet</option>
         <option value="visor_cyan">Visor Cyan</option>
@@ -1670,14 +1675,23 @@
         <option value="retro_2000s">🌐 2000s Web 2.0 Portal</option>
         <option value="retro_2010s">🌀 2010s Flat / Holo</option>
       </select>
-      <select class="topbar-select hide-on-mobile" id="quick-lang-select" onchange="switchStudioLanguage(this.value)" title="UI Language">
+      <select class="topbar-select hud-select hide-on-narrow" id="quick-lang-select" onchange="switchStudioLanguage(this.value)" title="UI Language" style="max-width:56px;">
         <option value="en">EN</option>
         <option value="es">ES</option>
       </select>
-      <button class="topbar-chip hide-on-mobile" id="desktop-drawer-toggle-btn" onclick="toggleDesktopStudioDrawer()" title="Show or hide right Studio Controls">
+    </div>
+
+    <!-- HUD ZONE 3: PERMANENTLY PINNED RIGHT CONTROLS ANCHOR (NEVER CLIPPED!) -->
+    <div class="topbar-group hud-zone-right">
+      <button class="topbar-chip" id="strongbox-lock-btn" onclick="lockStrongboxNow()" style="display:none; border-color:#f59e0b; color:#fde68a;" title="Lock Strongbox immediately">🔒</button>
+      <button class="topbar-chip" id="strongbox-panic-btn" onclick="panicStrongboxNow()" style="display:none; border-color:#ef4444; color:#fca5a5;" title="PANIC LOCK (Ctrl+Shift+L)">🚨</button>
+      <button class="topbar-chip" id="api-quota-pill" onclick="openStudioModal('tab-smartapi')" style="display:none; border-color:#38bdf8; color:#bae6fd;" title="Smart API Quota">API</button>
+      <button class="topbar-chip hud-cmd-btn hide-on-mobile" id="hud-cmd-palette-btn" onclick="if(window.openCommandPalette) openCommandPalette()" title="Spotlight Command Palette (Ctrl+K)">⌘K</button>
+      <button class="topbar-chip hud-drawer-btn hide-on-mobile" id="desktop-drawer-toggle-btn" onclick="toggleDesktopStudioDrawer()" title="Show or hide Right Studio Controls (Ctrl+\)">
         <svg class="avs-svg-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        <span class="hud-drawer-lbl">HUD</span>
       </button>
-      <button class="mobile-nav-btn" onclick="toggleMobileSidebar('control-sidebar')">🎛️</button>
+      <button class="mobile-nav-btn" onclick="toggleMobileSidebar('control-sidebar')" aria-label="Studio Controls">🎛️</button>
     </div>
 
     <!-- Clean Floating Telemetry Popover (keeps all telemetry live without crowding the top bar!) -->
@@ -2046,13 +2060,13 @@
   <div id="steam-client-footer">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
-      <span id="footer-client-info" class="hide-on-mobile">Standalone Client v10.1.1 Ether</span>
+      <span id="footer-client-info" class="hide-on-mobile">ArVOS · Windshield HUD v10.1.2 Ether</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
       <button onclick="launchManagerCommandDeck()" class="hide-on-mobile" title="Summon the Aries Command Deck Manager (Swiss-Army Bootstrapper &amp; Control Center)">🧰 Manager</button>
       <button onclick="openStudioModal('tab-terminal'); checkForGithubUpdates(true);" title="Check GitHub for Updates">🔄 Updates</button>
-      <button onclick="launchStandaloneAppWindow()" class="hide-on-mobile" title="Open in Chromeless Desktop Window">🪟 App Window</button>
+      <button onclick="showPhoneConnectModal()" class="hide-on-mobile" title="Show Phone / Tablet Wi-Fi LAN QR Code">📱 Phone QR</button>
     </div>
   </div>
 </div>
@@ -2069,11 +2083,19 @@
   <iframe id="artifact-iframe" sandbox="allow-scripts"></iframe>
 </div>
 
+<!-- RIGHT-EDGE FLOATING HUD REOPEN HANDLE (VISIBLE WHEN RIGHT SIDEBAR IS COLLAPSED) -->
+<button type="button" id="avs-right-edge-handle" class="avs-right-edge-handle hide-on-mobile" onclick="toggleDesktopStudioDrawer(true)" title="Open Studio HUD &amp; Controls (Ctrl+\)">
+  <span>◂</span><span>HUD</span>
+</button>
+
 <!-- RIGHT CONTROL SIDEBAR -->
 <div id="control-sidebar">
-  <div class="mobile-drawer-bar" style="display:none; justify-content:space-between; align-items:center; padding:6px 10px; background:var(--panel); border:1px solid var(--border); border-radius:8px; margin-bottom:2px;">
-    <strong style="font-size:0.82rem; color:var(--accent-soft);">🎛️ Studio Controls &amp; Telemetry</strong>
-    <button class="small-btn" onclick="closeAllMobileSidebars()" style="background:#3f1d28; color:#fca5a5;">✕ Close</button>
+  <div class="avs-ctrl-sticky-bar">
+    <strong style="font-size:0.75rem; color:var(--accent-soft); letter-spacing:0.6px; text-transform:uppercase;">🎛️ Studio HUD &amp; Controls</strong>
+    <div style="display:flex; gap:5px; align-items:center;">
+      <button type="button" class="secondary small-btn hide-on-mobile" onclick="toggleDesktopStudioDrawer(false)" title="Hide Right Sidebar (Ctrl+\)" style="padding:2px 8px; font-size:0.7rem;">✕ Hide</button>
+      <button type="button" class="small-btn mobile-nav-btn" onclick="closeAllMobileSidebars()" style="background:#3f1d28; color:#fca5a5;">✕ Close</button>
+    </div>
   </div>
   <div class="card" id="mini-specpulse-card">
     <div class="card-header" style="margin-bottom:6px;">
@@ -2305,7 +2327,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v10.1.1 Ether — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v10.1.2 Ether — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -3834,7 +3856,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#38bdf8; color:#bae6fd;">v10.1.1 Ether</span>
+            <span class="gear-pill" style="border-color:#38bdf8; color:#bae6fd;">v10.1.2 Ether</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -4031,7 +4053,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v10.1.1 Ether</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v10.1.2 Ether</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -4082,7 +4104,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v10.1.1 Ether Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v10.1.2 Ether Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -4103,7 +4125,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v10.1.1 Ether — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v10.1.2 Ether — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -4268,7 +4290,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v10.1.1 Ether — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v10.1.2 Ether — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -4304,15 +4326,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v10.1.1 Ether Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v10.1.2 Ether Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" id="about-studio-logo" onclick="tapAriesEmblemEgg()" style="width:78px; height:78px; cursor:pointer; transition:transform 0.18s ease; filter:drop-shadow(0 0 12px rgba(124,58,237,0.6));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Modular Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v10.1.1</h2>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v10.1.2</h2>
               <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">✨ CODENAME: ETHER · ArVOS + WINDSHIELD (WMW)</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:78px; height:78px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v10.1.1 Ether Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:78px; height:78px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v10.1.2 Ether Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -6461,7 +6483,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v10.1.1 Ether`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v10.1.2 Ether`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -6472,7 +6494,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v10.1.1 Ether — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v10.1.2 Ether — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -7554,7 +7576,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v10.1.1 Ether!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v10.1.2 Ether!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -9767,7 +9789,7 @@ function closeSpecPulseModal() {
     }
   };
   // =========================================================================
-  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v10.1.1 Ether)
+  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v10.1.2 Ether)
   // =========================================================================
   const _AT_BUILTINS = [
     { cmd: 'web',      icon: '🌐', badge: 'Live Web',   slash: '',            desc: 'Force live internet search & answer from real results', hint: 'query' },
@@ -10744,6 +10766,7 @@ function closeSpecPulseModal() {
       const cores = Array.isArray(d.per_core_cpu) ? d.per_core_cpu.length : 0;
       setT('msp-cpu-sub', cores ? `${cores} threads live` : 'CPU live');
       setT('msp-gpu-val', gpu + '%' + (gpuTemp ? ` · ${gpuTemp}` : ''));
+      if (typeof window.syncUefiHudTelemetry === 'function') window.syncUefiHudTelemetry(cpu, gpu, ram);
       setT('msp-gpu-sub', vramMb > 0 ? `VRAM: ${(vramMb / 1024).toFixed(2)} GB` : 'VRAM: Idle / CPU');
       _drawMiniSpecPulse();
     } catch (e) {}
@@ -11386,7 +11409,7 @@ function closeSpecPulseModal() {
   });
 })();
 </script>
-<!-- v10.1.1 COMPASS SIDE-BY-SIDE SPLIT-CHAT DIFF EVALUATION MODAL -->
+<!-- v10.1.2 COMPASS SIDE-BY-SIDE SPLIT-CHAT DIFF EVALUATION MODAL -->
 <div class="modal-backdrop" id="avs-split-eval-modal" style="display:none;z-index:575;" onclick="if(event.target===this) closeSplitChatModal()">
   <div class="modal-window" style="max-width:980px;">
     <div class="modal-top">

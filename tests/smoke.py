@@ -423,7 +423,7 @@ def main() -> int:
     from avs import world_feeds as _wf_smk
     assert _wf_smk.run_self_test() == "WORLD_FEEDS_SELFTEST_OK"
     assert (ROOT / "avs" / "routers" / "world_routes.py").is_file(), "Missing avs/routers/world_routes.py!"
-    assert 'APP_VERSION = "10.1.1"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
+    assert 'APP_VERSION = "10.1.2"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
     assert "stock_vault/file_hosts.db" in _srv_src_chk and "low_t == \"/world\"" in _srv_src_chk
     assert "HauhauCS/Gemma-4-E4B-Uncensored" in _srv_src_chk
     for _wmw_f in ("custom_ui/README.md", "custom_ui/_template_wmw/index.html", "custom_ui/_template_wmw/wmw.json", "custom_ui/_template_wmw/arvos_client.js"):

@@ -253,7 +253,7 @@ def normalize_theme_dict(raw: Dict[str, Any], fallback_id: str, source: str = "s
     base_toks = dict(WINDOW_SHAPE_PRESETS.get(_wshape) or WINDOW_SHAPE_PRESETS["editorial_pill"])
     raw_toks = raw.get("tokens") if isinstance(raw.get("tokens"), dict) else {}
     _norm_tokens = {k: _clean_token_val(raw_toks.get(k), v) for k, v in base_toks.items()}
-    for extra_k in ("font_ui", "font_body"):
+    for extra_k in ("font_ui", "font_body", "hud_accent", "hud_style"):
         if raw_toks.get(extra_k):
             _norm_tokens[extra_k] = _clean_token_val(raw_toks.get(extra_k), "")
     _svg_uri = ""

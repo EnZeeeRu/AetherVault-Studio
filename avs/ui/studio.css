@@ -13,7 +13,7 @@
 .chat-img { cursor: zoom-in; max-height: 440px; width: auto; object-fit: contain; border-radius: 12px !important; transition: transform 0.16s ease, box-shadow 0.16s ease; }
 .chat-img:hover { transform: scale(1.01); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); }
 
-.avs-view-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 8px 10px 6px 10px; border-bottom: 1px solid var(--border); }
+.avs-view-nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 8px 8px 6px 8px; border-bottom: 1px solid var(--border); }
 .avs-view-btn {
   background: color-mix(in srgb, var(--panel) 75%, transparent);
   border: 1px solid var(--border); color: var(--text); border-radius: 9px;
@@ -1376,4 +1376,241 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
     font-weight: 700;
   }
   .avs-mbn-ico { font-size: 1.05rem; line-height: 1.1; }
+}
+
+
+/* === v10.1.2 ETHER — ZERO-CLIP GIGABYTE UEFI / GAME HUD + GEMINI COLLAPSIBLE RIGHT SIDEBAR === */
+.avs-view-nav .avs-view-btn {
+  padding: 6px 2px !important;
+  font-size: 0.65rem !important;
+  min-width: 0;
+}
+
+#top-status.avs-uefi-hud {
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 10px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  overflow: visible !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sidebar) 95%, #050811) 0%, color-mix(in srgb, var(--panel) 88%, #02040a) 100%) !important;
+  border-top: 2px solid color-mix(in srgb, var(--accent) 75%, transparent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-soft) 35%, var(--border)) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  position: relative;
+  z-index: 35;
+}
+
+#top-status.avs-uefi-hud .hud-zone-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+#top-status.avs-uefi-hud .hud-zone-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 2px 2px;
+}
+#top-status.avs-uefi-hud .hud-zone-center::-webkit-scrollbar { display: none; }
+
+#top-status.avs-uefi-hud .hud-zone-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.hud-telemetry-pill {
+  border-color: color-mix(in srgb, var(--accent-soft) 50%, var(--border)) !important;
+  background: color-mix(in srgb, var(--bg) 78%, var(--panel)) !important;
+  border-radius: 6px !important;
+  padding: 0 9px !important;
+  gap: 5px !important;
+}
+.hud-mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+.hud-cpu { color: #38bdf8; }
+.hud-gpu { color: #fbbf24; }
+.hud-sep { opacity: 0.35; font-size: 0.7rem; }
+
+.hud-lan-pill {
+  border-radius: 6px !important;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.7rem !important;
+  color: #7dd3fc !important;
+  border-color: rgba(56, 189, 248, 0.38) !important;
+  max-width: 175px !important;
+}
+.hud-brain-pill {
+  border-radius: 6px !important;
+  max-width: 165px !important;
+}
+.hud-select {
+  height: 28px !important;
+  border-radius: 6px !important;
+  font-size: 0.72rem !important;
+  padding: 0 7px !important;
+  max-width: 155px !important;
+  background: color-mix(in srgb, var(--bg) 70%, var(--panel)) !important;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent) !important;
+}
+.hud-icon-btn {
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+}
+.hud-cmd-btn {
+  border-radius: 6px !important;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.7rem !important;
+  padding: 0 8px !important;
+  color: var(--accent-soft) !important;
+}
+.hud-drawer-btn {
+  border-radius: 6px !important;
+  border-color: var(--accent-soft) !important;
+  background: color-mix(in srgb, var(--accent) 24%, var(--panel)) !important;
+  color: #ffffff !important;
+  padding: 0 9px !important;
+  gap: 5px !important;
+}
+.hud-drawer-btn.hud-drawer-open {
+  background: var(--accent) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Light / Glass Theme HUD Readability Overrides */
+body[data-hud-style="uefi_light"] #top-status.avs-uefi-hud,
+body[data-hud-style="uefi_glass"] #top-status.avs-uefi-hud {
+  background: linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(226,242,255,0.84) 100%) !important;
+  color: #0f172a !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+}
+body[data-hud-style="uefi_light"] .hud-cpu,
+body[data-hud-style="uefi_glass"] .hud-cpu { color: #0284c7; }
+body[data-hud-style="uefi_light"] .hud-gpu,
+body[data-hud-style="uefi_glass"] .hud-gpu { color: #b45309; }
+body[data-hud-style="uefi_light"] .hud-lan-pill,
+body[data-hud-style="uefi_glass"] .hud-lan-pill { color: #0369a1 !important; }
+body[data-hud-style="uefi_light"] .hud-drawer-btn,
+body[data-hud-style="uefi_glass"] .hud-drawer-btn { color: #0f172a !important; }
+body[data-hud-style="uefi_light"] .hud-drawer-btn.hud-drawer-open,
+body[data-hud-style="uefi_glass"] .hud-drawer-btn.hud-drawer-open { color: #ffffff !important; }
+
+/* Responsive Narrow Desktop Protection (never clips Zone 3!) */
+@media (max-width: 1440px) {
+  #top-status.avs-uefi-hud .hide-on-narrow { display: none !important; }
+  .hud-lan-pill { max-width: 138px !important; }
+  .hud-brain-pill { max-width: 130px !important; }
+  .hud-select { max-width: 128px !important; }
+}
+
+/* Gemini-Style Collapsible Right Sidebar + Sticky Header + Edge Handle */
+#control-sidebar {
+  width: 344px !important;
+  flex-shrink: 0;
+  padding-top: 0 !important;
+  z-index: 40;
+}
+.avs-ctrl-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 0 -12px 4px -12px;
+  background: color-mix(in srgb, var(--sidebar) 96%, #050811);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-soft) 30%, var(--border));
+}
+
+/* Overlay right sidebar cleanly on mid-width screens so chat & HUD never crush or clip! */
+@media (min-width: 961px) and (max-width: 1460px) {
+  body:not(.studio-drawer-collapsed) #control-sidebar {
+    position: fixed !important;
+    top: 48px;
+    right: 0;
+    bottom: 0;
+    height: calc(100vh - 48px);
+    box-shadow: -14px 0 38px rgba(0, 0, 0, 0.58);
+    border-left: 1px solid color-mix(in srgb, var(--accent-soft) 45%, var(--border));
+  }
+}
+
+.avs-right-edge-handle {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 38;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 5px !important;
+  border-radius: 10px 0 0 10px !important;
+  background: color-mix(in srgb, var(--sidebar) 90%, #050811) !important;
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 50%, var(--border)) !important;
+  border-right: none !important;
+  color: var(--accent-soft) !important;
+  font-size: 0.64rem !important;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 0.16s ease, padding-right 0.16s ease;
+}
+.avs-right-edge-handle:hover {
+  opacity: 1;
+  padding-right: 9px !important;
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+/* Mobile HUD & Toast Cleanliness (<= 768px) */
+@media (max-width: 768px) {
+  #top-status.avs-uefi-hud {
+    height: 46px !important;
+    min-height: 46px !important;
+    padding: 0 8px !important;
+  }
+  #top-status.avs-uefi-hud .hud-zone-right {
+    border-left: none;
+    padding-left: 0;
+  }
+  .hud-brain-pill { max-width: 120px !important; }
+  #telemetry-popover {
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+  #persistent-toast-stack {
+    top: 54px !important;
+    left: 10px !important;
+    right: 10px !important;
+    max-width: none !important;
+  }
 }

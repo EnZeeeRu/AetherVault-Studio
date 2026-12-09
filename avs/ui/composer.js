@@ -34,8 +34,26 @@
     if (typeof closeAllMobileSidebars === "function") closeAllMobileSidebars();
   };
 
-  window.toggleDesktopStudioDrawer = function () {
-    if (document.body.classList.contains("avs-view-wide")) {
+  function _syncDrawerToggleVisuals() {
+    const collapsed = document.body.classList.contains("studio-drawer-collapsed") || document.body.classList.contains("avs-view-wide");
+    const btn = document.getElementById("desktop-drawer-toggle-btn");
+    if (btn) {
+      btn.title = collapsed ? "Open Studio HUD Controls (Ctrl+\\)" : "Hide Studio HUD Controls (Ctrl+\\)";
+      btn.classList.toggle("hud-drawer-open", !collapsed);
+      const lbl = btn.querySelector(".hud-drawer-lbl");
+      if (lbl) lbl.textContent = collapsed ? "HUD" : "Hide";
+    }
+    const edge = document.getElementById("avs-right-edge-handle");
+    if (edge) {
+      edge.style.display = collapsed ? "flex" : "none";
+    }
+  }
+
+  window.toggleDesktopStudioDrawer = function (forceOpen) {
+    if (typeof forceOpen === "boolean") {
+      document.body.classList.remove("avs-view-wide");
+      document.body.classList.toggle("studio-drawer-collapsed", !forceOpen);
+    } else if (document.body.classList.contains("avs-view-wide")) {
       document.body.classList.remove("avs-view-wide");
       document.body.classList.remove("studio-drawer-collapsed");
     } else {
@@ -43,11 +61,7 @@
     }
     const collapsed = document.body.classList.contains("studio-drawer-collapsed");
     try { localStorage.setItem("avs_drawer_collapsed", collapsed ? "1" : "0"); } catch (e) {}
-    const btn = document.getElementById("desktop-drawer-toggle-btn");
-    if (btn) {
-      btn.title = collapsed ? "Show Right Studio Controls" : "Hide Right Studio Controls";
-      btn.style.borderColor = collapsed ? "var(--accent-soft)" : "";
-    }
+    _syncDrawerToggleVisuals();
   };
 
   window.toggleLeoPopover = function (popId, evt) {
@@ -196,12 +210,19 @@
   }, 1500);
 
   try {
-    if (localStorage.getItem("avs_drawer_collapsed") === "1") {
+    const savedDrawer = localStorage.getItem("avs_drawer_collapsed");
+    // Gemini-style clean canvas default: start collapsed on desktop unless explicitly pinned open ("0")
+    if (savedDrawer === null || savedDrawer === "1") {
       document.body.classList.add("studio-drawer-collapsed");
-      const btn = document.getElementById("desktop-drawer-toggle-btn");
-      if (btn) btn.title = "Show Right Studio Controls";
     }
+    _syncDrawerToggleVisuals();
   } catch (e) {}
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "\\") {
+      ev.preventDefault();
+      window.toggleDesktopStudioDrawer();
+    }
+  });
 })();
   window.applyQuickModelSwitch = function (modeVal) {
     const bm = document.getElementById("brain-mode-select");

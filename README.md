@@ -1,12 +1,12 @@
 <div align="center">
   <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v10.0.0 Ether Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v10.1.1 — Ether (AVS · ArVOS · Windshield)</h1>
+  <h1>AetherVault Studio v10.1.2 — Ether (AVS · ArVOS · Windshield)</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v10.1.1%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.0.0 Ether" />
+      <img src="https://img.shields.io/badge/Release-v10.1.2%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.1.2 Ether" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -218,6 +218,11 @@ Want a brand-new AI tool, a custom theme from the 90s/2000s/2010s, or a lifecycl
 
 <a id="changelog"></a>
 ## 📜 Changelog
+
+### ✨ `v10.1.2 — Ether` (Zero-Clip UEFI / Game HUD Top Bar, Gemini-Style Collapsible Right Sidebar & Theme HUD Polish)
+* **🎮 3-Zone Zero-Clip UEFI / Game HUD Top Bar (`ui_studio.html`, `avs/ui/studio.css`, `avs/ui/v10_ux.js`):** Replaced the overflowing single-row topbar with a 3-zone BIOS/Game HUD (`Left`: live monospace CPU/RAM/GPU telemetry + LAN + Brain pill; `Center`: cleanly scrollable Master Preset, Mode, Workspace, X-Ray, Split, Theme; `Right`: permanently pinned `⌘K` + `🎛️ HUD` drawer toggle that never clips off-screen).
+* **🪟 Gemini-Style Collapsible Right Sidebar (`avs/ui/composer.js`, `ui_studio.html`):** Defaults collapsed on desktop for a calm full-bleed canvas, with a sticky `✕ Hide` header inside the drawer, a subtle floating right-edge `◂ HUD` pull tab, `Ctrl+\` toggle shortcut, and non-crushing overlay behavior on 1366px/1440px screens.
+* **✨ Visual Artifact Cleanup & Theme HUD Sync (`avs/themes/*.json`):** Fixed the 5-tab left nav grid (`repeat(5, 1fr)` so `World` no longer orphans onto row 2), moved notifications to top-right below the HUD so toasts never overlap the floating composer, replaced the stale footer `App Window` button with `📱 Phone QR`, and updated all 7 default themes with tailored dark/light/glass UEFI HUD tokens.
 
 ### ✨ `v10.1.1 — Ether` (Theme Engine 2.0, Claude/DeepSeek/Gemini PC & Mobile Polish, Customizable Backups & 100% OTA Parity)
 * **🎨 Dynamic Theme Engine 2.0 & OWASP SVG Sanitizer (`avs/theme_kit.py`, `avs/themes/*`, `avs/ui/v10_ux.js`):** Added SillyTavern-style Window Shapes (`editorial_pill`, `sharp_bevel`, `glossy_aero`, `flat_holo`, `neon_chamfer`), Chat Reading Layouts (`editorial` vs. `bubbles`), and a 100% stdlib OWASP SVG sanitizer (`<!DOCTYPE`/XXE, `<script>`, `<foreignObject>`, `on*`, external URL blockers). Shipped full **Vaporwave** (`vaporwave.css` + chamfered chrome + SVG synth-sun horizon) and **Frutiger Aero** (`frutiger_aero.css` + glossy aqua glass + SVG bokeh sky/bubbles) skins alongside upgraded **90s / 2000s / 2010s** era geometry.

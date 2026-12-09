@@ -18,5 +18,11 @@
     "accent_soft": "#818cf8",
     "text": "#f1f5f9",
     "border": "#334155"
+  },
+  "window_shape": "glossy_aero",
+  "chat_layout": "editorial",
+  "tokens": {
+    "hud_style": "uefi_glass",
+    "hud_accent": "#38bdf8"
   }
 }
