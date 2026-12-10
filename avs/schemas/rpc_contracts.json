@@ -784,6 +784,36 @@
             "type": "string",
             "description": "Image generation prompt",
             "default": ""
+          },
+          "negative_prompt": {
+            "type": "string",
+            "description": "Optional negative prompt (tags or phrases to avoid)",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "description": "Optional installed image checkpoint or Diffusers folder name",
+            "default": ""
+          },
+          "lora": {
+            "type": "string",
+            "description": "Optional LoRA filename from /models/loras/",
+            "default": ""
+          },
+          "steps": {
+            "type": "integer",
+            "description": "Optional inference step count (0 = auto)",
+            "default": 0
+          },
+          "width": {
+            "type": "integer",
+            "description": "Optional output width in pixels (0 = default)",
+            "default": 0
+          },
+          "height": {
+            "type": "integer",
+            "description": "Optional output height in pixels (0 = default)",
+            "default": 0
           }
         },
         "required": [],
@@ -828,6 +858,16 @@
             "type": "number",
             "description": "Duration in seconds (3..30)",
             "default": 8
+          },
+          "lyrics": {
+            "type": "string",
+            "description": "Optional song lyrics with [Verse]/[Chorus] tags for ACE-Step/YuE",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "description": "Optional installed music model folder name from /models/music/",
+            "default": ""
           }
         },
         "required": [],
@@ -3696,6 +3736,35 @@
         "required": [
           "topic"
         ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "any"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "media_models": {
+      "description": "List installed local Image models/checkpoints, LoRAs, and Music/Audio engines",
+      "trust_tier": "safe_auto",
+      "timeout_sec": 10,
+      "request": {
+        "type": "object",
+        "properties": {},
+        "required": [],
         "additionalProperties": false
       },
       "response": {

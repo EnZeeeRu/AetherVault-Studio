@@ -18,7 +18,7 @@ export interface AvsErrorCard {
   ts: string;
 }
 
-export type AvsRpcAction = "aocc" | "brain_is_parallel_safe" | "browser" | "call_tool" | "chat_tree" | "cloud_browse" | "cloud_delete_drop" | "cloud_drops" | "cloud_hosts" | "cloud_pull" | "cloud_roots" | "cloud_share" | "coder" | "create_mode" | "create_theme" | "create_tool" | "crusher_stats" | "docs" | "emit_step" | "fetch_url" | "files" | "fs_op" | "fs_tree" | "generate_image" | "generate_music" | "handoff" | "job_queue_status" | "knowledge" | "llm_complete" | "load_model" | "lore" | "mcp_call" | "mcp_status" | "memory_delete" | "memory_edit" | "memory_list" | "memory_save" | "models" | "modes" | "modpack_export" | "open_app" | "osworld" | "pc_info" | "pip_install" | "pip_list" | "plugin_config" | "profile" | "propose_core_fix" | "read_file" | "reload_tools" | "report_error" | "retrieve_ccr" | "run_cmd" | "sandbox_analyze" | "sandbox_run" | "sessions" | "set_theme" | "settings" | "shield_scan" | "spotify" | "stop_requested" | "strongbox_lock" | "strongbox_status" | "test_all" | "test_step" | "themes" | "toggle" | "toolbox_schema" | "toolbox_search" | "transparency" | "update_identity" | "update_partner" | "update_profile" | "vram_preflight" | "weather" | "web" | "workspace_ingest" | "workspace_query" | "world_briefing" | "write_file" | "xray";
+export type AvsRpcAction = "aocc" | "brain_is_parallel_safe" | "browser" | "call_tool" | "chat_tree" | "cloud_browse" | "cloud_delete_drop" | "cloud_drops" | "cloud_hosts" | "cloud_pull" | "cloud_roots" | "cloud_share" | "coder" | "create_mode" | "create_theme" | "create_tool" | "crusher_stats" | "docs" | "emit_step" | "fetch_url" | "files" | "fs_op" | "fs_tree" | "generate_image" | "generate_music" | "handoff" | "job_queue_status" | "knowledge" | "llm_complete" | "load_model" | "lore" | "mcp_call" | "mcp_status" | "media_models" | "memory_delete" | "memory_edit" | "memory_list" | "memory_save" | "models" | "modes" | "modpack_export" | "open_app" | "osworld" | "pc_info" | "pip_install" | "pip_list" | "plugin_config" | "profile" | "propose_core_fix" | "read_file" | "reload_tools" | "report_error" | "retrieve_ccr" | "run_cmd" | "sandbox_analyze" | "sandbox_run" | "sessions" | "set_theme" | "settings" | "shield_scan" | "spotify" | "stop_requested" | "strongbox_lock" | "strongbox_status" | "test_all" | "test_step" | "themes" | "toggle" | "toolbox_schema" | "toolbox_search" | "transparency" | "update_identity" | "update_partner" | "update_profile" | "vram_preflight" | "weather" | "web" | "workspace_ingest" | "workspace_query" | "world_briefing" | "write_file" | "xray";
 
 export interface RpcAoccArgs {
   section?: string;
@@ -310,7 +310,13 @@ export interface RpcFsTreeResponse {
 }
 
 export interface RpcGenerateImageArgs {
+  height?: number;
+  lora?: string;
+  model?: string;
+  negative_prompt?: string;
   prompt?: string;
+  steps?: number;
+  width?: number;
 }
 export interface RpcGenerateImageResponse {
   ok: boolean;
@@ -322,6 +328,8 @@ export interface RpcGenerateImageResponse {
 
 export interface RpcGenerateMusicArgs {
   duration?: number;
+  lyrics?: string;
+  model?: string;
   prompt?: string;
 }
 export interface RpcGenerateMusicResponse {
@@ -425,6 +433,16 @@ export interface RpcMcpStatusArgs {
 export interface RpcMcpStatusResponse {
   ok: boolean;
   result?: Record<string, unknown>;
+  error?: string | null;
+  data?: unknown;
+  contract_errors?: string[];
+}
+
+export interface RpcMediaModelsArgs {
+}
+export interface RpcMediaModelsResponse {
+  ok: boolean;
+  result?: unknown;
   error?: string | null;
   data?: unknown;
   contract_errors?: string[];
@@ -1038,6 +1056,7 @@ export interface AvsRpcMethodMap {
   "lore": { args: RpcLoreArgs; response: RpcLoreResponse };
   "mcp_call": { args: RpcMcpCallArgs; response: RpcMcpCallResponse };
   "mcp_status": { args: RpcMcpStatusArgs; response: RpcMcpStatusResponse };
+  "media_models": { args: RpcMediaModelsArgs; response: RpcMediaModelsResponse };
   "memory_delete": { args: RpcMemoryDeleteArgs; response: RpcMemoryDeleteResponse };
   "memory_edit": { args: RpcMemoryEditArgs; response: RpcMemoryEditResponse };
   "memory_list": { args: RpcMemoryListArgs; response: RpcMemoryListResponse };

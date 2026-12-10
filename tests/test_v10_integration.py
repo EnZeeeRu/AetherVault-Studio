@@ -309,6 +309,14 @@ def _check_7_telegram_isolation_and_browser_debloat() -> Dict[str, Any]:
         assert _np2["sampler"]["temperature"] == 1.0 and _np2["fallback_models"] == ["gemma-4-E4B-it-Q4_K_M.gguf"] and _np2["enable_thinking"] is False and _np2["assistant_roleplay_balance"] == 90
         _mp_r = _mp_v1011.export_modpack_bytes(ROOT, name="WMW Test", custom_uis=["_template_wmw"], include_defaults=True)
         assert _mp_r["ok"] and any("custom_ui/_template_wmw/index.html" in f for f in _mp_r["files"])
+    # V101.3 regression checks: Hugging Face Everything Box gallery, ecosystems, multi-ecosystem ArVOS polish & media inventory
+    from avs import kernel as _krn_v1013, model_gallery as _mg_v1013, model_polish as _mpol_v1013
+    assert _mg_v1013.run_self_test() == "MODEL_GALLERY_SELFTEST_OK"
+    assert _mpol_v1013.classify_model_family("gemma-4-26B-A4B-it-qat-Q4_K_M.gguf") == "gemma4"
+    assert _mpol_v1013.classify_model_family("NVIDIA-Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf") == "nemotron_bolt"
+    assert _mpol_v1013.classify_model_family("Qwen3.5-9B-UD-Q4_K_XL.gguf") == "qwen35"
+    assert _mpol_v1013.classify_model_family("Devstral-Small-2505-Q4_K_M.gguf") == "code_model"
+    assert "Media Studio:" in _krn_v1013.build_dashboard(media_summary="image=[sdxl.safetensors] loras=1 | music=[Ace-Step1.5]")
 
     return {"ok": True, "pillar": "telegram_isolation_and_browser_debloat"}
 

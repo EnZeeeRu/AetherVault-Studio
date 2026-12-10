@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>AetherVault Studio v10.1.2 Ether — Portable Local AI & OSWorld Workspace</title>
+<title>AetherVault Studio v10.1.3 Ether — Portable Local AI & OSWorld Workspace</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 <link rel="stylesheet" href="/avs_ui/studio.css">
@@ -1572,7 +1572,7 @@
       <div style="overflow:hidden;">
         <div id="sidebar-ai-name" style="font-weight:700; font-size:1.0rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Aether</div>
         <div style="font-size:0.71rem; color:var(--accent-soft); display:flex; align-items:center; gap:4px;">
-          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v10.1.2
+          <img src="/logo.svg" style="width:14px; height:14px; border-radius:3px;" alt=""> AVS v10.1.3
         </div>
       </div>
     </div>
@@ -2060,7 +2060,7 @@
   <div id="steam-client-footer">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span id="footer-daemon-status">🟢 Background Daemon Ready</span>
-      <span id="footer-client-info" class="hide-on-mobile">ArVOS · Windshield HUD v10.1.2 Ether</span>
+      <span id="footer-client-info" class="hide-on-mobile">ArVOS · Windshield HUD v10.1.3 Ether</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <button onclick="openStudioModal('tab-advanced')" title="Speed, Guardrails &amp; Standalone Client Settings">⚡ Client &amp; Speed</button>
@@ -2327,7 +2327,7 @@
 <div class="modal-backdrop" id="studio-modal">
   <div class="modal-window">
     <div class="modal-top">
-      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v10.1.2 Ether — Configuration, Cropper & Diagnostics</strong>
+      <strong style="font-size:0.95rem; display:flex; align-items:center; gap:8px;"><img src="/logo.svg" style="width:24px; height:24px;" alt="AVS"> AetherVault Studio v10.1.3 Ether — Configuration, Cropper & Diagnostics</strong>
       <div style="display:flex; align-items:center; gap:8px;"><span class="gear-pill" id="modal-hb-pill" style="font-size:0.7rem;" title="Live Server & Download Status"><span class="hb-dot" id="modal-hb-dot"></span><span id="modal-hb-text">💓 Alive</span></span><button class="secondary small-btn" onclick="closeStudioModal()">✖ Close</button></div>
     </div>
 
@@ -2409,6 +2409,46 @@
             <div id="vram-preflight-out" style="display:none;margin-top:4px;"></div>
           </div>
           <div id="models-inventory-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+        <div class="card" id="avs-hf-everything-box-card" style="margin-bottom:12px; border-color:#f59e0b;">
+          <div class="card-header" style="flex-wrap:wrap; gap:6px;">
+            <h3>🤗 Hugging Face Everything Box — Live Hub Gallery &amp; Media Studio</h3>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span class="gear-pill" id="avs-media-studio-counts" style="border-color:#f59e0b; color:#fde68a; font-size:0.7rem;">🎨 0 Image · 🧩 0 LoRA · 🎵 0 Music</span>
+              <button class="secondary small-btn" onclick="refreshHfEverythingBoxUI()">🔄 Scan Media</button>
+            </div>
+          </div>
+          <p style="font-size:0.73rem; color:#9ca3af; margin:4px 0 8px 0;">
+            Search &amp; pull <b>any</b> open-source model from Hugging Face (GGUF LLMs, Diffusers or single-file <code>.safetensors</code> SD1.5/SDXL/Flux checkpoints into <code>/models/image</code>, LoRAs into <code>/models/loras</code>, and ACE-Step/MusicGen/Stable Audio/YuE into <code>/models/music</code>). The active ArVOS agent automatically sees everything installed here!
+          </p>
+          <div class="form-grid" style="margin-bottom:8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>🎨 Active Local Image Checkpoint / Diffusers</label>
+              <select id="avs-active-image-model" onchange="saveActiveMediaModelsUI()"><option value="">Auto (First Installed / SD Bridge / Canvas)</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>🧩 Active Image LoRA (<code>/models/loras</code>)</label>
+              <select id="avs-active-lora-model" onchange="saveActiveMediaModelsUI()"><option value="">None (Base Model Only)</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom:0; grid-column:1 / -1;">
+              <label>🎵 Active Local Music / Audio Engine (<code>/models/music</code>)</label>
+              <select id="avs-active-music-model" onchange="saveActiveMediaModelsUI()"><option value="">Auto (First Installed / Built-in Synth)</option></select>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <select id="hf-gallery-cat" style="width:170px; font-size:0.75rem; padding:6px 8px;">
+              <option value="all">🤗 All Categories</option>
+              <option value="llm">🧠 LLMs (GGUF)</option>
+              <option value="image">🎨 Image Gen / Checkpoints</option>
+              <option value="lora">🧩 LoRA Adapters</option>
+              <option value="music">🎵 Music &amp; Audio</option>
+              <option value="voice">🗣️ Voice / TTS</option>
+            </select>
+            <input id="hf-gallery-query" placeholder="Search any Hugging Face model (e.g. gemma-4, nemotron, sdxl, ace-step, flux, lora...)" style="flex:1; min-width:180px;" onkeydown="if(event.key==='Enter') searchHfGalleryUI()">
+            <button class="small-btn" onclick="searchHfGalleryUI()">🔎 Search HF Hub</button>
+          </div>
+          <div id="hf-gallery-files" style="display:none; margin-bottom:8px; padding:8px; background:var(--bg); border:1px solid var(--border); border-radius:8px; max-height:190px; overflow-y:auto;"></div>
+          <div id="hf-gallery-results" style="display:none; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
         </div>
         <div class="card" id="avs-workspace-rag-card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header" style="flex-wrap:wrap; gap:6px;">
@@ -3856,7 +3896,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#f59e0b;">
           <div class="card-header">
             <h3>☁️ Cloud Lore Vault Sync (Nextcloud / WebDAV, Google Drive &amp; Mirror)</h3>
-            <span class="gear-pill" style="border-color:#38bdf8; color:#bae6fd;">v10.1.2 Ether</span>
+            <span class="gear-pill" style="border-color:#38bdf8; color:#bae6fd;">v10.1.3 Ether</span>
           </div>
           <p style="font-size:0.74rem; color:#9ca3af; margin:4px 0 8px 0;">
             Swap &amp; sync <code>.pdf</code>, <code>.md</code>, and <code>.txt</code> lore files into <code>/priority_pdfs</code> from anywhere—complements Telegram direct file drops (send any file to your bot, or use <code>/files</code>, <code>/getfile</code>, <code>/sync</code>, <code>/pullurl</code>).
@@ -4053,7 +4093,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
         <div class="card" style="margin-bottom:12px; border-color:#10b981;">
           <div class="card-header">
             <h3>🔄 GitHub Version Checker &amp; Full Update Center (EnZeeeRu/AetherVault-Studio)</h3>
-            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v10.1.2 Ether</span>
+            <span class="gear-pill" id="ota-version-pill" style="border-color:#10b981; color:#a7f3d0;">v10.1.3 Ether</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
             Compare your installed version &amp; files against GitHub Releases and <code>main</code> (zero API token required, ETag 304 cached), then run either a fast <b>Smart Delta Update</b> or a <b>Full Update Download</b> (verified via SHA-256 + Python AST syntax gate before touching live files — your memories, DB, models, API keys, stickers &amp; custom tools stay 100% untouched!).
@@ -4104,7 +4144,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
               <button class="secondary small-btn" onclick="document.getElementById('web-term-out').innerText=''">Clear</button>
             </div>
           </div>
-          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v10.1.2 Ether Web Terminal Ready. Type /help for commands.</pre>
+          <pre id="web-term-out" class="debug-pre" style="height:220px; max-height:240px; background:#05070b; color:#38bdf8; font-size:0.75rem; line-height:1.45;">AetherVault Studio v10.1.3 Ether Web Terminal Ready. Type /help for commands.</pre>
           <div style="display:flex; gap:6px; margin-top:8px;">
             <input id="web-term-input" placeholder="Enter command (e.g. /help, /status, /specs, /py print(2+2), /update)..." style="flex:1; font-family:Consolas,monospace; font-size:0.8rem;" onkeydown="if(event.key==='Enter') runWebTerminalCmd()">
             <button class="small-btn" onclick="runWebTerminalCmd()">Run</button>
@@ -4125,7 +4165,7 @@ $env:OPENAI_BASE_URL="http://127.0.0.1:8000/v1"; $env:OPENAI_API_KEY="avs-local"
       <div class="tab-pane" id="tab-commands">
         <div class="card" style="margin-bottom:12px; border-color:var(--accent);">
           <div class="card-header">
-            <h3>⌨️ AetherVault Studio v10.1.2 Ether — Commands &amp; Shortcuts Cheat Sheet</h3>
+            <h3>⌨️ AetherVault Studio v10.1.3 Ether — Commands &amp; Shortcuts Cheat Sheet</h3>
             <span class="gear-pill" id="cmd-count-pill">Ready</span>
           </div>
           <p style="font-size:0.75rem; color:#9ca3af; margin:4px 0 8px 0;">
@@ -4290,7 +4330,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
           <div style="display:flex; align-items:center; gap:10px;">
             <img src="/logo.svg" style="width:42px; height:42px; flex-shrink:0;" alt="AVS">
             <div>
-              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v10.1.2 Ether — Visual Interactive Manual</h3>
+              <h3 data-i18n="manual_title" style="margin:0;">📖 AetherVault Studio v10.1.3 Ether — Visual Interactive Manual</h3>
               <div data-i18n="manual_subtitle" style="font-size:0.74rem; color:#cbd5e1; margin-top:3px;">
                 Complete illustrated guide with SVG diagrams, Workbench cheat sheets &amp; troubleshooting — also indexed into your AI via <code>[[SELF:manual|...]]</code>!
               </div>
@@ -4326,15 +4366,15 @@ print("Sandbox working dir:", os.getcwd())</textarea>
             <circle cx="565" cy="22" r="1.6" fill="#e0f2fe"/><circle cx="672" cy="30" r="1.5" fill="#fde68a"/>
           </svg>
 
-          <!-- Dual Crest Showcase: Studio Hex Logo + v10.1.2 Ether Release Emblem -->
+          <!-- Dual Crest Showcase: Studio Hex Logo + v10.1.3 Ether Release Emblem -->
           <div style="position:relative; z-index:1; display:flex; justify-content:center; align-items:center; gap:18px; margin-bottom:10px; flex-wrap:wrap;">
             <img src="/logo.svg" id="about-studio-logo" onclick="tapAriesEmblemEgg()" style="width:78px; height:78px; cursor:pointer; transition:transform 0.18s ease; filter:drop-shadow(0 0 12px rgba(124,58,237,0.6));" alt="AetherVault Studio Logo">
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
               <span style="font-size:0.66rem; letter-spacing:1.6px; text-transform:uppercase; color:#fde68a; font-weight:700;">Modular Edition</span>
-              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v10.1.2</h2>
+              <h2 style="margin:0; color:#fff; font-size:1.32rem; letter-spacing:0.3px;">AetherVault Studio v10.1.3</h2>
               <span class="gear-pill" style="border-color:#f59e0b; color:#fef3c7; background:rgba(245,158,11,0.2); font-size:0.72rem; letter-spacing:0.9px;">✨ CODENAME: ETHER · ArVOS + WINDSHIELD (WMW)</span>
             </div>
-            <img src="/emblem.svg" id="about-release-emblem" style="width:78px; height:78px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v10.1.2 Ether Release Emblem">
+            <img src="/emblem.svg" id="about-release-emblem" style="width:78px; height:78px; filter:drop-shadow(0 0 14px rgba(245,158,11,0.55));" alt="v10.1.3 Ether Release Emblem">
           </div>
 
           <div style="position:relative; z-index:1; font-size:0.9rem; font-weight:600; color:#e0f2fe; display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(116,172,223,0.45);">
@@ -4470,6 +4510,7 @@ print("Sandbox working dir:", os.getcwd())</textarea>
 <script src="/avs_ui/v9_tree_split.js"></script>
 <script src="/avs_ui/v9_lang_proofread.js"></script>
 <script src="/avs_ui/v10_ux.js"></script>
+<script src="/avs_ui/v10_hf_gallery.js"></script>
 <script>
 // Transparent per-boot security token injector (zero friction for local & LAN UI; blocks drive-by cross-site requests!)
 (function () {
@@ -6483,7 +6524,7 @@ async function refreshStatus() {
         document.getElementById('gdl-stats').innerText = `${d.percent}% (${d.downloaded_mb} / ${d.total_mb} MB) @ ${d.speed_mbps} MB/s | ETA: ${formatEta(d.eta_sec)} | Alive: ${d.elapsed_sec || 0}s`;
         document.getElementById('gdl-bar').style.width = `${Math.max(2, d.percent)}%`;
       }
-      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v10.1.2 Ether`;
+      document.title = `[⬇️ ${d.percent}% | ${d.speed_mbps} MB/s] AetherVault Studio v10.1.3 Ether`;
       upsertPersistentToast(
         'dl_status',
         'toast-working',
@@ -6494,7 +6535,7 @@ async function refreshStatus() {
     } else {
       if (gdlHud) gdlHud.style.display = 'none';
       if (!data.loading_model && !data.generating) {
-        document.title = 'AetherVault Studio v10.1.2 Ether — Portable Local AI & OSWorld Workspace';
+        document.title = 'AetherVault Studio v10.1.3 Ether — Portable Local AI & OSWorld Workspace';
       }
       if (wasDownloading) {
         wasDownloading = false;
@@ -6759,23 +6800,8 @@ async function refreshStatus() {
       }
     }
 
-    const bagSel = document.getElementById('bag-select');
-    if (bagSel.options.length <= 1) {
-      data.model_bag.forEach(b => {
-        const opt = document.createElement('option');
-        opt.value = JSON.stringify(b);
-        opt.innerText = b.name;
-        bagSel.appendChild(opt);
-      });
-    }
-    const specSel = document.getElementById('specialist-select');
-    if (specSel && specSel.options.length <= 1 && data.specialist_bag) {
-      data.specialist_bag.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = JSON.stringify(s);
-        opt.innerText = s.name;
-        specSel.appendChild(opt);
-      });
+    if (typeof window.populateGroupedModelSelects === 'function') {
+      window.populateGroupedModelSelects(data.model_bag, data.specialist_bag);
     }
 
     const modelSel = document.getElementById('model-select');
@@ -7152,6 +7178,7 @@ function switchModalTab(tabId, btnEl) {
   if (target) target.classList.add('active');
   if (btnEl) btnEl.classList.add('active');
   if (tabId === 'tab-about') loadAboutRegistry();
+  if (tabId === 'tab-models' && typeof refreshHfEverythingBoxUI === 'function') refreshHfEverythingBoxUI();
   if (tabId === 'tab-manual') loadManualTab();
   if (tabId === 'tab-commands') loadCommandsCheatSheet();
   if (tabId === 'tab-advanced') { if (typeof syncGuardrailWallFromConfig === 'function') syncGuardrailWallFromConfig(window.workspaceConfig); if (typeof refreshVibeInspector === 'function') refreshVibeInspector(); if (typeof syncThermalEcoUI === 'function') syncThermalEcoUI(); }
@@ -7576,7 +7603,7 @@ async function pullQuickCloudUrl() {
 
 async function sendBlueskyTestPost() {
   const box = document.getElementById('bsky-status-box');
-  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v10.1.2 Ether!');
+  const txt = prompt('Enter a Bluesky post (max 300 chars) to publish now:', 'Online from AetherVault Studio v10.1.3 Ether!');
   if (!txt || !txt.trim()) return;
   if (box) { box.style.display = 'block'; box.innerHTML = '⏳ Posting to Bluesky...'; }
   try {
@@ -9789,7 +9816,7 @@ function closeSpecPulseModal() {
     }
   };
   // =========================================================================
-  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v10.1.2 Ether)
+  // @ COMMAND PALETTE + CUSTOM SCRIPTS SCROLLABLE SUBMENU (v10.1.3 Ether)
   // =========================================================================
   const _AT_BUILTINS = [
     { cmd: 'web',      icon: '🌐', badge: 'Live Web',   slash: '',            desc: 'Force live internet search & answer from real results', hint: 'query' },
@@ -11409,7 +11436,7 @@ function closeSpecPulseModal() {
   });
 })();
 </script>
-<!-- v10.1.2 COMPASS SIDE-BY-SIDE SPLIT-CHAT DIFF EVALUATION MODAL -->
+<!-- v10.1.3 COMPASS SIDE-BY-SIDE SPLIT-CHAT DIFF EVALUATION MODAL -->
 <div class="modal-backdrop" id="avs-split-eval-modal" style="display:none;z-index:575;" onclick="if(event.target===this) closeSplitChatModal()">
   <div class="modal-window" style="max-width:980px;">
     <div class="modal-top">

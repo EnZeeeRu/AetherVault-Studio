@@ -571,8 +571,32 @@
       "timeout_sec": 180,
       "required": [],
       "properties": {
+        "height": {
+          "type": "integer",
+          "nullable": false
+        },
+        "lora": {
+          "type": "string",
+          "nullable": false
+        },
+        "model": {
+          "type": "string",
+          "nullable": false
+        },
+        "negative_prompt": {
+          "type": "string",
+          "nullable": false
+        },
         "prompt": {
           "type": "string",
+          "nullable": false
+        },
+        "steps": {
+          "type": "integer",
+          "nullable": false
+        },
+        "width": {
+          "type": "integer",
           "nullable": false
         }
       },
@@ -585,6 +609,14 @@
       "properties": {
         "duration": {
           "type": "number",
+          "nullable": false
+        },
+        "lyrics": {
+          "type": "string",
+          "nullable": false
+        },
+        "model": {
+          "type": "string",
           "nullable": false
         },
         "prompt": {
@@ -728,6 +760,13 @@
       "required": [],
       "properties": {},
       "result_type": "object"
+    },
+    "media_models": {
+      "trust_tier": "safe_auto",
+      "timeout_sec": 10,
+      "required": [],
+      "properties": {},
+      "result_type": "any"
     },
     "memory_delete": {
       "trust_tier": "safe_auto",

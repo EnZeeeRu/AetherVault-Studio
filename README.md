@@ -1,12 +1,12 @@
 <div align="center">
   <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v10.0.0 Ether Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v10.1.2 — Ether (AVS · ArVOS · Windshield)</h1>
+  <h1>AetherVault Studio v10.1.3 — Ether (AVS · ArVOS · Windshield)</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v10.1.2%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.1.2 Ether" />
+      <img src="https://img.shields.io/badge/Release-v10.1.3%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.1.3 Ether" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
@@ -218,6 +218,12 @@ Want a brand-new AI tool, a custom theme from the 90s/2000s/2010s, or a lifecycl
 
 <a id="changelog"></a>
 ## 📜 Changelog
+
+### ✨ `v10.1.3 — Ether` (Hugging Face Everything Box: Multi-Ecosystem LLMs, Universal Image/LoRA Engine & Suno-Class Local Music)
+* **🤗 Hugging Face Everything Box & Ecosystem Catalog (`avs/model_gallery.py`, `avs/ui/v10_hf_gallery.js`):** Expanded curated LLMs to **27 models across 6 ecosystems** (NVIDIA Nemotron 3.5 Bolt E2B/E4B & Lightning 30B-A3B, Google Gemma 4 E2B/E4B/12B/26B-A4B/31B QAT + Uncensored, Alibaba Qwen 3.5 & Coder, DeepSeek R1/Coder, Mistral/Devstral/Small-4, Meta Llama & Community RP) plus live Hugging Face Hub search (`/api/hf/search`, `/api/hf/gallery`, `/api/hf/inspect`) across GGUFs, Diffusers, single-file `.safetensors` checkpoints, LoRAs, and Music/Audio.
+* **🎨 Universal Image & LoRA Engine (`assistant_server.py`):** Upgraded `generate_image_tool()` to run BOTH Diffusers repos (Tiny-SD, SD-Turbo, SDXL-Turbo, SDXL 1.0, SD 3.5 Medium, Z-Image Turbo, FLUX.1-schnell) **and** ANY drop-in single-file `.safetensors`/`.ckpt` community checkpoint (SD 1.5, SDXL, Pony, Illustrious, NoobAI, Animagine, etc.) via `from_single_file()`, plus drop-in `/models/loras/*.safetensors` LoRAs, negative prompts, seed, custom resolution, and automatic CUDA/MPS fp16 GPU acceleration.
+* **🎵 Suno-Class Local Music Studio (`avs/model_gallery.py`, `assistant_server.py`):** Expanded local Music/Audio library to 7 open-source engines (**ACE-Step 1.5**, ACE-Step v1 3.5B, MusicGen Small & Stereo-Large, Stable Audio Open, YuE-7B vocal songwriter, Suno Bark) with optional lyrics/section tags, up to 120s duration, and GPU auto-detection.
+* **🧠 Universal ArVOS Model Adapter & Media Awareness (`avs/model_polish.py`, `avs/kernel.py`):** Auto-tunes sampling, `<|channel>thought` / `<think>` stripping, and prompt hints for every open-source model family, injects installed Image/LoRA/Music models directly into the live ArVOS Dashboard (`- Media Studio: ...`), and exposes `toolbox.media.models()`, upgraded `toolbox.media.image(...)`, and `toolbox.media.music(...)` (**82/82 RPCs, 0 parity issues**).
 
 ### ✨ `v10.1.2 — Ether` (Zero-Clip UEFI / Game HUD Top Bar, Gemini-Style Collapsible Right Sidebar & Theme HUD Polish)
 * **🎮 3-Zone Zero-Clip UEFI / Game HUD Top Bar (`ui_studio.html`, `avs/ui/studio.css`, `avs/ui/v10_ux.js`):** Replaced the overflowing single-row topbar with a 3-zone BIOS/Game HUD (`Left`: live monospace CPU/RAM/GPU telemetry + LAN + Brain pill; `Center`: cleanly scrollable Master Preset, Mode, Workspace, X-Ray, Split, Theme; `Right`: permanently pinned `⌘K` + `🎛️ HUD` drawer toggle that never clips off-screen).

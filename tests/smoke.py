@@ -284,7 +284,7 @@ def main() -> int:
     assert turn_pipeline.bounded_rounds(12) == contracts.MAX_ROUNDS
     assert "*waves*" in model_polish.normalize_model_output("*waves* Hello!", is_assistant_mode=False)
     assert "*waves*" not in model_polish.normalize_model_output("*waves* Hello!", is_assistant_mode=True)
-    assert model_polish.classify_model_family("gemma-4-E4B-it") == "compact_general"
+    assert model_polish.classify_model_family("gemma-4-E4B-it") == "gemma4" and model_polish.classify_model_family("Llama-3.2-3B-Instruct") == "compact_general"
     assert model_polish.classify_model_family("dolphin-3.0-8b") == "expressive_chat"
     assert referee.is_abrupt_reply("This is a longer sentence that cuts off abruptly with")
     assert "specs" in hardware_monitor.get_full_hardware_report(start_poller=False)
@@ -423,9 +423,9 @@ def main() -> int:
     from avs import world_feeds as _wf_smk
     assert _wf_smk.run_self_test() == "WORLD_FEEDS_SELFTEST_OK"
     assert (ROOT / "avs" / "routers" / "world_routes.py").is_file(), "Missing avs/routers/world_routes.py!"
-    assert 'APP_VERSION = "10.1.2"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
+    assert 'APP_VERSION = "10.1.3"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
     assert "stock_vault/file_hosts.db" in _srv_src_chk and "low_t == \"/world\"" in _srv_src_chk
-    assert "HauhauCS/Gemma-4-E4B-Uncensored" in _srv_src_chk
+    assert "HauhauCS/Gemma-4-E4B-Uncensored" in (ROOT / "avs" / "model_gallery.py").read_text(encoding="utf-8") and "MODEL_BAG = avs_model_gallery.CURATED_LLM_MODELS" in _srv_src_chk
     for _wmw_f in ("custom_ui/README.md", "custom_ui/_template_wmw/index.html", "custom_ui/_template_wmw/wmw.json", "custom_ui/_template_wmw/arvos_client.js"):
         assert (ROOT / _wmw_f).is_file(), f"Missing Custom WMW SDK file: {_wmw_f}"
     assert "serve_stock_windshield_ui" in _srv_src_chk and "serve_custom_ui_asset" in _srv_src_chk
@@ -435,7 +435,7 @@ def main() -> int:
     assert "v10.0 ETHER" in (ROOT / "release_emblem.svg").read_text(encoding="utf-8")
     assert "Source-Owner Credits" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert "about-source-credits-card" in (ROOT / "ui_studio.html").read_text(encoding="utf-8")
-    for _v1011_f in ("avs/ui/v10_ux.js", "avs/themes/vaporwave.css", "avs/themes/frutiger_aero.css"):
+    for _v1011_f in ("avs/ui/v10_ux.js", "avs/ui/v10_hf_gallery.js", "avs/model_gallery.py", "avs/themes/vaporwave.css", "avs/themes/frutiger_aero.css"):
         assert (ROOT / _v1011_f).is_file(), f"Missing v10.1.1 asset: {_v1011_f}"
     _man_ota_chk = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8")).get("files", {})
     from avs import updater as _upd_ota_chk

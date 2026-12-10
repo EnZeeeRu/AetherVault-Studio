@@ -138,7 +138,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "10.1.2"
+APP_VERSION = "10.1.3"
 APP_CODENAME = "Ether"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -147,6 +147,7 @@ from avs import workbench as avs_workbench
 from avs import hardware_monitor as avs_hw
 from avs import bridges as avs_bridges
 from avs import turn_pipeline as avs_turn_pipeline
+from avs import model_gallery as avs_model_gallery
 from avs import model_polish as avs_model_polish
 from avs.contracts import ToolSpec, ToolResult
 from avs import memory_graph as avs_memory_graph
@@ -218,6 +219,7 @@ CHAT_LOG_DIR = BASE_DIR / "chat_logs"
 GEN_IMG_DIR = BASE_DIR / "generated_images"
 GEN_AUDIO_DIR = BASE_DIR / "generated_audio"
 IMG_MODEL_DIR = MODEL_DIR / "image"
+LORA_MODEL_DIR = MODEL_DIR / "loras"
 MUSIC_MODEL_DIR = MODEL_DIR / "music"
 VOICE_MODEL_DIR = MODEL_DIR / "voice"
 VISION_MODEL_DIR = MODEL_DIR / "vision"
@@ -849,123 +851,7 @@ STATE = {
     }
 }
 
-MODEL_BAG = [
-    {
-        "name": "⚡ NVIDIA Nemotron-3.5-Bolt-E4B (6.18GB GGUF / ~4GB VRAM — Tools & Scripts Winner)",
-        "repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
-        "file": "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf",
-        "license": "OpenMDW-1.1 / Apache-2.0 (NVIDIA Gemma-4-E4B Post-Train)"
-    },
-    {
-        "name": "⭐ Gemma-4-E4B-it Unsloth GGUF (~5.0GB - DEFAULT General Assistant & Chat)",
-        "repo": "unsloth/gemma-4-E4B-it-GGUF",
-        "file": "gemma-4-E4B-it-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Google DeepMind Gemma 4)"
-    },
-    {
-        "name": "🎭 Gemma-4-E4B Uncensored (HauhauCS Aggressive Q4_K_P — Roleplay & Lore Specialist)",
-        "repo": "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive",
-        "file": "Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P.gguf",
-        "license": "Apache-2.0 (Community Uncensored Gemma 4 E4B Fine-Tune)"
-    },
-    {
-        "name": "Gemma-4-E2B-it Unsloth GGUF (~3.2GB - Fast Edge Gemma 4)",
-        "repo": "unsloth/gemma-4-E2B-it-GGUF",
-        "file": "gemma-4-E2B-it-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Google DeepMind Gemma 4)"
-    },
-    {
-        "name": "Gemma-4-12B-it Unsloth GGUF (~7.5GB - Mid/High Rig Gemma 4)",
-        "repo": "unsloth/gemma-4-12b-it-GGUF",
-        "file": "gemma-4-12b-it-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Google DeepMind Gemma 4)"
-    },
-    {
-        "name": "Gemma-4-26B-A4B-it MoE Unsloth GGUF (~15.5GB - 4B Active MoE Gemma 4)",
-        "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
-        "file": "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Google DeepMind Gemma 4 MoE)"
-    },
-    {
-        "name": "DeepSeek-R1-Distill-Qwen-1.5B Uncensored (~1.1GB - Best for 2015 Laptops)",
-        "repo": "mradermacher/DeepSeek-R1-Distill-Qwen-1.5B-uncensored-GGUF",
-        "file": "DeepSeek-R1-Distill-Qwen-1.5B-uncensored.Q4_K_M.gguf",
-        "license": "MIT / DeepSeek-R1 Distill (Uncensored Community Quant)"
-    },
-
-    {
-        "name": "DeepSeek-R1-Distill-Qwen-7B Uncensored (~4.7GB - Deep Reasoning & RP)",
-        "repo": "mradermacher/DeepSeek-R1-Distill-Qwen-7B-uncensored-GGUF",
-        "file": "DeepSeek-R1-Distill-Qwen-7B-uncensored.Q4_K_M.gguf",
-        "license": "MIT / DeepSeek-R1 Distill (Uncensored Community Quant)"
-    },
-    {
-        "name": "DeepSeek-R1-Distill-Qwen-14B Abliterated v2 (~9.0GB - Heavy Rig Uncensored Reasoning)",
-        "repo": "QuantFactory/DeepSeek-R1-Distill-Qwen-14B-abliterated-v2-GGUF",
-        "file": "DeepSeek-R1-Distill-Qwen-14B-abliterated-v2.Q4_K_M.gguf",
-        "license": "MIT / huihui-ai DeepSeek-R1 14B Abliterated v2"
-    },
-    {
-        "name": "Dolphin-3.0-Llama-3.1-8B Uncensored (~4.9GB - Classic Unfiltered RP & Tools)",
-        "repo": "bartowski/Dolphin3.0-Llama3.1-8B-GGUF",
-        "file": "Dolphin3.0-Llama3.1-8B-Q4_K_M.gguf",
-        "license": "Llama 3.1 Community / Cognitive Computations"
-    },
-    {
-        "name": "Qwen2.5-1.5B-Instruct (Ultra-Fast / 2015 Laptop Friendly ~1.1GB)",
-        "repo": "bartowski/Qwen2.5-1.5B-Instruct-GGUF",
-        "file": "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Alibaba Qwen)"
-    },
-    {
-        "name": "Qwen2.5-3B-Instruct (Fast & Smart ~2.1GB - Sweet Spot for Older PCs)",
-        "repo": "bartowski/Qwen2.5-3B-Instruct-GGUF",
-        "file": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
-        "license": "Qwen Research License"
-    },
-    {
-        "name": "Llama-3.2-3B-Instruct (Great Chat & Tool Calling ~2.0GB)",
-        "repo": "bartowski/Llama-3.2-3B-Instruct-GGUF",
-        "file": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
-        "license": "Llama 3.2 Community License (Meta)"
-    },
-    {
-        "name": "Hermes-3-Llama-3.1-8B (Roleplay & Agentic Master ~4.9GB)",
-        "repo": "NousResearch/Hermes-3-Llama-3.1-8B-GGUF",
-        "file": "Hermes-3-Llama-3.1-8B.Q4_K_M.gguf",
-        "license": "Llama 3.1 Community License (Nous Research)"
-    },
-    {
-        "name": "Mistral-7B-Instruct-v0.3 (Creative & Uncensored Feel ~4.4GB)",
-        "repo": "bartowski/Mistral-7B-Instruct-v0.3-GGUF",
-        "file": "Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Mistral AI)"
-    },
-    {
-        "name": "💻 Qwen2.5-Coder-7B-Instruct (~4.7GB - SOTA Local Coding, Python/JS/PS1 & Self-Repair)",
-        "repo": "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF",
-        "file": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Alibaba Qwen Coder)"
-    },
-    {
-        "name": "💻 Qwen2.5-Coder-3B-Instruct (~2.1GB - Fast Lightweight Coding & Scripting)",
-        "repo": "bartowski/Qwen2.5-Coder-3B-Instruct-GGUF",
-        "file": "Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
-        "license": "Qwen Research (Alibaba Qwen Coder)"
-    },
-    {
-        "name": "💻 Qwen2.5-Coder-1.5B-Instruct (~1.1GB - Ultra-Light Coding for Low-RAM Machines)",
-        "repo": "bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF",
-        "file": "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
-        "license": "Apache-2.0 (Alibaba Qwen Coder)"
-    },
-    {
-        "name": "💻 DeepSeek-Coder-V2-Lite-Instruct (~8.9GB - Heavy Rig MoE Software Architect)",
-        "repo": "bartowski/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
-        "file": "DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf",
-        "license": "MIT / DeepSeek License"
-    }
-]
+MODEL_BAG = avs_model_gallery.CURATED_LLM_MODELS
 
 def set_step(step_text: str):
     STATE["current_step"] = step_text
@@ -2115,6 +2001,7 @@ def fs_tree(path='.', depth=2): return _rpc('fs_tree', {'path': str(path or '.')
 def fetch_url(url, max_chars=3200): return _rpc('fetch_url', {'url': str(url or ''), 'max_chars': int(max_chars or 3200)})
 def docs(topic): return _rpc('docs', {'topic': str(topic or '')})
 def coder(action='list', **kw): return _rpc('coder', {'action': str(action or 'list'), **kw})
+def media_models(): return _rpc('media_models', {})
 """
 
 if not getattr(avs_workbench.write_dynamic_vault_shim, "_aries_wrapped", False):
@@ -2385,17 +2272,36 @@ def execute_workbench_rpc_action(action: str, args: dict) -> dict:
             path=str(args.get("path") or ""),
             dest=str(args.get("dest") or "")
         )}
+    elif act == "media_models":
+        inv = avs_model_gallery.scan_installed_media_models(BASE_DIR)
+        inv["active_image_model"] = str(WORKSPACE_CFG.get("active_image_model") or "")
+        inv["active_lora_model"] = str(WORKSPACE_CFG.get("active_lora_model") or "")
+        inv["active_music_model"] = str(WORKSPACE_CFG.get("active_music_model") or "")
+        return {"ok": True, "result": inv}
     elif act == "generate_image":
-        res = generate_image_tool(str(args.get("prompt") or ""))
+        res = generate_image_tool(
+            str(args.get("prompt") or ""),
+            negative_prompt=str(args.get("negative_prompt") or ""),
+            model=str(args.get("model") or ""),
+            lora=str(args.get("lora") or ""),
+            steps=int(args.get("steps") or 0),
+            width=int(args.get("width") or 0),
+            height=int(args.get("height") or 0),
+        )
         if res.get("ok") and res.get("url"):
             WORKBENCH_LAST_MEDIA["image_url"] = res["url"]
         return {"ok": bool(res.get("ok")), "result": res.get("source") or res.get("error") or json.dumps(res)}
     elif act == "generate_music":
         try:
-            _dur = max(3, min(30, int(float(args.get("duration") or 8))))
+            _dur = max(3, min(120, int(float(args.get("duration") or 12))))
         except Exception:
-            _dur = 8
-        res = generate_music_tool(str(args.get("prompt") or ""), duration_sec=_dur)
+            _dur = 12
+        res = generate_music_tool(
+            str(args.get("prompt") or ""),
+            duration_sec=_dur,
+            lyrics=str(args.get("lyrics") or ""),
+            model=str(args.get("model") or ""),
+        )
         if res.get("ok") and res.get("url"):
             WORKBENCH_LAST_MEDIA["audio_url"] = res["url"]
         return {"ok": bool(res.get("ok")), "result": res.get("source") or res.get("error") or json.dumps(res)}
@@ -3958,7 +3864,7 @@ def manage_pc_filesystem(action: str, path: str = "", dest: str = "") -> str:
 WORKBENCH_HELP_TOPICS = {
     "web": "vault.web('keywords') | vault.fetch_url('https://...') | vault.youtube('query', private=True) | vault.docs('topic') | vault.api_probe('https://api...') | vault.world_briefing(lat=None, lon=None, radius_km=250) -> Live web search, article reader, YouTube, HTTP API probing & World Pulse OSINT.",
     "weather": "vault.weather() -> Live Open-Meteo weather & 2-day forecast for user's saved card/pin (or pass 'City, Country').",
-    "spotify": "vault.spotify('current_track'|'playlists'|'play_playlist'|'play_album'|'liked'|'play_liked'|'play'|'pause'|'next'|'prev', 'query')",
+    "spotify": "vault.media_models() | vault.spotify('current_track'|'playlists'|'play_playlist'|'play_album'|'liked'|'play_liked'|'play'|'pause'|'next'|'prev', 'query')",
     "files": "vault.fs_tree('.', depth=2) | vault.files('steam'|'C:/path'|'keyword') | vault.read_file('path') | vault.chunk_read('path', chunk_index=0, chunk_size=10000) | vault.write_file('Desktop/a.txt', 'text') | vault.write_desktop('a.txt', 'text') | vault.make_dir('dir') | vault.move_file(src, dst) | vault.delete_file(path)",
     "fs": "vault.fs.tree(path='.', depth=2) | vault.fs.copy(src, dst) | vault.fs.move(src, dst) | vault.fs.rename(src, new_name) | vault.fs.mkdir(path) | vault.fs.trash(path) | vault.fs.relocate_app(src, dst) | vault.shortcuts.create/list/rewrite(...) -> Safe guarded filesystem & desktop shortcut ops.",
     "pc": "vault.pc_info() | vault.specs() | vault.hardware() | vault.disk_usage() | vault.ps_list(limit=20) | vault.clipboard('read'|'write', text) | vault.notify(title, msg) | vault.timer(secs, msg) | vault.open_app('steam') | vault.browser(...) | vault.run_cmd(...) | vault.osworld('screenshot'|'list_windows'|'open_app', arg)",
@@ -4543,8 +4449,11 @@ class _LiveInProcessVault:
     def make_dir(self, path): return execute_workbench_rpc_action("fs_op", {"action": "mkdir", "path": path}).get("result")
     def move_file(self, src, dst): return execute_workbench_rpc_action("fs_op", {"action": "move", "path": src, "dest": dst}).get("result")
     def delete_file(self, path): return execute_workbench_rpc_action("fs_op", {"action": "delete", "path": path}).get("result")
-    def generate_image(self, prompt): return execute_workbench_rpc_action("generate_image", {"prompt": prompt}).get("result")
-    def generate_music(self, prompt, duration=8): return execute_workbench_rpc_action("generate_music", {"prompt": prompt, "duration": duration}).get("result")
+    def media_models(self): return execute_workbench_rpc_action("media_models", {}).get("result")
+    def generate_image(self, prompt, negative_prompt="", model="", lora="", steps=0, width=0, height=0):
+        return execute_workbench_rpc_action("generate_image", {"prompt": prompt, "negative_prompt": negative_prompt, "model": model, "lora": lora, "steps": steps, "width": width, "height": height}).get("result")
+    def generate_music(self, prompt, duration=12, lyrics="", model=""):
+        return execute_workbench_rpc_action("generate_music", {"prompt": prompt, "duration": duration, "lyrics": lyrics, "model": model}).get("result")
     def propose_core_fix(self, target_file, find_snippet, replace_snippet, reason=""):
         return execute_workbench_rpc_action("propose_core_fix", {"target_file": target_file, "find_snippet": find_snippet, "replace_snippet": replace_snippet, "reason": reason}).get("result")
     @property
@@ -5447,6 +5356,19 @@ def _resolve_active_preset_samplers(
     return out
 
 
+
+def _build_media_studio_dashboard_summary() -> str:
+    try:
+        inv = avs_model_gallery.scan_installed_media_models(BASE_DIR)
+        imgs = [m["name"] for m in inv.get("image_models", [])[:3]]
+        mus = [m["name"] for m in inv.get("music_models", [])[:3]]
+        l_cnt = len(inv.get("loras", []))
+        img_s = ", ".join(imgs) if imgs else "SD-Bridge/Canvas"
+        mus_s = ", ".join(mus) if mus else "Built-in Synth"
+        return f"image=[{img_s}] loras={l_cnt} | music=[{mus_s}] (use toolbox.media.image/music/models)"
+    except Exception:
+        return "image=[available] | music=[available] (use toolbox.media.image/music/models)"
+
 def build_arvos_dashboard_for_turn(user_prompt: str = "") -> str:
     """Builds the ~250-token live ArVOS Dashboard header injected *after* the static KV Core prefix."""
     active_pid = str(WORKSPACE_CFG.get("active_preset") or "everyday_companion").strip()
@@ -5478,6 +5400,8 @@ def build_arvos_dashboard_for_turn(user_prompt: str = "") -> str:
         active_jobs_count=active_jobs_cnt,
         allowed_branches=eff_branches,
         experimental_custom=bool(WORKSPACE_CFG.get("experimental_custom", False)),
+        media_summary=_build_media_studio_dashboard_summary(),
+        model_adapter_hint=f"{avs_model_polish.classify_model_family(str(STATE.get('current_model') or ''))} ({avs_model_polish.provider_profile_hints(str(STATE.get('current_model') or ''), str(WORKSPACE_CFG.get('workspace_mode') or 'assistant')).get('arvos_hint', '')})",
     )
 
 
@@ -10189,6 +10113,7 @@ def get_status():
         "voice_profiles": VOICE_PROFILES,
         "local_voices": list_local_voice_models(),
         "vision_projectors": list_vision_projectors(),
+        "installed_media": avs_model_gallery.scan_installed_media_models(BASE_DIR),
         "partner_evolution": load_partner_evolution(),
         "pending_patches": list_pending_self_patches(),
         "temp_cache": get_temp_cache_stats(),
@@ -11427,6 +11352,51 @@ def api_specpulse_bench_status():
 def api_hf_inspect(repo: str = ""):
     """Lists real downloadable .gguf/.onnx/.safetensors files & sizes from any Hugging Face repo."""
     return inspect_huggingface_repo(repo)
+
+
+@app.get("/api/hf/gallery")
+def api_hf_gallery():
+    """Returns curated multi-ecosystem LLMs, Image/Music specialists, and installed local media/LoRA inventory."""
+    inv = avs_model_gallery.scan_installed_media_models(BASE_DIR)
+    return {
+        "ok": True,
+        "llm_models": avs_model_gallery.CURATED_LLM_MODELS,
+        "specialist_models": avs_model_gallery.CURATED_SPECIALIST_MODELS,
+        "installed_media": inv,
+        "active_image_model": str(WORKSPACE_CFG.get("active_image_model") or ""),
+        "active_lora_model": str(WORKSPACE_CFG.get("active_lora_model") or ""),
+        "active_music_model": str(WORKSPACE_CFG.get("active_music_model") or ""),
+    }
+
+
+@app.get("/api/hf/search")
+def api_hf_search(q: str = "", category: str = "all", limit: int = 20):
+    """Live Hugging Face Hub Gallery search across GGUF LLMs, Text-to-Image, LoRAs, and Music/Audio."""
+    return avs_model_gallery.search_huggingface_hub(
+        query=q,
+        category=category,
+        limit=limit,
+        offline_mode=bool(STATE.get("offline_mode", False)),
+        user_agent=f"AetherVaultStudio/{APP_VERSION}",
+    )
+
+
+@app.post("/api/media/models/select")
+def api_select_media_models(payload: dict):
+    p = payload or {}
+    if "active_image_model" in p:
+        WORKSPACE_CFG["active_image_model"] = str(p.get("active_image_model") or "").strip()
+    if "active_lora_model" in p:
+        WORKSPACE_CFG["active_lora_model"] = str(p.get("active_lora_model") or "").strip()
+    if "active_music_model" in p:
+        WORKSPACE_CFG["active_music_model"] = str(p.get("active_music_model") or "").strip()
+    save_workspace_config(WORKSPACE_CFG)
+    return {
+        "ok": True,
+        "active_image_model": WORKSPACE_CFG.get("active_image_model", ""),
+        "active_lora_model": WORKSPACE_CFG.get("active_lora_model", ""),
+        "active_music_model": WORKSPACE_CFG.get("active_music_model", ""),
+    }
 
 @app.get("/api/custom_tools")
 def api_list_custom_tools(reload: int = 1):
@@ -14958,32 +14928,7 @@ def run_system_selftest():
 #     CROSS-CHAT RECALL ([[CHATS:...]]), SELF-FILE INSPECTOR ([[SELF:...]]),
 #     AND "CASHIER-TO-MANAGER" SPECIALIST IMAGE & MUSIC SWAPPER
 # =====================================================================
-SPECIALIST_MODEL_BAG = [
-    {
-        "type": "image",
-        "name": "🎨 Segmind Tiny-SD (~1.6GB - Fast Local Diffusers Image Manager)",
-        "repo": "segmind/tiny-sd",
-        "license": "Apache-2.0"
-    },
-    {
-        "type": "image",
-        "name": "🎨 StabilityAI SD-Turbo (~2.5GB - 1-Step Local Image Manager)",
-        "repo": "stabilityai/sd-turbo",
-        "license": "StabilityAI Non-Commercial / Community"
-    },
-    {
-        "type": "music",
-        "name": "🎵 Meta MusicGen-Small (~1.2GB - Local AI Music & Synth Manager)",
-        "repo": "facebook/musicgen-small",
-        "license": "CC-BY-NC-4.0 (Meta AudioCraft)"
-    },
-    {
-        "type": "music",
-        "name": "🎵 Suno Bark-Small (~1.5GB - Local Audio & Vocal SFX Manager)",
-        "repo": "suno/bark-small",
-        "license": "MIT (Suno AI)"
-    }
-]
+SPECIALIST_MODEL_BAG = avs_model_gallery.CURATED_SPECIALIST_MODELS
 
 def cleanup_orphaned_temp_sessions():
     """Sweeps any leftover %TEMP%/AetherVault_Session_* folders and resets local .temp_cache on boot."""
@@ -15310,56 +15255,192 @@ def synthesize_procedural_music_wav(prompt: str, out_path: Path, duration_sec: i
 
     return {"ok": True, "url": f"/generated_audio/{out_path.name}", "source": f"Local {style_tag} ({bpm} BPM)"}
 
-def generate_music_tool(prompt: str, duration_sec: int = 8) -> dict:
+def _pick_torch_device_and_dtype():
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return "cuda", torch.float16
+        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            return "mps", torch.float16
+        return "cpu", torch.float32
+    except Exception:
+        return "cpu", None
+
+
+def generate_music_tool(prompt: str, duration_sec: int = 12, lyrics: str = "", model: str = "") -> dict:
     """
-    Music Manager (Cashier-to-Manager Handoff):
-    1. Checks if local Hugging Face MusicGen / Bark weights exist in /models/music and runs via transformers if installed.
-    2. Otherwise synthesizes a real, playable 44.1kHz stereo .wav track via the built-in Procedural Synth Engine!
+    Universal Music & Audio Manager ("Suno at Home"):
+    1. Detects installed local HF models in /models/music (ACE-Step 1.5/v1, MusicGen, Stable Audio Open, YuE, Bark).
+    2. Auto-selects CUDA/MPS GPU (fp16) or CPU cleanly and supports optional lyrics/section tags.
+    3. Falls back to the built-in 44.1kHz stereo Procedural Synth Engine if transformers/weights aren't installed yet.
     """
     clean_p = (prompt or "80s retro lo-fi synth track").strip()
+    clean_lyrics = (lyrics or "").strip()
     fname = f"aether_music_{int(time.time())}.wav"
     fpath = GEN_AUDIO_DIR / fname
 
-    local_music_dirs = [p for p in MUSIC_MODEL_DIR.iterdir() if p.is_dir() and (p / "config.json").exists()] if MUSIC_MODEL_DIR.exists() else []
-    has_transformers = importlib.util.find_spec("transformers") is not None and importlib.util.find_spec("scipy") is not None
+    inv = avs_model_gallery.scan_installed_media_models(BASE_DIR)
+    installed_mus = inv.get("music_models") or []
+    want_m = (model or str(WORKSPACE_CFG.get("active_music_model") or "")).strip().lower()
+    chosen = None
+    if want_m:
+        for m in installed_mus:
+            if want_m in m["id"].lower():
+                chosen = m
+                break
+    if chosen is None and installed_mus:
+        chosen = installed_mus[0]
 
-    if local_music_dirs and has_transformers:
+    has_transformers = importlib.util.find_spec("transformers") is not None and importlib.util.find_spec("scipy") is not None
+    if chosen and has_transformers:
         def _run_hf_music():
             from transformers import pipeline
             import scipy.io.wavfile as wavfile
             import numpy as np
-            model_dir = str(local_music_dirs[0])
-            synth = pipeline("text-to-audio", model=model_dir, device=-1)
-            music = synth(clean_p, forward_params={"do_sample": True, "max_new_tokens": int(duration_sec * 50)})
+            dev_str, _ = _pick_torch_device_and_dtype()
+            dev_arg = 0 if dev_str == "cuda" else (-1 if dev_str == "cpu" else dev_str)
+            model_dir = str(chosen["path"])
+            is_ace = chosen.get("arch") == "ace_step"
+            pipe_kw = {"model": model_dir, "device": dev_arg}
+            if is_ace:
+                pipe_kw["trust_remote_code"] = True
+            synth = pipeline("text-to-audio", **pipe_kw)
+            full_prompt = f"{clean_p}\n{clean_lyrics}" if clean_lyrics else clean_p
+            fwd = {"do_sample": True, "max_new_tokens": int(max(3, min(120, duration_sec)) * 50)}
+            try:
+                music = synth(full_prompt, forward_params=fwd)
+            except TypeError:
+                music = synth(full_prompt)
             audio_arr = np.squeeze(music["audio"])
-            sr = int(music["sampling_rate"])
-            wavfile.write(str(fpath), rate=sr, data=(audio_arr * 32767).astype(np.int16))
+            sr = int(music.get("sampling_rate") or 44100)
+            if audio_arr.dtype.kind == "f":
+                audio_arr = np.clip(audio_arr, -1.0, 1.0)
+                audio_arr = (audio_arr * 32767).astype(np.int16)
+            wavfile.write(str(fpath), rate=sr, data=audio_arr)
             del synth
-            return {"ok": True, "url": f"/generated_audio/{fname}", "source": f"HF Music Manager ({local_music_dirs[0].name})"}
+            return {"ok": True, "url": f"/generated_audio/{fname}", "source": f"HF Music Manager ({chosen['name']} · {dev_str})"}
         try:
             return run_with_specialist_manager("HF Music Manager", True, _run_hf_music)
         except Exception as e:
             print(f"[MUSIC MANAGER FALLBACK] HF model raised {e}; using Procedural Synth Engine.", flush=True)
 
-    return synthesize_procedural_music_wav(clean_p, fpath, duration_sec=duration_sec)
+    return synthesize_procedural_music_wav(clean_p, fpath, duration_sec=max(3, min(30, duration_sec)))
 
-# Unified generate_image_tool: Cashier-to-Manager local diffusers -> SD WebUI / Bridge -> Offline procedural canvas fallback
-def generate_image_tool(prompt: str) -> dict:
+
+def generate_image_tool(
+    prompt: str,
+    negative_prompt: str = "",
+    model: str = "",
+    lora: str = "",
+    lora_scale: float = 0.8,
+    steps: int = 0,
+    guidance: float = 0.0,
+    width: int = 0,
+    height: int = 0,
+    seed: Optional[int] = None,
+) -> dict:
+    """
+    Universal Image Generation Manager:
+    - Supports ANY Diffusers repo (SD1.5, SDXL, SDXL-Turbo, SD3.5, FLUX, Z-Image) in /models/image/
+    - Supports ANY single-file community .safetensors / .ckpt checkpoint (SD1.5, SDXL, Pony, Illustrious, NoobAI, Animagine, etc.) via from_single_file()
+    - Supports ANY drop-in .safetensors LoRA in /models/loras/ + negative prompts, booru tags, natural prompts, custom size & seed
+    - Auto-uses CUDA/MPS fp16 (with CPU offload when available), falling back to SD WebUI bridge or Offline Procedural Canvas.
+    """
     clean_p = (prompt or "cyberpunk studio").strip()
-    local_img_dirs = [p for p in IMG_MODEL_DIR.iterdir() if p.is_dir() and (p / "model_index.json").exists()] if IMG_MODEL_DIR.exists() else []
-    has_diffusers = importlib.util.find_spec("diffusers") is not None
+    clean_neg = (negative_prompt or "").strip()
+    inv = avs_model_gallery.scan_installed_media_models(BASE_DIR)
+    installed_imgs = inv.get("image_models") or []
+    installed_loras = inv.get("loras") or []
 
-    if local_img_dirs and has_diffusers:
+    want_m = (model or str(WORKSPACE_CFG.get("active_image_model") or "")).strip().lower()
+    chosen_img = None
+    if want_m:
+        for m in installed_imgs:
+            if want_m in m["id"].lower():
+                chosen_img = m
+                break
+    if chosen_img is None and installed_imgs:
+        chosen_img = installed_imgs[0]
+
+    want_l = (lora or str(WORKSPACE_CFG.get("active_lora_model") or "")).strip().lower()
+    chosen_lora = None
+    if want_l:
+        for lo in installed_loras:
+            if want_l in lo["id"].lower() or want_l in lo["name"].lower():
+                chosen_lora = lo
+                break
+
+    has_diffusers = importlib.util.find_spec("diffusers") is not None
+    if chosen_img and has_diffusers:
         def _run_hf_image():
-            from diffusers import DiffusionPipeline
+            import diffusers
+            dev_str, dtype = _pick_torch_device_and_dtype()
             fname = f"aether_art_{int(time.time())}.png"
             fpath = GEN_IMG_DIR / fname
-            pipe = DiffusionPipeline.from_pretrained(str(local_img_dirs[0]))
-            pipe.to("cpu")
-            img = pipe(clean_p, num_inference_steps=12).images[0]
+            m_path = str(chosen_img["path"])
+            m_low = chosen_img["id"].lower()
+            load_kw = {"torch_dtype": dtype} if dtype is not None else {}
+
+            if chosen_img.get("format") == "single_file":
+                is_xl = (chosen_img.get("arch_guess") == "sdxl") or any(k in m_low for k in ("xl", "pony", "illustrious", "noob", "animagine"))
+                if is_xl and hasattr(diffusers, "StableDiffusionXLPipeline"):
+                    pipe = diffusers.StableDiffusionXLPipeline.from_single_file(m_path, **load_kw)
+                elif hasattr(diffusers, "StableDiffusionPipeline"):
+                    pipe = diffusers.StableDiffusionPipeline.from_single_file(m_path, **load_kw)
+                else:
+                    pipe = diffusers.AutoPipelineForText2Image.from_pretrained(m_path, **load_kw)
+            else:
+                if hasattr(diffusers, "AutoPipelineForText2Image"):
+                    pipe = diffusers.AutoPipelineForText2Image.from_pretrained(m_path, **load_kw)
+                else:
+                    pipe = diffusers.DiffusionPipeline.from_pretrained(m_path, **load_kw)
+
+            if dev_str == "cuda" and hasattr(pipe, "enable_model_cpu_offload"):
+                try:
+                    pipe.enable_model_cpu_offload()
+                except Exception:
+                    pipe.to(dev_str)
+            else:
+                pipe.to(dev_str)
+
+            lora_tag = ""
+            if chosen_lora and hasattr(pipe, "load_lora_weights"):
+                try:
+                    lp = Path(chosen_lora["path"])
+                    pipe.load_lora_weights(str(lp.parent), weight_name=lp.name)
+                    if hasattr(pipe, "fuse_lora"):
+                        pipe.fuse_lora(lora_scale=float(lora_scale or 0.8))
+                    lora_tag = f" + LoRA:{chosen_lora['name']}"
+                except Exception as le:
+                    print(f"[IMAGE MANAGER] LoRA load skipped: {le}", flush=True)
+
+            is_turbo = any(k in m_low for k in ("turbo", "schnell", "lightning"))
+            eff_steps = int(steps) if int(steps or 0) > 0 else (4 if is_turbo else 22)
+            call_kw = {"prompt": clean_p, "num_inference_steps": eff_steps}
+            if clean_neg and not is_turbo:
+                call_kw["negative_prompt"] = clean_neg
+            if float(guidance or 0.0) > 0:
+                call_kw["guidance_scale"] = float(guidance)
+            elif is_turbo:
+                call_kw["guidance_scale"] = 0.0
+            if int(width or 0) >= 256 and int(height or 0) >= 256:
+                call_kw["width"] = int(width)
+                call_kw["height"] = int(height)
+            if seed is not None:
+                try:
+                    import torch
+                    call_kw["generator"] = torch.Generator(device=dev_str if dev_str != "mps" else "cpu").manual_seed(int(seed))
+                except Exception:
+                    pass
+
+            try:
+                img = pipe(**call_kw).images[0]
+            except TypeError:
+                call_kw.pop("negative_prompt", None)
+                img = pipe(**call_kw).images[0]
             img.save(fpath)
             del pipe
-            return {"ok": True, "url": f"/generated_image/{fname}", "source": f"HF Image Manager ({local_img_dirs[0].name})"}
+            return {"ok": True, "url": f"/generated_image/{fname}", "source": f"HF Image Manager ({chosen_img['name']}{lora_tag} · {dev_str})"}
         try:
             return run_with_specialist_manager("HF Image Manager", True, _run_hf_image)
         except Exception as e:
@@ -15369,7 +15450,6 @@ def generate_image_tool(prompt: str) -> dict:
     if res.get("ok"):
         return res
 
-    # Offline procedural artwork card fallback so Image Generation never fails empty when offline
     try:
         from PIL import ImageDraw
         fname = f"aether_art_{int(time.time())}.png"
@@ -15385,7 +15465,7 @@ def generate_image_tool(prompt: str) -> dict:
         for gx in range(0, 768, 48):
             draw.line([(gx, 340), (384 + (gx - 384) * 2, 512)], fill=(124, 58, 237), width=2)
         draw.rectangle((28, 410, 740, 488), fill=(20, 21, 28), outline=(124, 58, 237), width=2)
-        draw.text((44, 424), f"AETHERVAULT OFFLINE CANVAS RENDERER", fill=(167, 139, 250))
+        draw.text((44, 424), "AETHERVAULT OFFLINE CANVAS RENDERER", fill=(167, 139, 250))
         draw.text((44, 450), f"Prompt: {clean_p[:72]}", fill=(229, 231, 235))
         img.save(fpath, format="PNG")
         return {"ok": True, "url": f"/generated_image/{fname}", "source": "Offline Procedural Canvas"}
@@ -15402,14 +15482,16 @@ def serve_generated_audio(filename: str):
 @app.post("/generate_music")
 def api_generate_music(payload: dict):
     prompt = (payload.get("prompt") or "").strip()
+    lyrics = (payload.get("lyrics") or "").strip()
+    model = (payload.get("model") or "").strip()
     try:
-        duration = max(3, min(30, int(payload.get("duration") or 8)))
+        duration = max(3, min(120, int(payload.get("duration") or 12)))
     except Exception:
-        duration = 8
+        duration = 12
     if not prompt:
         return {"ok": False, "error": "Empty music prompt"}
     set_step(f"🏪 Music Manager composing: {prompt[:35]}...")
-    res = generate_music_tool(prompt, duration_sec=duration)
+    res = generate_music_tool(prompt, duration_sec=duration, lyrics=lyrics, model=model)
     set_step("Idle")
     return res
 
@@ -15424,12 +15506,15 @@ def api_download_specialist_model(payload: dict):
         return {"ok": False, "error": "Missing Hugging Face repo_id."}
     type_map = {
         "image": IMG_MODEL_DIR,
+        "lora": LORA_MODEL_DIR,
         "music": MUSIC_MODEL_DIR,
         "voice": VOICE_MODEL_DIR,
-        "vision": VISION_MODEL_DIR
+        "vision": VISION_MODEL_DIR,
+        "llm": MODEL_DIR,
     }
     target_root = type_map.get(mtype, IMG_MODEL_DIR)
-    local_dir = target_root if mtype in ("voice", "vision") else (target_root / repo_id.split("/")[-1])
+    is_single_weight = bool(filename and Path(filename).suffix.lower() in (".safetensors", ".ckpt", ".gguf", ".onnx"))
+    local_dir = target_root if (mtype in ("voice", "vision", "lora", "llm") or is_single_weight) else (target_root / repo_id.split("/")[-1])
 
     def _dl_specialist():
         try:

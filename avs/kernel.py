@@ -132,11 +132,12 @@ ARVOS_BRANCH_SPECS: Dict[str, Tuple[str, Tuple[BranchMethodSpec, ...]]] = {
         ),
     ),
     "media": (
-        "Spotify playback control, DLNA toggle, and image/music generation.",
+        "Spotify playback control, DLNA toggle, and local/HF Image (checkpoints + LoRAs) & Music/Audio generation.",
         (
             BranchMethodSpec("spotify", "spotify(action='current_track', query='')", "Control Spotify playback or search tracks.", "spotify"),
-            BranchMethodSpec("image", "image(prompt)", "Generate an image via the active Image Manager.", "generate_image", mutating=True),
-            BranchMethodSpec("music", "music(prompt, duration=8)", "Generate an audio clip via the active Music Manager.", "generate_music", mutating=True),
+            BranchMethodSpec("models", "models()", "List installed local Image models/checkpoints, LoRAs & Music/Audio engines.", "media_models"),
+            BranchMethodSpec("image", "image(prompt, negative_prompt='', model='', lora='', steps=0, width=0, height=0)", "Generate an image with local Diffusers/SDXL/Flux/.safetensors checkpoints + optional LoRA.", "generate_image", mutating=True),
+            BranchMethodSpec("music", "music(prompt, duration=12, lyrics='', model='')", "Compose music/audio with local ACE-Step/MusicGen/StableAudio/Bark or Synth.", "generate_music", mutating=True),
         ),
     ),
     "system": (
@@ -347,6 +348,8 @@ def build_dashboard(
     active_jobs_count: int = 0,
     allowed_branches: Optional[Iterable[str]] = None,
     experimental_custom: bool = False,
+    media_summary: str = "",
+    model_adapter_hint: str = "",
 ) -> str:
     """
     Builds the ~250-token live ArVOS Dashboard header injected *after* the static
@@ -367,8 +370,12 @@ def build_dashboard(
         f"- Workspace: {workspace_id} | Brain: {active_model} | Jobs: {int(active_jobs_count or 0)} active",
         f"- Sources: explorer=[{roots_str}] | cloud=[{hosts_str}]",
         f"- Toolbox Branches: {', '.join(allowed_list) if allowed_list else 'none (chat-only)'}",
-        "- Workbench Rule: Run concise Python against `toolbox.<branch>` (call `toolbox.help('<branch>')` before guessing args).",
     ]
+    if media_summary:
+        lines.append(f"- Media Studio: {media_summary}")
+    if model_adapter_hint:
+        lines.append(f"- Model Adapter: {model_adapter_hint}")
+    lines.append("- Workbench Rule: Run concise Python against `toolbox.<branch>` (call `toolbox.help('<branch>')` before guessing args).")
     text = "\n".join(lines)
     if len(text) > MAX_DASHBOARD_CHARS:
         text = text[: MAX_DASHBOARD_CHARS - 3].rstrip() + "..."
