@@ -667,6 +667,24 @@ MANUAL_SECTIONS_EN = [
             "Opt-In Bug Reporter: Secret-scrubbed AVS-TKT-* reports with category picker, mailto:, pre-filled GitHub Issue, optional BYOK SMTP, and deploy/bug_report_worker.js."
         ],
     },
+    {
+        "id": "ether_v102",
+        "badge": "ETHER v10.2.1",
+        "title": "15. v10.2.1 Ether: Theme Engine 2.0, HF Everything Box, Scrollable HUD, MYOF & 3-Layer Diagnostics",
+        "subtitle": "AVS Runtime v10.2.1 · ArVOS v1.0.0 · Windshield v1.0.0 · SpecPulse v2.0.0 — independent module versions, streamlined UX, and effortless MIT forking.",
+        "svg": SVG_COMPASS_ECOSYSTEM,
+        "paragraphs": [
+            "Dynamic Theme Engine 2.0 (avs/theme_kit.py) adds SillyTavern-style Window Shapes (editorial_pill, sharp_bevel, glossy_aero, flat_holo, neon_chamfer), Editorial vs. Bubble chat layouts, and an OWASP-hardened stdlib SVG sanitizer powering Vaporwave, Frutiger Aero, and custom theme backdrops.",
+            "The Hugging Face Everything Box (avs/model_gallery.py + avs/ui/v10_hf_gallery.js) organizes 27 curated LLMs across 6 open-source ecosystems (NVIDIA Nemotron 3.5, Google Gemma 4, Alibaba Qwen 3.5, DeepSeek, Mistral/Devstral, Meta Llama), adds live HF Hub search, runs single-file .safetensors/.ckpt checkpoints + /models/loras/ LoRAs in Image Gen, and adds 7 Suno-class Music/Audio engines (ACE-Step 1.5, MusicGen, Stable Audio Open, YuE, Bark).",
+            "Windshield v1.0.0 ships a zero-clip scrollable UEFI/Game HUD rail (< / > buttons + touch swipe + mouse wheel), a Gemini-style collapsible right sidebar, a streamlined 3-button footer + Tools popover, Ctrl+K Command Palette, and mobile iOS/Android touch polish.",
+            "MYOF (Make Your Own Fork — MYOF_MANUAL.md) exposes 6 clean wires (avs/project_meta.py, custom_ui/, arvos_client.js, custom_tools/, custom_themes/, presets/) with fork-preserving runtime hydration in manager.py and GET /api/system/layer_health to isolate AVS Runtime vs. ArVOS vs. Windshield issues."
+        ],
+        "bullets": [
+            "Independent Module Versions: AVS Runtime v10.2.1 | ArVOS v1.0.0 | Windshield v1.0.0 (plus dynamic custom wmw.json shell versions printed on boot and in /status).",
+            "Minimal 10-File Hello World Fork (MYOF_HelloWorld_Debugger_v1.0.0.zip): Doubles as a zero-bloat fork starter AND a live 3-layer canary debugger.",
+            "Dual License Clarity: 100% MIT License ('AS IS', zero warranty/liability) on source code; CC BY-NC 4.0 on personal brand artwork and manuals."
+        ],
+    },
 ]
 
 MANUAL_SECTIONS_ES = [
@@ -977,6 +995,24 @@ MANUAL_SECTIONS_ES = [
             "Reportador de errores opt-in con limpieza total de secretos (AVS-TKT-*), GitHub Issues prellenados y Worker de Cloudflare opcional."
         ],
     },
+    {
+        "id": "ether_v102",
+        "badge": "ETHER v10.2.1",
+        "title": "15. v10.2.1 Ether: Motor de Temas 2.0, Hugging Face Everything Box, HUD Desplazable, MYOF y Diagnóstico en 3 Capas",
+        "subtitle": "AVS Runtime v10.2.1 · ArVOS v1.0.0 · Windshield v1.0.0 · SpecPulse v2.0.0 — versiones independientes por módulo, UX simplificada y forks MIT sin fricción.",
+        "svg": SVG_COMPASS_ECOSYSTEM,
+        "paragraphs": [
+            "El Motor de Temas 2.0 (avs/theme_kit.py) incorpora formas de ventana (editorial_pill, sharp_bevel, glossy_aero, flat_holo, neon_chamfer), diseño de lectura Editorial o Burbujas y un sanitizador SVG OWASP 100% stdlib para Vaporwave, Frutiger Aero y temas personalizados.",
+            "Hugging Face Everything Box (avs/model_gallery.py) organiza 27 LLMs en 6 ecosistemas (NVIDIA Nemotron 3.5, Google Gemma 4, Alibaba Qwen 3.5, DeepSeek, Mistral/Devstral, Meta Llama), búsqueda en vivo en HF Hub, checkpoints .safetensors + LoRAs en /models/loras/ y 7 motores de música local (ACE-Step 1.5, MusicGen, Stable Audio Open, YuE, Bark).",
+            "Windshield v1.0.0 estrena una barra HUD superior desplazable sin recortes (< / > para PC y móvil), barra lateral derecha colapsable, pie simplificado de 3 botones + menú Herramientas, paleta Ctrl+K y mejoras táctiles para iOS y Android.",
+            "MYOF (MYOF_MANUAL.md) documenta los 6 cables expuestos con hidratación segura de forks en manager.py y GET /api/system/layer_health para diagnosticar si un fallo está en AVS Runtime, ArVOS o Windshield."
+        ],
+        "bullets": [
+            "Versionado Independiente: AVS Runtime v10.2.1 | ArVOS v1.0.0 | Windshield v1.0.0 (más versión dinámica de wmw.json al arrancar).",
+            "Ejemplo Mínimo MYOF (10 archivos): Sirve tanto de plantilla inicial sin relleno como de herramienta canario de diagnóstico de 3 capas.",
+            "Licencia Dual Clara: Código fuente bajo MIT ('AS IS', sin garantía ni responsabilidad); arte de marca y manuales bajo CC BY-NC 4.0."
+        ],
+    },
 ]
 
 
@@ -985,7 +1021,7 @@ def get_manual_sections(lang: str = "en") -> list[dict]:
     return MANUAL_SECTIONS_ES if code == "es" else MANUAL_SECTIONS_EN
 
 
-def generate_manual_pdf(output_path, *, version: str = "10.0.0", codename: str = "Ether", lang: str = "en"):
+def generate_manual_pdf(output_path, *, version: str = "10.2.0", codename: str = "Ether", lang: str = "en"):
     """
     Generates a clean, printable `AetherVault_Studio_Manual.pdf` directly from `MANUAL_SECTIONS_*`
     using ReportLab so the downloadable PDF and in-app Visual Manual stay 100% synchronized.

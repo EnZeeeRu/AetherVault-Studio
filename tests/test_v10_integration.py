@@ -317,6 +317,28 @@ def _check_7_telegram_isolation_and_browser_debloat() -> Dict[str, Any]:
     assert _mpol_v1013.classify_model_family("Qwen3.5-9B-UD-Q4_K_XL.gguf") == "qwen35"
     assert _mpol_v1013.classify_model_family("Devstral-Small-2505-Q4_K_M.gguf") == "code_model"
     assert "Media Studio:" in _krn_v1013.build_dashboard(media_summary="image=[sdxl.safetensors] loras=1 | music=[Ace-Step1.5]")
+    # V101.4 regression checks: Pure-Python QR fallback, HUD rail controls, Ctrl+K fix, mobile z-index order, specialist traversal guard
+    from avs import strongbox as _sb_v1014
+    _qr_m = _sb_v1014._pure_python_qr_matrix("otpauth://totp/AVS:Test?secret=JBSWY3DPEHPK3PXP&issuer=AVS")
+    assert len(_qr_m) >= 21 and "<svg" in _sb_v1014._matrix_to_qr_svg(_qr_m)
+    _ui_1014 = (ROOT / "ui_studio.html").read_text(encoding="utf-8")
+    _css_1014 = (ROOT / "avs/ui/studio.css").read_text(encoding="utf-8")
+    _ux_1014 = (ROOT / "avs/ui/v10_ux.js").read_text(encoding="utf-8")
+    assert "hud-scroll-left-btn" in _ui_1014 and "hud-scroll-right-btn" in _ui_1014 and "hud-scroll-track" in _ui_1014
+    assert "createNewSession" not in _ux_1014 and "scrollUpperHudRail" in _ux_1014
+    assert "z-index: 950;" not in _css_1014 and "z-index: 42;" in _css_1014
+    assert "Invalid Hugging Face repo_id" in srv_txt and "audio_arr = audio_arr.T" in srv_txt
+    # V101.5 streamlined UX & dotfile-free manifest checks
+    assert "runQuickStarterPrompt" in (ROOT / "avs/ui/composer.js").read_text(encoding="utf-8")
+    assert "Lamppost Studio" not in (ROOT / "avs/ui/composer.js").read_text(encoding="utf-8")
+    assert "avs-sidebar-tools-popover" in _ui_1014 and "AI Speed &amp; Behavior" in _ui_1014
+    # V102.0 checks: independent module versions (AVS Runtime 10.2.0 / ArVOS 1.0.0 / Windshield 1.0.0) & MYOF_MANUAL.md
+    from avs import project_meta as _pm_v1020
+    _mv = _pm_v1020.get_module_versions()
+    assert _mv["avs_runtime"] == "10.2.1" and _mv["arvos"] == "1.0.0" and _mv["windshield"] == "1.0.0" and _mv["specpulse"] == "2.0.0"
+    assert (ROOT / "MYOF_MANUAL.md").is_file() and json.loads((ROOT / "manifest.json").read_text(encoding="utf-8")).get("modules", {}).get("arvos") == "1.0.0"
+    assert "ArVOS v1.0.0" in _pm_v1020.format_runtime_banner(ROOT) and "SpecPulse v2.0.0" in _pm_v1020.format_runtime_banner(ROOT) and "/api/system/layer_health" in srv_txt
+    assert "Basic Bootstrapper Guide" in (ROOT / "MYOF_MANUAL.md").read_text(encoding="utf-8")
 
     return {"ok": True, "pillar": "telegram_isolation_and_browser_debloat"}
 

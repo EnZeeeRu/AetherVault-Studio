@@ -33,6 +33,24 @@ from typing import Any, Dict
 ROOT = Path(__file__).resolve().parent.parent
 
 
+
+def _call_app_route(app, method: str, path: str, *args, **kwargs):
+    """Works with both stdlib stub dict app.routes and real FastAPI list[APIRoute] app.routes."""
+    routes = getattr(app, "routes", None)
+    m_up = method.upper()
+    if isinstance(routes, dict):
+        fn = routes.get((m_up, path))
+        if fn is None:
+            raise KeyError(f"Route {m_up} {path} not found")
+        return fn(*args, **kwargs)
+    for r in (routes or []):
+        r_methods = getattr(r, "methods", None) or set()
+        if getattr(r, "path", None) == path and m_up in {str(x).upper() for x in r_methods}:
+            ep = getattr(r, "endpoint", None)
+            if callable(ep):
+                return ep(*args, **kwargs)
+    raise KeyError(f"FastAPI route {m_up} {path} not found")
+
 def _seed_legacy_memory_db(db_path: Path) -> None:
     """Creates a genuine v8.0-era SQLite memory_core.db lacking all v8.6/v9.0/v9.1 columns."""
     conn = sqlite3.connect(str(db_path))
@@ -250,7 +268,7 @@ def _child_dirty_upgrade_check(repo_str: str) -> None:
         assert tl_post["ok"] and tl_post["message_count"] == 3
 
     # 7. Verify drop-in custom_locales/pt.json auto-discovered cleanly
-    locs = srv.app.routes[("GET", "/api/lang/locales")]()
+    locs = _call_app_route(srv.app, "GET", "/api/lang/locales")
     assert locs["ok"] and any(l["code"] == "pt" and l["source"] == "custom" for l in locs["locales"]), locs
 
     print(json.dumps({"ok": True, "legacy_msgs": 3, "legacy_mems": 2, "strongbox_v1_migrated": strongbox.HAS_CRYPTOGRAPHY}))

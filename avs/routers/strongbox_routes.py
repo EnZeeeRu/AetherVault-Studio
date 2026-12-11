@@ -3,8 +3,15 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import File, Request, UploadFile
-from fastapi.responses import JSONResponse
+try:
+    from fastapi import File, Request, UploadFile
+    from fastapi.responses import JSONResponse
+except ImportError:  # pragma: no cover
+    def File(default=None, **_kw):  # type: ignore[misc]
+        return default
+    Request = Any  # type: ignore[misc,assignment]
+    UploadFile = Any  # type: ignore[misc,assignment]
+    JSONResponse = Any  # type: ignore[misc,assignment]
 
 from avs import strongbox as avs_strongbox
 from avs.routers import make_router

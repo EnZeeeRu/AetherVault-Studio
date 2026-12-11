@@ -317,6 +317,249 @@ def build_totp_uri(username: str, secret_b32: str, issuer: str = "AetherVault St
     return f"otpauth://totp/{label}?secret={secret_b32}&issuer={iss_q}&algorithm=SHA1&digits=6&period=30"
 
 
+
+def _pure_python_qr_matrix(payload: str) -> List[List[int]]:
+    """
+    Minimal 100% stdlib ISO/IEC 18004 QR Code encoder (Byte mode, ECC Level L, Versions 1..10, Mask 0).
+    Supports up to 271 UTF-8 bytes (more than enough for any otpauth://totp/... URI).
+    """
+    data = str(payload or "").encode("utf-8")
+    # (version, total_codewords, ec_per_block, g1_blocks, g1_data_cw, g2_blocks, g2_data_cw, align_centers)
+    _V_SPEC = [
+        (1, 26, 7, 1, 19, 0, 0, ()),
+        (2, 44, 10, 1, 34, 0, 0, (6, 18)),
+        (3, 70, 15, 1, 55, 0, 0, (6, 22)),
+        (4, 100, 20, 1, 80, 0, 0, (6, 26)),
+        (5, 134, 26, 1, 108, 0, 0, (6, 30)),
+        (6, 172, 18, 2, 68, 0, 0, (6, 34)),
+        (7, 196, 20, 2, 78, 0, 0, (6, 22, 38)),
+        (8, 242, 24, 2, 97, 0, 0, (6, 24, 42)),
+        (9, 292, 30, 2, 116, 0, 0, (6, 26, 46)),
+        (10, 346, 18, 2, 68, 2, 69, (6, 28, 50)),
+    ]
+    chosen = None
+    for sp in _V_SPEC:
+        ver = sp[0]
+        cap_cw = sp[3] * sp[4] + sp[5] * sp[6]
+        hdr_bits = 4 + (8 if ver < 10 else 16)
+        if (hdr_bits + len(data) * 8) <= cap_cw * 8:
+            chosen = sp
+            break
+    if chosen is None:
+        return []
+
+    ver, _tot_cw, ec_len, g1_b, g1_d, g2_b, g2_d, aligns = chosen
+    total_data_cw = g1_b * g1_d + g2_b * g2_d
+    size = 17 + 4 * ver
+
+    # Build bit stream: Byte mode (0100) + char count + bytes + terminator + pad
+    bits: List[int] = []
+    def _push(val: int, nbits: int) -> None:
+        for i in range(nbits - 1, -1, -1):
+            bits.append((val >> i) & 1)
+
+    _push(0b0100, 4)
+    _push(len(data), 8 if ver < 10 else 16)
+    for b in data:
+        _push(b, 8)
+    rem = total_data_cw * 8 - len(bits)
+    _push(0, min(4, max(0, rem)))
+    while len(bits) % 8 != 0:
+        bits.append(0)
+    cw: List[int] = []
+    for i in range(0, len(bits), 8):
+        v = 0
+        for bit in bits[i:i + 8]:
+            v = (v << 1) | bit
+        cw.append(v)
+    pad_idx = 0
+    while len(cw) < total_data_cw:
+        cw.append(0xEC if pad_idx % 2 == 0 else 0x11)
+        pad_idx += 1
+
+    # GF(256) with primitive polynomial 0x11D
+    gf_exp = [0] * 512
+    gf_log = [0] * 256
+    x = 1
+    for i in range(255):
+        gf_exp[i] = x
+        gf_log[x] = i
+        x <<= 1
+        if x & 0x100:
+            x ^= 0x11D
+    for i in range(255, 512):
+        gf_exp[i] = gf_exp[i - 255]
+
+    def _gf_mul(a: int, b: int) -> int:
+        return 0 if (a == 0 or b == 0) else gf_exp[gf_log[a] + gf_log[b]]
+
+    # Generator polynomial of degree ec_len
+    gen = [1]
+    for i in range(ec_len):
+        nxt = [0] * (len(gen) + 1)
+        a_i = gf_exp[i]
+        for j, c in enumerate(gen):
+            nxt[j] ^= c
+            nxt[j + 1] ^= _gf_mul(c, a_i)
+        gen = nxt
+
+    def _rs_ecc(block: List[int]) -> List[int]:
+        reg = [0] * ec_len
+        for b in block:
+            fac = b ^ reg[0]
+            reg = reg[1:] + [0]
+            if fac:
+                for j in range(ec_len):
+                    reg[j] ^= _gf_mul(gen[j + 1], fac)
+        return reg
+
+    # Split into blocks and interleave
+    data_blocks: List[List[int]] = []
+    ec_blocks: List[List[int]] = []
+    off = 0
+    for _ in range(g1_b):
+        blk = cw[off:off + g1_d]
+        off += g1_d
+        data_blocks.append(blk)
+        ec_blocks.append(_rs_ecc(blk))
+    for _ in range(g2_b):
+        blk = cw[off:off + g2_d]
+        off += g2_d
+        data_blocks.append(blk)
+        ec_blocks.append(_rs_ecc(blk))
+
+    stream: List[int] = []
+    max_d = max(len(b) for b in data_blocks)
+    for i in range(max_d):
+        for b in data_blocks:
+            if i < len(b):
+                stream.append(b[i])
+    for i in range(ec_len):
+        for eb in ec_blocks:
+            stream.append(eb[i])
+
+    # Place function patterns on matrix (-1 = empty, 0 = white, 1 = black)
+    mat = [[-1] * size for _ in range(size)]
+    func = [[False] * size for _ in range(size)]
+
+    def _set_func(r: int, c: int, val: int) -> None:
+        if 0 <= r < size and 0 <= c < size:
+            mat[r][c] = val
+            func[r][c] = True
+
+    def _finder(r0: int, c0: int) -> None:
+        for dr in range(-1, 8):
+            for dc in range(-1, 8):
+                r, c = r0 + dr, c0 + dc
+                if 0 <= r < size and 0 <= c < size:
+                    in_outer = 0 <= dr <= 6 and 0 <= dc <= 6
+                    on_border = dr in (0, 6) or dc in (0, 6)
+                    in_core = 2 <= dr <= 4 and 2 <= dc <= 4
+                    _set_func(r, c, 1 if (in_outer and (on_border or in_core)) else 0)
+
+    _finder(0, 0)
+    _finder(0, size - 7)
+    _finder(size - 7, 0)
+
+    # Alignment patterns
+    for ar in aligns:
+        for ac in aligns:
+            if func[ar][ac]:
+                continue
+            for dr in range(-2, 3):
+                for dc in range(-2, 3):
+                    _set_func(ar + dr, ac + dc, 1 if max(abs(dr), abs(dc)) != 1 else 0)
+
+    # Timing patterns & dark module
+    for i in range(8, size - 8):
+        if not func[6][i]:
+            _set_func(6, i, 1 if i % 2 == 0 else 0)
+        if not func[i][6]:
+            _set_func(i, 6, 1 if i % 2 == 0 else 0)
+    _set_func(4 * ver + 9, 8, 1)
+
+    # Reserve format info & version info (v >= 7)
+    for i in range(9):
+        if not func[8][i]:
+            _set_func(8, i, 0)
+        if not func[i][8]:
+            _set_func(i, 8, 0)
+    for i in range(8):
+        _set_func(8, size - 1 - i, 0)
+        _set_func(size - 1 - i, 8, 0)
+
+    if ver >= 7:
+        # Compute 18-bit Golay(18,6) version info
+        v_rem = ver
+        for _ in range(12):
+            v_rem = (v_rem << 1) ^ (0x1F25 if (v_rem & 0x800) else 0)
+        v_bits = (ver << 12) | (v_rem & 0xFFF)
+        for i in range(18):
+            bit = (v_bits >> i) & 1
+            r, c = i // 3, size - 11 + (i % 3)
+            _set_func(r, c, bit)
+            _set_func(c, r, bit)
+
+    # Place data + ECC bits in standard upward/downward 2-column zigzag with Mask 0 ((r + c) % 2 == 0)
+    bit_iter: List[int] = []
+    for byte_val in stream:
+        for sh in range(7, -1, -1):
+            bit_iter.append((byte_val >> sh) & 1)
+    b_idx = 0
+    col = size - 1
+    up = True
+    while col > 0:
+        if col == 6:
+            col -= 1
+        rows = range(size - 1, -1, -1) if up else range(size)
+        for r in rows:
+            for dc in (0, -1):
+                c = col + dc
+                if not func[r][c]:
+                    raw_b = bit_iter[b_idx] if b_idx < len(bit_iter) else 0
+                    b_idx += 1
+                    mat[r][c] = raw_b ^ (1 if (r + c) % 2 == 0 else 0)
+        col -= 2
+        up = not up
+
+    # Write 15-bit format info for ECC Level L (01) + Mask 0 (000) -> 0b01000 = 8 -> BCH + mask 0x5412 = 0x77C4
+    fmt_bits = 0x77C4
+    # Positions around top-left finder
+    tl_coords = [
+        (8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 7), (8, 8),
+        (7, 8), (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8),
+    ]
+    for i, (r, c) in enumerate(tl_coords):
+        mat[r][c] = (fmt_bits >> (14 - i)) & 1
+    # Mirror copy along bottom-left & top-right
+    for i in range(7):
+        mat[size - 1 - i][8] = (fmt_bits >> (14 - i)) & 1
+    for i in range(8):
+        mat[8][size - 8 + i] = (fmt_bits >> (7 - i)) & 1
+
+    return mat
+
+
+def _matrix_to_qr_svg(mat: List[List[int]], box_px: int = 188) -> str:
+    n = len(mat)
+    if n <= 0:
+        return ""
+    quiet = 4
+    total = n + quiet * 2
+    rects: List[str] = []
+    for r in range(n):
+        row = mat[r]
+        for c in range(n):
+            if row[c]:
+                rects.append(f'<rect x="{c + quiet}" y="{r + quiet}" width="1" height="1"/>')
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" '
+        f'width="{box_px}" height="{box_px}" shape-rendering="crispEdges" role="img" aria-label="Offline 2FA QR Code">'
+        f'<rect width="{total}" height="{total}" fill="#ffffff"/>'
+        f'<g fill="#0b0d14">{"".join(rects)}</g></svg>'
+    )
+
+
 def render_qr_svg_offline(payload: str, box_px: int = 188) -> str:
     try:
         from reportlab.graphics.barcode.qrencoder import QRCode, QRErrorCorrectLevel
@@ -324,21 +567,14 @@ def render_qr_svg_offline(payload: str, box_px: int = 188) -> str:
         q.addData(str(payload or ""))
         q.make()
         n = int(q.getModuleCount())
-        quiet = 4
-        total = n + quiet * 2
-        rects: List[str] = []
-        for r in range(n):
-            for c in range(n):
-                if q.isDark(r, c):
-                    rects.append(f'<rect x="{c + quiet}" y="{r + quiet}" width="1" height="1"/>')
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" '
-            f'width="{box_px}" height="{box_px}" shape-rendering="crispEdges" role="img" aria-label="Offline 2FA QR Code">'
-            f'<rect width="{total}" height="{total}" fill="#ffffff"/>'
-            f'<g fill="#0b0d14">{"".join(rects)}</g></svg>'
-        )
+        mat = [[1 if q.isDark(r, c) else 0 for c in range(n)] for r in range(n)]
+        return _matrix_to_qr_svg(mat, box_px=box_px)
     except Exception:
-        return ""
+        try:
+            mat = _pure_python_qr_matrix(str(payload or ""))
+            return _matrix_to_qr_svg(mat, box_px=box_px)
+        except Exception:
+            return ""
 
 
 def generate_recovery_codes(count: int = 8) -> List[str]:

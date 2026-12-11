@@ -93,7 +93,7 @@ OTA_TEXT_EXTS = {
 }
 OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "AOCC.md",
+    "AetherVault_Studio_Manual.pdf", "README.md", "MYOF_MANUAL.md", "DEVELOPER_GUIDE.md", "AOCC.md",
     "manifest.json", "manifest.sig", "requirements.lock.txt", ".gitattributes", ".gitignore",
     "AGENTS.md", "ARCHITECTURE.md", "SECURITY.md", "Launch.bat", "Launch.sh", "manager.py",
 }
@@ -193,6 +193,122 @@ def save_workspace_cfg(cfg: Dict[str, Any]) -> None:
         pass
 
 
+
+
+def detect_module_versions(base_dir: Optional[Path] = None) -> Dict[str, str]:
+    """Reads independent AVS Runtime, ArVOS, Windshield & active custom WMW versions (100% stdlib)."""
+    root = Path(base_dir).resolve() if base_dir is not None else ROOT_DIR
+    out = {
+        "project_name": "AetherVault Studio",
+        "avs_runtime": detect_runtime_version(),
+        "codename": detect_runtime_codename(),
+        "arvos": "1.0.0",
+        "windshield": "1.0.0",
+        "specpulse": "2.0.0",
+        "ui_shell": "windshield",
+        "active_shell_name": "Windshield",
+        "active_shell_version": "1.0.0",
+    }
+    pm_p = root / "avs" / "project_meta.py"
+    if pm_p.is_file():
+        try:
+            txt = pm_p.read_text(encoding="utf-8")
+            def _g(k: str) -> str:
+                m = re.search(rf'^{k}\s*=\s*["\']([^"\']*)["\']', txt, flags=re.M)
+                return m.group(1).strip() if m else ""
+            if _g("PROJECT_NAME"): out["project_name"] = _g("PROJECT_NAME")
+            if _g("ARVOS_VERSION"): out["arvos"] = _g("ARVOS_VERSION")
+            if _g("WINDSHIELD_VERSION"): out["windshield"] = _g("WINDSHIELD_VERSION")
+            if _g("SPECPULSE_VERSION"): out["specpulse"] = _g("SPECPULSE_VERSION")
+            if _g("UI_SHELL"): out["ui_shell"] = _g("UI_SHELL")
+        except Exception:
+            pass
+    if out["ui_shell"] != "windshield":
+        wmw_p = root / "custom_ui" / out["ui_shell"] / "wmw.json"
+        out["active_shell_name"] = out["ui_shell"]
+        if wmw_p.is_file():
+            try:
+                wo = json.loads(wmw_p.read_text(encoding="utf-8"))
+                out["active_shell_name"] = str(wo.get("name") or out["ui_shell"])
+                out["active_shell_version"] = str(wo.get("version") or "1.0.0")
+            except Exception:
+                pass
+    else:
+        out["active_shell_name"] = "Windshield"
+        out["active_shell_version"] = out["windshield"]
+    return out
+
+
+def format_boot_module_line(base_dir: Optional[Path] = None) -> str:
+    mv = detect_module_versions(base_dir)
+    if mv["ui_shell"] != "windshield":
+        ui_lbl = f"Shell: {mv['active_shell_name']} v{mv['active_shell_version']} (Windshield v{mv['windshield']} standby)"
+    else:
+        ui_lbl = f"Windshield: v{mv['windshield']}"
+    return f"{mv['project_name']} | Runtime: v{mv['avs_runtime']} {mv['codename']} | ArVOS: v{mv['arvos']} | {ui_lbl} | SpecPulse: v{mv['specpulse']}"
+
+
+def _detect_myof_fork_meta(base_dir: Optional[Path] = None) -> Dict[str, str]:
+    """Detects if this folder is a custom MYOF fork by reading avs/project_meta.py (stdlib regex, 0 imports)."""
+    root = Path(base_dir).resolve() if base_dir is not None else ROOT_DIR
+    pm_p = root / "avs" / "project_meta.py"
+    if not pm_p.is_file():
+        return {}
+    try:
+        txt = pm_p.read_text(encoding="utf-8")
+        def _grab(key: str) -> str:
+            m = re.search(rf'^{key}\s*=\s*["\']([^"\']*)["\']', txt, flags=re.M)
+            return m.group(1).strip() if m else ""
+        pname = _grab("PROJECT_NAME")
+        shell = _grab("UI_SHELL")
+        repo = _grab("GITHUB_REPO")
+        up = _grab("UPSTREAM_RUNTIME_REPO") or DEFAULT_GITHUB_REPO
+        is_fork = bool((pname and pname != "AetherVault Studio") or (shell and shell != "windshield") or (repo and repo != DEFAULT_GITHUB_REPO))
+        return {"is_fork": "1" if is_fork else "", "project_name": pname, "ui_shell": shell, "github_repo": repo, "upstream_repo": up}
+    except Exception:
+        return {}
+
+
+def hydrate_myof_from_runtime_zip(runtime_zip_path: Path, base_dir: Optional[Path] = None, log_fn: Callable[[str], None] = print) -> Dict[str, Any]:
+    """
+    Hydrates a minimal MYOF fork folder from an AVS Runtime ZIP while strictly preserving
+    fork-owned files (avs/project_meta.py, custom_ui/*, custom_tools/*, custom_themes/*, custom_modes/*, presets/*).
+    """
+    root = Path(base_dir).resolve() if base_dir is not None else ROOT_DIR
+    staged: Dict[str, bytes] = {}
+    with zipfile.ZipFile(Path(runtime_zip_path), "r") as zf:
+        names = [n for n in zf.namelist() if not n.endswith("/")]
+        roots = {n.split("/", 1)[0] for n in names if "/" in n}
+        strip_top = (not any("/" not in n for n in names)) and len(roots) == 1
+        for member in names:
+            rel = member.split("/", 1)[1] if strip_top else member
+            rel = rel.replace("\\", "/").lstrip("/")
+            if not rel or ".." in rel or ":" in rel or rel.startswith(".") or "/." in rel:
+                continue
+            if not is_managed_ota_path(rel):
+                continue
+            if rel in FROZEN_BOOTSTRAP_FILES and (root / rel).exists():
+                continue
+            if (rel == "avs/project_meta.py" or rel.startswith(("custom_ui/", "custom_tools/", "custom_themes/", "custom_modes/", "custom_locales/", "presets/"))) and (root / rel).exists():
+                continue
+            staged[rel] = zf.read(member)
+    for rel, raw in staged.items():
+        if rel.endswith(".py"):
+            ast.parse(raw.decode("utf-8"), filename=rel)
+    written = 0
+    for rel, raw in staged.items():
+        dest = (root / rel).resolve()
+        if root not in dest.parents and dest != root:
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp_f = dest.with_suffix(dest.suffix + ".myof_tmp")
+        tmp_f.write_bytes(raw)
+        os.replace(tmp_f, dest)
+        written += 1
+    log_fn(f"[MYOF HYDRATE] Installed {written} AVS Runtime files while preserving fork files.")
+    return {"ok": written > 0, "updated": written, "version": detect_runtime_version()}
+
+
 def get_configured_github_repo() -> str:
     # Source-code-locked OTA repo resolution: env override -> avs/project_meta.py -> manifest.json -> default
     env_slug = str(os.environ.get("AVS_GITHUB_REPO") or "").strip().strip("/")
@@ -201,6 +317,11 @@ def get_configured_github_repo() -> str:
     pm_p = ROOT_DIR / "avs" / "project_meta.py"
     if pm_p.is_file():
         try:
+            fmeta = _detect_myof_fork_meta(ROOT_DIR)
+            if fmeta.get("is_fork") and not (ROOT_DIR / "assistant_server.py").is_file():
+                up = fmeta.get("upstream_repo") or DEFAULT_GITHUB_REPO
+                if "/" in up:
+                    return up.strip().strip("/")
             m = re.search(r'^GITHUB_REPO\s*=\s*["\']([^"\']+)["\']', pm_p.read_text(encoding="utf-8"), flags=re.M)
             if m and "/" in m.group(1):
                 return m.group(1).strip().strip("/")
@@ -616,6 +737,8 @@ def sync_from_github_ota(
                     if not is_managed_ota_path(rel):
                         continue
                     if rel in FROZEN_BOOTSTRAP_FILES and (ROOT_DIR / rel).exists() and not include_bootstrap:
+                        continue
+                    if rel == "avs/project_meta.py" and _detect_myof_fork_meta(ROOT_DIR).get("is_fork"):
                         continue
                     staged[rel] = zf.read(member)
         else:
@@ -2367,7 +2490,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if "--boot-check-only" in args:
         rt_v, rt_c = detect_runtime_version(), detect_runtime_codename()
         boot_stock_check()
-        print(f"[BOOT CHECK OK] Runtime: v{rt_v} {rt_c} | Hydrated: {is_runtime_hydrated()} | Python {platform.python_version()}")
+        print(f"[BOOT CHECK OK] {format_boot_module_line()} | Hydrated: {is_runtime_hydrated()} | Python {platform.python_version()}")
         return 0
     if not _can_use_tkinter(args):
         return run_cli_mode(args)

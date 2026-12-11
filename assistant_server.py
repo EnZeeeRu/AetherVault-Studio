@@ -63,7 +63,10 @@ import requests
 try:
     import pymupdf as fitz  # Modern PyMuPDF API (no deprecation warning)
 except ImportError:
-    import fitz
+    try:
+        import fitz
+    except ImportError:
+        fitz = None
 from PIL import Image, ImageGrab, ImageOps
 try:
     from bs4 import BeautifulSoup
@@ -123,8 +126,12 @@ except ImportError:
         DDGS = _LEGACY_DDGS
     except ImportError:
         DDGS = None
-import spotipy
-from spotipy.oauth2 import SpotifyOAuth
+try:
+    import spotipy
+    from spotipy.oauth2 import SpotifyOAuth
+except ImportError:
+    spotipy = None
+    SpotifyOAuth = None
 
 try:
     import pyautogui
@@ -138,7 +145,7 @@ except ImportError:
 # =====================================================================
 # 1. PORTABLE PATHS, DIRECTORIES & PERSISTENT WORKSPACE CONFIG
 # =====================================================================
-APP_VERSION = "10.1.3"
+APP_VERSION = "10.2.1"
 APP_CODENAME = "Ether"
 SERVER_PORT = int(os.environ.get("AVS_PORT", "8000"))
 from avs import platform_bridge as avs_platform
@@ -247,7 +254,7 @@ CONFIG_PATH = BASE_DIR / "workspace_config.json"
 UI_HTML_PATH = CODE_DIR / "ui_studio.html"
 
 TRANSLATE_MODEL_DIR = MODEL_DIR / "translate"
-for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
+for d in (PDF_DIR, LORE_SUBDIR, MODEL_DIR, IMG_MODEL_DIR, LORA_MODEL_DIR, MUSIC_MODEL_DIR, VOICE_MODEL_DIR, VISION_MODEL_DIR, TRANSLATE_MODEL_DIR, HF_CACHE_DIR, MEMORY_DIR, CHAT_LOG_DIR, GEN_IMG_DIR, GEN_AUDIO_DIR, ASSETS_DIR, CHAT_MEDIA_DIR, VAULT_FILES_DIR, DOWNLOADED_MEDIA_DIR, CODED_PROJECTS_DIR, UI_ASSETS_DIR, BACKUPS_DIR, CUSTOM_TOOLS_DIR, CUSTOM_THEMES_DIR, CUSTOM_MODES_DIR, LOCALES_DIR, TEMP_SESSION_DIR):
     d.mkdir(parents=True, exist_ok=True)
 avs_lang.configure_portable_argos_dir(MODEL_DIR)
 
@@ -2617,6 +2624,8 @@ def read_pc_file_silently(path: str, max_chars: int = 0) -> str:
         return f"Directory '{target}':\n" + "\n".join(items)
     try:
         if target.suffix.lower() == ".pdf":
+            if fitz is None:
+                return f"PDF '{target.name}': PyMuPDF (pymupdf) is not installed."
             doc = fitz.open(target)
             txt = "\n".join(p.get_text("text") for p in list(doc)[:5])
             doc.close()
@@ -3896,6 +3905,8 @@ def read_pc_file_chunked(path: str, chunk_index: int = 0, chunk_size: int = 1000
         chunk_size = max(1000, min(28000, int(chunk_size)))
         chunk_index = max(0, int(chunk_index))
         if target.suffix.lower() == ".pdf":
+            if fitz is None:
+                return "Error: PyMuPDF (pymupdf) is not installed; cannot read PDF."
             doc = fitz.open(target)
             full_txt = "\n\n".join(f"[Page {i+1}]\n{p.get_text('text')}" for i, p in enumerate(doc))
             doc.close()
@@ -5988,6 +5999,8 @@ def sync_priority_files(force: bool = False):
             try:
                 set_step(f"📄 Indexing [{file_idx}/{total_to_index}]: {rel_name}...")
                 if fpath.suffix.lower() == ".pdf":
+                    if fitz is None:
+                        continue
                     doc = fitz.open(fpath)
                     total_pages = len(doc)
                     pages = []
@@ -6175,6 +6188,8 @@ def search_local_pc_files(query: str, max_results: int = 25) -> str:
                 return f"Directory listing for '{direct}':\n" + "\n".join(items)
             elif direct.is_file():
                 if direct.suffix.lower() == ".pdf":
+                    if fitz is None:
+                        return f"PDF ({direct.name}): PyMuPDF (pymupdf) is not installed."
                     doc = fitz.open(direct)
                     txt = "\n".join([p.get_text("text") for p in list(doc)[:3]])
                     doc.close()
@@ -6230,7 +6245,9 @@ def search_local_pc_files(query: str, max_results: int = 25) -> str:
         return f"No local PC or Google Drive files matched '{q}'."
     return f"Local PC / Google Drive matches for '{q}':\n" + "\n".join(matches[:max_results])
 
-def get_spotify_oauth() -> SpotifyOAuth:
+def get_spotify_oauth():
+    if SpotifyOAuth is None or spotipy is None:
+        return None
     cid = (WORKSPACE_CFG.get("spotify", {}).get("client_id") or os.environ.get("SPOTIPY_CLIENT_ID") or "").strip()
     csec = (WORKSPACE_CFG.get("spotify", {}).get("client_secret") or os.environ.get("SPOTIPY_CLIENT_SECRET") or "").strip()
     ruri = (WORKSPACE_CFG.get("spotify", {}).get("redirect_uri") or "http://127.0.0.1:8000/spotify_callback").strip()
@@ -10171,6 +10188,7 @@ def get_status():
         "policy_profile": str(WORKSPACE_CFG.get("policy_profile") or "balanced"),
         "experimental_custom": bool(WORKSPACE_CFG.get("experimental_custom", False)),
         "ui_shell": avs_project_meta.get_ui_shell(),
+        "module_versions": avs_project_meta.get_module_versions(BASE_DIR),
         "assistant_roleplay_balance": max(0, min(100, int(WORKSPACE_CFG.get("assistant_roleplay_balance", 25)))),
         "bluesky": BSKY_STATE,
         "mind_map_nodes": len(MEMORY_COMPACTOR.mind_map),
@@ -11297,56 +11315,137 @@ def _build_gpu_vulkan_diagnostics() -> dict:
         "system_info": sys_info[:300],
     }
 
-@app.get("/api/specpulse/gpu_diag")
-def api_specpulse_gpu_diag():
-    return _build_gpu_vulkan_diagnostics()
+# SpecPulse 2.0 routes (/specpulse & /api/specpulse/*) are now mounted via modular avs/routers/specpulse_routes.py!
 
-@app.get("/specpulse", response_class=HTMLResponse)
-def serve_specpulse_dashboard():
-    """Serves SpecPulse 2.0: Living SVG Hardware Architecture, Spinning Fans, Data Buses & Vulkan VRAM Diagnostics."""
-    return HTMLResponse(content=avs_specpulse_ui.SPECPULSE_V2_HTML)
+@app.get("/api/system/layer_health")
+def api_system_layer_health():
+    """
+    3-Layer Fault Isolation Diagnostic Probe (MYOF & Studio Debugger):
+    Independently verifies AVS Runtime vs. ArVOS Kernel vs. Windshield WMW & Custom Shell.
+    """
+    mods = avs_project_meta.get_module_versions(BASE_DIR)
+    faults = []
 
-@app.get("/api/specpulse/specs")
-def api_specpulse_specs():
-    return avs_hw.get_cached_static_specs()
+    # --- Layer 1: AVS Runtime ---
+    rt_checks = {}
+    rt_issues = []
+    man_p = CODE_DIR / "manifest.json"
+    rt_checks["manifest_exists"] = man_p.is_file()
+    if not rt_checks["manifest_exists"]:
+        rt_issues.append("manifest.json missing")
+    try:
+        with get_db() as _c_lh:
+            _c_lh.execute("SELECT 1").fetchone()
+        rt_checks["sqlite_ok"] = True
+    except Exception as _dbe:
+        rt_checks["sqlite_ok"] = False
+        rt_issues.append(f"SQLite error: {_dbe}")
+    rt_checks["boot_token_ready"] = bool(avs_security.BOOT_SESSION_TOKEN)
+    rt_checks["pymupdf_available"] = fitz is not None
+    rt_checks["spotipy_available"] = spotipy is not None
+    rt_ok = (len(rt_issues) == 0)
+    if not rt_ok:
+        faults.append("runtime")
 
-@app.get("/api/specpulse/telemetry")
-def api_specpulse_telemetry():
-    raw = avs_hw.get_live_telemetry_payload() or {}
-    if not isinstance(raw, dict):
-        return raw
-    out = dict(raw)
-    cpu_d = raw.get("cpu") if isinstance(raw.get("cpu"), dict) else {}
-    ram_d = raw.get("ram") if isinstance(raw.get("ram"), dict) else {}
-    gpu_d = raw.get("gpu") if isinstance(raw.get("gpu"), dict) else {}
-    dsk_d = raw.get("disk") if isinstance(raw.get("disk"), dict) else {}
-    if "cpu_percent" not in out:
-        out["cpu_percent"] = float(cpu_d.get("percent") or cpu_d.get("total_percent") or 0.0)
-    if "per_core_cpu" not in out:
-        out["per_core_cpu"] = list(raw.get("cpu_per_core") or cpu_d.get("per_core") or cpu_d.get("cores") or [])
-    if "ram_percent" not in out:
-        out["ram_percent"] = float(ram_d.get("percent") or 0.0)
-    if "ram_used_gb" not in out:
-        out["ram_used_gb"] = float(ram_d.get("used_gb") or 0.0)
-    if "ram_free_gb" not in out:
-        out["ram_free_gb"] = float(ram_d.get("free_gb") or ram_d.get("available_gb") or 0.0)
-    if "gpu_util_percent" not in out:
-        out["gpu_util_percent"] = float(raw.get("gpu_percent") or gpu_d.get("util_percent") or gpu_d.get("percent") or gpu_d.get("load") or 0.0)
-    if "gpu_vram_used_mb" not in out:
-        out["gpu_vram_used_mb"] = float(raw.get("vram_used_mb") or gpu_d.get("vram_used_mb") or gpu_d.get("dedicated_mb") or 0.0)
-    if "disk_read_mb_s" not in out:
-        out["disk_read_mb_s"] = float(raw.get("disk_read_mbs") or dsk_d.get("read_mb_s") or dsk_d.get("read_mbs") or 0.0)
-    if "disk_write_mb_s" not in out:
-        out["disk_write_mb_s"] = float(raw.get("disk_write_mbs") or dsk_d.get("write_mb_s") or dsk_d.get("write_mbs") or 0.0)
-    return out
+    # --- Layer 2: ArVOS Kernel ---
+    ar_checks = {}
+    ar_issues = []
+    try:
+        _dash_chk = build_arvos_dashboard_for_turn("layer health probe")
+        ar_checks["dashboard_ok"] = bool(_dash_chk and "ArVOS" in _dash_chk)
+        if not ar_checks["dashboard_ok"]:
+            ar_issues.append("ArVOS dashboard returned empty")
+    except Exception as _ke:
+        ar_checks["dashboard_ok"] = False
+        ar_issues.append(f"ArVOS kernel dashboard error: {_ke}")
+    try:
+        _pol_chk = build_turn_policy_engine("layer health probe")
+        ar_checks["policy_profile"] = str(getattr(_pol_chk, "profile", "balanced"))
+        ar_checks["policy_ok"] = True
+    except Exception as _pe:
+        ar_checks["policy_ok"] = False
+        ar_issues.append(f"Policy engine error: {_pe}")
+    try:
+        _rt_pl = _get_plugin_runtime()
+        _rt_pl.sync_if_changed()
+        ar_checks["custom_tools_loaded"] = len(_rt_pl.manifest or {})
+        _pl_errs = [k for k, v in (_rt_pl.manifest or {}).items() if isinstance(v, dict) and v.get("error")]
+        ar_checks["custom_tools_errors"] = _pl_errs
+    except Exception as _ple:
+        ar_checks["custom_tools_loaded"] = 0
+        ar_issues.append(f"Plugin runtime error: {_ple}")
+    try:
+        _inv_lh = avs_model_gallery.scan_installed_media_models(BASE_DIR)
+        ar_checks["media_counts"] = _inv_lh.get("counts", {})
+    except Exception:
+        ar_checks["media_counts"] = {}
+    ar_checks["active_brain"] = str(STATE.get("current_model") or STATE.get("active_api_label") or "standby")
+    ar_checks["strongbox_locked"] = bool(STRONGBOX.is_enabled() and not STRONGBOX.is_unlocked()) if "STRONGBOX" in globals() else False
+    ar_ok = (len(ar_issues) == 0)
+    if not ar_ok:
+        faults.append("arvos")
 
-@app.post("/api/specpulse/benchmark/start")
-def api_specpulse_bench_start():
-    return avs_hw.start_benchmark(temp_dir=TEMP_SESSION_DIR)
+    # --- Layer 3: Windshield WMW & Active Custom Shell ---
+    ws_checks = {}
+    ws_issues = []
+    ui_dir = CODE_DIR / "avs" / "ui"
+    ws_checks["windshield_html_ok"] = UI_HTML_PATH.is_file() and UI_HTML_PATH.stat().st_size > 1024
+    ws_checks["studio_css_ok"] = (ui_dir / "studio.css").is_file()
+    ws_checks["ui_js_count"] = len(list(ui_dir.glob("*.js"))) if ui_dir.is_dir() else 0
+    if not ws_checks["windshield_html_ok"]:
+        ws_issues.append("ui_studio.html missing or empty")
+    if not ws_checks["studio_css_ok"]:
+        ws_issues.append("avs/ui/studio.css missing")
+    try:
+        _tm_lh = _get_theme_manager()
+        ws_checks["themes_loaded"] = len(_tm_lh.themes or {})
+        ws_checks["theme_errors"] = list((_tm_lh.errors or {}).keys())
+    except Exception as _te:
+        ws_checks["themes_loaded"] = 0
+        ws_issues.append(f"Theme manager error: {_te}")
+    sh_info = avs_project_meta.get_active_shell_info(BASE_DIR)
+    ws_checks["active_shell"] = sh_info
+    if sh_info.get("is_custom") and not sh_info.get("entry_exists"):
+        ws_issues.append(f"Custom shell '{sh_info['id']}' entry HTML missing")
+    ws_ok = (len(ws_issues) == 0)
+    if not ws_ok:
+        faults.append("windshield")
 
-@app.get("/api/specpulse/benchmark/status")
-def api_specpulse_bench_status():
-    return avs_hw.get_benchmark_status()
+    # --- Layer 4: SpecPulse 2.0 Hardware Telemetry & Diagnostics ---
+    sp_checks = {}
+    sp_issues = []
+    try:
+        sp_checks["svg_dashboard_ok"] = bool("<svg" in getattr(avs_specpulse_ui, "SPECPULSE_V2_HTML", ""))
+        sp_checks["router_mounted"] = "specpulse" in globals().get("_MOUNTED_ROUTERS", [])
+        _sp_specs = avs_hw.get_cached_static_specs() or {}
+        sp_checks["cpu_detected"] = bool(_sp_specs.get("cpu"))
+        _sp_tele = avs_hw.get_live_telemetry_payload() or {}
+        sp_checks["telemetry_ok"] = isinstance(_sp_tele, dict) and len(_sp_tele) > 0
+        if not sp_checks["svg_dashboard_ok"]:
+            sp_issues.append("SpecPulse SVG dashboard missing")
+        if not sp_checks["telemetry_ok"]:
+            sp_issues.append("SpecPulse telemetry probe returned empty")
+    except Exception as _spe:
+        sp_checks["telemetry_ok"] = False
+        sp_issues.append(f"SpecPulse probe error: {_spe}")
+    sp_ok = (len(sp_issues) == 0)
+    if not sp_ok:
+        faults.append("specpulse")
+
+    return {
+        "ok": len(faults) == 0,
+        "verdict": "ALL_LAYERS_OK" if not faults else ("FAULT_" + "_".join(f.upper() for f in faults)),
+        "fault_layers": faults,
+        "banner": mods["banner"],
+        "module_versions": mods,
+        "layers": {
+            "runtime": {"ok": rt_ok, "version": mods["avs_runtime"], "codename": mods["codename"], "checks": rt_checks, "issues": rt_issues},
+            "arvos": {"ok": ar_ok, "version": mods["arvos"], "checks": ar_checks, "issues": ar_issues},
+            "windshield": {"ok": ws_ok, "version": mods["windshield"], "active_shell": sh_info, "checks": ws_checks, "issues": ws_issues},
+            "specpulse": {"ok": sp_ok, "version": mods["specpulse"], "checks": sp_checks, "issues": sp_issues},
+        },
+    }
+
 
 @app.get("/api/hf/inspect")
 def api_hf_inspect(repo: str = ""):
@@ -12431,6 +12530,8 @@ def parse_chat_attachment(payload: dict):
     ext = Path(filename).suffix.lower()
 
     if ext == ".pdf":
+        if fitz is None:
+            return {"ok": False, "text": "", "error": "PyMuPDF (pymupdf) is not installed."}
         try:
             doc = fitz.open(stream=raw_bytes, filetype="pdf")
             max_pgs = 30 if is_unrestricted_tokens_enabled() else 8
@@ -15312,6 +15413,8 @@ def generate_music_tool(prompt: str, duration_sec: int = 12, lyrics: str = "", m
             except TypeError:
                 music = synth(full_prompt)
             audio_arr = np.squeeze(music["audio"])
+            if getattr(audio_arr, "ndim", 1) == 2 and audio_arr.shape[0] <= 8 and audio_arr.shape[1] > audio_arr.shape[0]:
+                audio_arr = audio_arr.T
             sr = int(music.get("sampling_rate") or 44100)
             if audio_arr.dtype.kind == "f":
                 audio_arr = np.clip(audio_arr, -1.0, 1.0)
@@ -15502,8 +15605,10 @@ def api_download_specialist_model(payload: dict):
     repo_id = (payload.get("repo_id") or "").strip()
     filename = (payload.get("filename") or payload.get("file") or "").strip()
     mtype = (payload.get("type") or "image").strip().lower()
-    if not repo_id:
-        return {"ok": False, "error": "Missing Hugging Face repo_id."}
+    if not repo_id or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo_id) or ".." in repo_id:
+        return {"ok": False, "error": "Invalid Hugging Face repo_id (expected 'owner/repo')."}
+    if filename and (".." in filename or filename.startswith(("/", "\\")) or ":" in filename):
+        return {"ok": False, "error": "Invalid filename path."}
     type_map = {
         "image": IMG_MODEL_DIR,
         "lora": LORA_MODEL_DIR,
@@ -15514,7 +15619,12 @@ def api_download_specialist_model(payload: dict):
     }
     target_root = type_map.get(mtype, IMG_MODEL_DIR)
     is_single_weight = bool(filename and Path(filename).suffix.lower() in (".safetensors", ".ckpt", ".gguf", ".onnx"))
-    local_dir = target_root if (mtype in ("voice", "vision", "lora", "llm") or is_single_weight) else (target_root / repo_id.split("/")[-1])
+    repo_leaf = re.sub(r"[^A-Za-z0-9_.-]", "_", repo_id.split("/")[-1]).strip(".") or "model"
+    local_dir = target_root if (mtype in ("voice", "vision", "lora", "llm") or is_single_weight) else (target_root / repo_leaf)
+    t_res = target_root.resolve()
+    l_res = local_dir.resolve()
+    if l_res != t_res and t_res not in l_res.parents:
+        return {"ok": False, "error": "Blocked target directory escape."}
 
     def _dl_specialist():
         try:
@@ -15586,7 +15696,7 @@ SELF_MANUAL_SECTIONS = avs_manual.MANUAL_SECTIONS_EN
 def index_self_manual_on_boot():
     """Indexes the embedded visual manual + AetherVault_Studio_Manual.pdf into PRIORITY_CACHE['self_manual_text']."""
     sections = [f"### {s['title']}\n{s['body']}" for s in SELF_MANUAL_SECTIONS]
-    if MANUAL_PDF_PATH.exists():
+    if MANUAL_PDF_PATH.exists() and fitz is not None:
         try:
             doc = fitz.open(MANUAL_PDF_PATH)
             pdf_txt = "\n".join([p.get_text("text").strip() for p in doc if p.get_text("text").strip()])
@@ -18456,6 +18566,8 @@ _MOUNTED_ROUTERS = avs_routers.mount_all_routers(app, {
     "resolve_local_model_path": resolve_local_model_path,
     "load_api_vault": load_api_vault,
     "atomic_write_text": _atomic_write_text,
+    "build_gpu_vulkan_diagnostics": _build_gpu_vulkan_diagnostics,
+    "temp_session_dir": TEMP_SESSION_DIR,
 })
 
 
@@ -18473,6 +18585,7 @@ if __name__ == "__main__":
             except Exception:
                 pass
     _has_tty = hasattr(sys.stdout, "isatty") and bool(sys.stdout.isatty())
+    print(f"[BOOT] {avs_project_meta.format_runtime_banner(BASE_DIR)} | http://{SERVER_HOST}:{SERVER_PORT}", flush=True)
     if HEADLESS_MODE:
-        print(f"[RACK OPS] Starting AetherVault Studio v{APP_VERSION} {APP_CODENAME} in Headless Rack Mode on {SERVER_HOST}:{SERVER_PORT}", flush=True)
+        print(f"[RACK OPS] Headless Rack Mode active on {SERVER_HOST}:{SERVER_PORT}", flush=True)
     uvicorn.run(app, host=SERVER_HOST, port=SERVER_PORT, use_colors=_has_tty)

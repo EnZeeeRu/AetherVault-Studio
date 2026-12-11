@@ -27,6 +27,24 @@ from typing import Any, Dict, Optional, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _call_app_route(app, method: str, path: str, *args, **kwargs):
+    """Works with both stdlib stub dict app.routes and real FastAPI list[APIRoute] app.routes."""
+    routes = getattr(app, "routes", None)
+    m_up = method.upper()
+    if isinstance(routes, dict):
+        fn = routes.get((m_up, path))
+        if fn is None:
+            raise KeyError(f"Route {m_up} {path} not found")
+        return fn(*args, **kwargs)
+    for r in (routes or []):
+        r_methods = getattr(r, "methods", None) or set()
+        if getattr(r, "path", None) == path and m_up in {str(x).upper() for x in r_methods}:
+            ep = getattr(r, "endpoint", None)
+            if callable(ep):
+                return ep(*args, **kwargs)
+    raise KeyError(f"FastAPI route {m_up} {path} not found")
+
+
 def _has_real_testclient() -> bool:
     try:
         import fastapi  # noqa: F401
@@ -276,14 +294,14 @@ def _child_runner(repo_str: str, use_real_http: bool) -> None:
         # 6. Mounted modular routers + Proofreader + Drop-in Locales + Ticket zero-leak
         srv.STRONGBOX.cache_unlocked_secret("int_canary", "IntTestStrongboxCanary#910C1")
         e_rec = srv.record_unified_error("integration", "Boom with IntTestStrongboxCanary#910C1 and sk-proj-IntCanaryKey1234567890", code="ERR-10")
-        t_bun = srv.app.routes[("POST", "/api/errors/ticket_bundle")]({"ticket_id": e_rec["ticket_id"], "user_note": "Testing C1"})
+        t_bun = _call_app_route(srv.app, "POST", "/api/errors/ticket_bundle", {"ticket_id": e_rec["ticket_id"], "user_note": "Testing C1"})
         assert t_bun["ok"] and t_bun["support_email"] == "enzeeeru@proton.me"
         assert "IntTestStrongboxCanary#910C1" not in t_bun["bundle_text"] and "IntCanaryKey1234567890" not in t_bun["bundle_text"]
 
-        pr = srv.app.routes[("POST", "/api/lang/proofread")]({"text": "This is teh a apple!!!", "lang": "en"})
+        pr = _call_app_route(srv.app, "POST", "/api/lang/proofread", {"text": "This is teh a apple!!!", "lang": "en"})
         assert pr["ok"] and pr["counts"]["spelling"] >= 1 and pr["counts"]["grammar"] >= 1 and pr["counts"]["style"] >= 1
-        assert srv.app.routes[("GET", "/api/lang/locales")]()["ok"]
-        assert srv.app.routes[("GET", "/api/rpc/contracts")]()["schema_version"] == "1.0.0"
+        assert _call_app_route(srv.app, "GET", "/api/lang/locales")["ok"]
+        assert _call_app_route(srv.app, "GET", "/api/rpc/contracts")["schema_version"] == "1.0.0"
         mode_lbl = "stdlib_asgi_middleware_harness"
 
     # 7. Cross-platform portable_browser/ detection (Windows .exe / macOS .app / Linux .AppImage)

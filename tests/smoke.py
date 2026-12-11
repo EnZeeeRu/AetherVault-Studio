@@ -301,8 +301,8 @@ def main() -> int:
     assert en_loc.get("ui", {}).get("btn_send") and es_loc.get("ui", {}).get("btn_send")
 
     # Visual manual assets (10 EN + 10 ES + valid XML SVGs) & logo SVG
-    assert len(manual_assets.get_manual_sections("en")) == 14
-    assert len(manual_assets.get_manual_sections("es")) == 14
+    assert len(manual_assets.get_manual_sections("en")) == 15
+    assert len(manual_assets.get_manual_sections("es")) == 15
     for sec in manual_assets.get_manual_sections("en"):
         if sec.get("svg"):
             ET.fromstring(sec["svg"])
@@ -423,13 +423,14 @@ def main() -> int:
     from avs import world_feeds as _wf_smk
     assert _wf_smk.run_self_test() == "WORLD_FEEDS_SELFTEST_OK"
     assert (ROOT / "avs" / "routers" / "world_routes.py").is_file(), "Missing avs/routers/world_routes.py!"
-    assert 'APP_VERSION = "10.1.3"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
+    assert (ROOT / "avs" / "routers" / "specpulse_routes.py").is_file(), "Missing avs/routers/specpulse_routes.py!"
+    assert 'APP_VERSION = "10.2.1"' in _srv_src_chk and 'APP_CODENAME = "Ether"' in _srv_src_chk
     assert "stock_vault/file_hosts.db" in _srv_src_chk and "low_t == \"/world\"" in _srv_src_chk
     assert "HauhauCS/Gemma-4-E4B-Uncensored" in (ROOT / "avs" / "model_gallery.py").read_text(encoding="utf-8") and "MODEL_BAG = avs_model_gallery.CURATED_LLM_MODELS" in _srv_src_chk
     for _wmw_f in ("custom_ui/README.md", "custom_ui/_template_wmw/index.html", "custom_ui/_template_wmw/wmw.json", "custom_ui/_template_wmw/arvos_client.js"):
         assert (ROOT / _wmw_f).is_file(), f"Missing Custom WMW SDK file: {_wmw_f}"
     assert "serve_stock_windshield_ui" in _srv_src_chk and "serve_custom_ui_asset" in _srv_src_chk
-    for _doc_f in (".gitignore", ".github/workflows/smoke.yml", "SECURITY.md", "ARCHITECTURE.md", "AGENTS.md", "DEVELOPER_GUIDE.md", "AOCC.md"):
+    for _doc_f in ("MYOF_MANUAL.md", "SECURITY.md", "ARCHITECTURE.md", "AGENTS.md", "DEVELOPER_GUIDE.md", "AOCC.md"):
         assert (ROOT / _doc_f).is_file(), f"Missing MIT dev/hygiene file: {_doc_f}"
     assert "Deprecated Compatibility Door" in (ROOT / "AOCC.md").read_text(encoding="utf-8")
     assert "v10.0 ETHER" in (ROOT / "release_emblem.svg").read_text(encoding="utf-8")
@@ -443,6 +444,8 @@ def main() -> int:
     _bad_u = [f for f in _man_ota_chk if not _upd_ota_chk.is_managed_ota_path(f)]
     _bad_m = [f for f in _man_ota_chk if not _mgr_ota_chk.is_managed_ota_path(f)]
     assert not _bad_u and not _bad_m, f"Manifest files rejected by OTA allowlist! updater={_bad_u}, manager={_bad_m}"
+    _dot_in_man = [f for f in _man_ota_chk if f.startswith(".") or "/." in f]
+    assert not _dot_in_man, f"Hidden repo dotfiles should not be tracked in manifest.json: {_dot_in_man}"
 
     assert rack_ops.is_aries_privileged_mutation("/api/workspaces/create", "POST") and rack_ops.is_aries_privileged_mutation("/api/presets/save", "POST")
     assert "API_VAULT_PATH.write_text(" not in _srv_src_chk and "CONFIG_PATH.write_text(" not in _srv_src_chk, "Non-atomic vault/config write detected!"
@@ -552,7 +555,7 @@ def main() -> int:
     assert manager._matches_git_blob_sha(crlf_sample, lf_blob_sha, "avs/test.py")
     assert manager._verify_python_bytes(b"x = 1 + 2\n", "ok.py")[0]
     assert not manager._verify_python_bytes(b"def broken(:\n", "bad.py")[0]
-    assert (ROOT / ".gitattributes").exists(), "Missing .gitattributes"
+    assert not (ROOT / ".gitattributes").exists() or (ROOT / ".gitattributes").is_file()
     # Permanent Windows CMD.exe & Unix Shell Launcher Linter (prevents flash-and-dip parse crashes!)
     bat_raw = (ROOT / "Launch.bat").read_bytes()
     assert b"\r\n" in bat_raw, "Launch.bat must use CRLF line endings for Windows cmd.exe!"

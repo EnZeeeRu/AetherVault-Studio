@@ -30,7 +30,7 @@ BOOTSTRAP_FILES = {"Launch.bat", "Launch.sh", "manager.py"}
 OTA_TEXT_EXTS = {".py", ".html", ".css", ".js", ".json", ".md", ".svg", ".sh", ".bat", ".txt", ".gitattributes", ".service", ".example", ".conf", ".yaml", ".yml", "dockerfile"}
 OTA_ROOT_FILES = {
     "assistant_server.py", "ui_studio.html", "aethervault_logo.svg", "release_emblem.svg",
-    "AetherVault_Studio_Manual.pdf", "README.md", "DEVELOPER_GUIDE.md", "AOCC.md",
+    "AetherVault_Studio_Manual.pdf", "README.md", "MYOF_MANUAL.md", "DEVELOPER_GUIDE.md", "AOCC.md",
     "manifest.json", "manifest.sig", "requirements.lock.txt", "LICENSE",
     ".gitattributes", ".gitignore", "AGENTS.md", "ARCHITECTURE.md", "SECURITY.md",
     "Launch.bat", "Launch.sh", "manager.py",

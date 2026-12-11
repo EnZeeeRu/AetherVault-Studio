@@ -6,7 +6,7 @@
   function escHtml(s) {
     return (window.AvsDom && typeof window.AvsDom.escHtml === "function")
       ? window.AvsDom.escHtml(s)
-      : String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      : String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   window.populateGroupedModelSelects = function (modelBag, specialistBag) {

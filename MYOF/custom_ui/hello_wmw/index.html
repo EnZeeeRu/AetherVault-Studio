@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hello MYOF — Mini-Runtime & 4-Layer Debugger</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b1020; color: #e5e7eb; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+    header { padding: 10px 16px; background: #111827; border-bottom: 1px solid #1f2937; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    header a { color: #38bdf8; font-size: 0.78rem; text-decoration: none; margin-left: 10px; }
+    .diag-bar { padding: 8px 16px; background: #0f172a; border-bottom: 1px solid #1e293b; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 0.75rem; }
+    .pill { padding: 3px 9px; border-radius: 999px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; }
+    .pill.ok { border-color: #10b981; color: #a7f3d0; background: rgba(16,185,129,0.14); }
+    .pill.bad { border-color: #ef4444; color: #fecaca; background: rgba(239,68,68,0.18); }
+    .pill.warn { border-color: #f59e0b; color: #fde68a; background: rgba(245,158,11,0.16); }
+    .sm-btn { padding: 4px 10px; border-radius: 7px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; font-size: 0.73rem; cursor: pointer; font-weight: 600; }
+    .sm-btn:hover { border-color: #38bdf8; }
+    #diag-detail { display: none; margin: 0 auto; max-width: 840px; width: 100%; padding: 8px 16px; font-family: ui-monospace, Consolas, monospace; font-size: 0.72rem; background: #111827; border-bottom: 1px solid #1f2937; color: #cbd5e1; white-space: pre-wrap; max-height: 240px; overflow-y: auto; }
+    #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; max-width: 840px; width: 100%; margin: 0 auto; }
+    .msg { padding: 10px 14px; border-radius: 12px; line-height: 1.5; white-space: pre-wrap; max-width: 88%; }
+    .msg.user { align-self: flex-end; background: #4f46e5; color: #fff; }
+    .msg.ai { align-self: flex-start; background: #161e31; border: 1px solid #26324d; }
+    form { display: flex; gap: 8px; padding: 12px 16px; background: #111827; border-top: 1px solid #1f2937; max-width: 840px; width: 100%; margin: 0 auto; }
+    input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1020; color: #fff; font-size: 16px; }
+    button[type="submit"] { padding: 10px 16px; border-radius: 10px; border: none; background: #6366f1; color: #fff; font-weight: 700; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>⚡ Hello MYOF</strong>
+      <span id="banner" style="font-size:0.75rem; color:#94a3b8; margin-left:8px;">Probing Runtime · ArVOS · Windshield · SpecPulse...</span>
+    </div>
+    <div>
+      <a href="/specpulse" target="_blank" rel="noopener">📊 Open SpecPulse 2.0 ↗</a>
+      <a href="/windshield">🪟 Stock Windshield →</a>
+    </div>
+  </header>
+
+  <div class="diag-bar">
+    <span class="pill" id="p-runtime">⏳ Runtime</span>
+    <span class="pill" id="p-arvos">⏳ ArVOS</span>
+    <span class="pill" id="p-windshield">⏳ Shell</span>
+    <span class="pill" id="p-specpulse">⏳ SpecPulse</span>
+    <button type="button" class="sm-btn" onclick="probeLayers()">🩺 Re-Probe</button>
+    <button type="button" class="sm-btn" onclick="sendText('@hello MYOF')">🧪 @hello</button>
+    <button type="button" class="sm-btn" onclick="sendText('/specs')">📊 /specs</button>
+    <button type="button" class="sm-btn" onclick="toggleDiagDetail()">📋 Details</button>
+  </div>
+  <pre id="diag-detail"></pre>
+
+  <main id="log">
+    <div class="msg ai">Hello from the self-contained MYOF Mini-Runtime! Zero bloat, works offline out of the box with ArVOS v1.0.0 + SpecPulse v2.0.0 + custom_tools/. Click 📊 Open SpecPulse 2.0 above or try @hello / /specs below.</div>
+  </main>
+
+  <form id="chat-form">
+    <input id="prompt" placeholder="Message ArVOS, @hello, or /specs..." autocomplete="off">
+    <button type="submit">Send</button>
+  </form>
+
+  <script src="/custom_ui/hello_wmw/arvos_client.js"></script>
+  <script>
+    const arvos = new window.ArVOSClient();
+    const log = document.getElementById("log");
+    const bannerEl = document.getElementById("banner");
+    const detailEl = document.getElementById("diag-detail");
+    const inp = document.getElementById("prompt");
+
+    function setPill(id, cls, txt) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = "pill " + cls;
+      el.textContent = txt;
+    }
+
+    function addMsg(cls, text) {
+      const el = document.createElement("div");
+      el.className = "msg " + cls;
+      el.textContent = text;
+      log.appendChild(el);
+      log.scrollTop = log.scrollHeight;
+      return el;
+    }
+
+    function toggleDiagDetail() {
+      detailEl.style.display = (detailEl.style.display === "block") ? "none" : "block";
+    }
+
+    async function probeLayers() {
+      try {
+        const h = await arvos.get("/api/system/layer_health");
+        bannerEl.textContent = h.banner || "MYOF Online";
+        const L = h.layers || {};
+        const rt = L.runtime || {}, ar = L.arvos || {}, ws = L.windshield || {}, sp = L.specpulse || {};
+        setPill("p-runtime", rt.ok ? "ok" : "bad", (rt.ok ? "🟢" : "🔴") + " Runtime " + (rt.version || ""));
+        setPill("p-arvos", ar.ok ? "ok" : "bad", (ar.ok ? "🟢" : "🔴") + " ArVOS v" + (ar.version || "?"));
+        const shName = (ws.active_shell && ws.active_shell.is_custom) ? ws.active_shell.name : ("Windshield v" + (ws.version || "?"));
+        setPill("p-windshield", ws.ok ? "ok" : "warn", (ws.ok ? "🟢" : "🟡") + " " + shName);
+        setPill("p-specpulse", sp.ok ? "ok" : "bad", (sp.ok ? "🟢" : "🔴") + " SpecPulse v" + (sp.version || "?"));
+        detailEl.textContent = JSON.stringify({ verdict: h.verdict, fault_layers: h.fault_layers, layers: h.layers }, null, 2);
+      } catch (err) {
+        bannerEl.textContent = "Runtime Unreachable";
+        setPill("p-runtime", "bad", "🔴 Runtime Offline");
+        setPill("p-arvos", "warn", "⚪ ArVOS Unknown");
+        setPill("p-windshield", "warn", "⚪ Shell Unknown");
+        setPill("p-specpulse", "warn", "⚪ SpecPulse Unknown");
+        detailEl.textContent = "FAULT ISOLATION: Runtime server did not respond.\n" + err;
+        detailEl.style.display = "block";
+      }
+    }
+
+    async function sendText(text) {
+      addMsg("user", text);
+      const replyEl = addMsg("ai", "...");
+      let full = "";
+      try {
+        await arvos.streamChat({ message: text, session_id: "session_main" }, (evt) => {
+          if (evt.token) { full += evt.token; replyEl.textContent = full; log.scrollTop = log.scrollHeight; }
+          else if (evt.reply && !full) { full = evt.reply; replyEl.textContent = full; }
+          else if (evt.error) { replyEl.textContent = "Error: " + evt.error; }
+        });
+      } catch (err) {
+        replyEl.textContent = "Connection Error: " + err;
+      }
+    }
+
+    document.getElementById("chat-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      await sendText(text);
+    });
+
+    probeLayers();
+  </script>
+</body>
+</html>

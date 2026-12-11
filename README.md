@@ -1,21 +1,21 @@
 <div align="center">
   <img src="aethervault_logo.svg" alt="AetherVault Studio Logo" width="126" />&nbsp;&nbsp;<img src="release_emblem.svg" alt="v10.0.0 Ether Release Emblem" width="126" />
 
-  <h1>AetherVault Studio v10.1.3 — Ether (AVS · ArVOS · Windshield)</h1>
+  <h1>AetherVault Studio v10.2.1 — Ether (AVS · ArVOS · Windshield · SpecPulse)</h1>
   <p><strong>100% Portable, Zero-Footprint Local AI, Vault Cloud &amp; DLNA Media Server, PC Workbench &amp; Hardware Telemetry Workstation</strong></p>
 
   <p>
     <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
-      <img src="https://img.shields.io/badge/Release-v10.1.3%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.1.3 Ether" />
+      <img src="https://img.shields.io/badge/Release-v10.2.1%20Ether-38bdf8?style=for-the-badge&logo=github" alt="Release v10.2.1 Ether" />
     </a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-38bdf8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=for-the-badge" alt="Windows | macOS | Linux" />
     <img src="https://img.shields.io/badge/Code%20License-MIT-10b981?style=for-the-badge" alt="MIT License" />
-    <img src="https://img.shields.io/badge/Assets%20%26%20Docs-CC%20BY%204.0-f59e0b?style=for-the-badge" alt="CC BY 4.0" />
+    <img src="https://img.shields.io/badge/Assets%20%26%20Docs-CC%20BY--NC%204.0-f59e0b?style=for-the-badge" alt="CC BY-NC 4.0" />
   </p>
 
   <p>
-    <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases">
+    <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases/tag/Bootstrapper">
       <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Bootstrapper%20(3--File%20Launcher)-7c3aed?style=for-the-badge" alt="Download Bootstrapper" />
     </a>
     &nbsp;
@@ -30,12 +30,20 @@
     <a href="DEVELOPER_GUIDE.md">
       <img src="https://img.shields.io/badge/%F0%9F%A7%A9%20Plugin%20Dev%20Guide-ec4899?style=for-the-badge" alt="Plugin Developer Guide" />
     </a>
+    &nbsp;
+    <a href="https://github.com/EnZeeeRu/AetherVault-Studio/releases/tag/MYOF">
+      <img src="https://img.shields.io/badge/%F0%9F%9B%A0%EF%B8%8F%20Download%20MYOF%20Starter%20(Mini--Runtime)-f59e0b?style=for-the-badge" alt="Download MYOF Mini-Runtime Starter" />
+    </a>
   </p>
 
   <p>
     <a href="#features">Features</a>
     &nbsp;•&nbsp;
     <a href="#architecture">Modular Architecture</a>
+    &nbsp;•&nbsp;
+    <a href="MYOF/README.md">MYOF Fork Kit</a>
+    &nbsp;•&nbsp;
+    <a href="MYOF_MANUAL.md">MYOF Manual</a>
     &nbsp;•&nbsp;
     <a href="DEVELOPER_GUIDE.md">Plugin Dev Guide</a>
     &nbsp;•&nbsp;
@@ -57,28 +65,28 @@
 
 ---
 
-## ✨ What's New in `v10.1.1 — Ether` (`AVS · ArVOS · Windshield`)
+## ✨ What's New in `v10.2.1 — Ether` (`AVS v10.2.1` · `ArVOS v1.0.0` · `Windshield v1.0.0` · `SpecPulse v2.0.0`)
 
-AetherVault Studio `v10.1.1 — Ether` formalizes a clean, fork-ready three-layer stack under the **MIT License**:
+AetherVault Studio `v10.2.1 — Ether` formalizes a clean, **4-module independent architecture** under a crystal-clear split license (**MIT** for all source code; **CC BY-NC 4.0** for personal brand artwork & manuals):
 
-* **AVS (Main Board):** Portable 3-file bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`), SQLite WAL vaults, AES-256-GCM Strongbox, 9 modular FastAPI routers, and SillyTavern-style default-browser launch with prominent Phone/LAN Wi-Fi access.
-* **ArVOS (Main Stage — `avs/kernel.py`, `avs/policy.py`):** A ~250-token post-prefix KV-safe OS Dashboard, 7 shallow driver branches (`files`, `cloud`, `search`, `memory`, `manager`, `media`, `system`), on-demand `toolbox.help(branch)`, 1-line surgical self-repair hints, cascading Master Presets, and deterministic boundary enforcement (secret denylist, canonical path jail, SSRF guard, and $S_1 \circ S_2$ compositional exfiltration taint tracking).
-* **Windshield (WMW Visualizer — `ui_studio.html`, `avs/ui/*`):** Browser glass cockpit featuring **Explorer 2.0** (11 file hosting providers + 2-way S3/WebDAV mounts + Strongbox-sealed `file_hosts.db`), **World Pulse** (0%-idle-CPU 2D Leaflet + optional 3D Globe public OSINT map + Telegram `/world`), isolated Telegram vs. Web Chat sessions, and an opt-in **Bug Reporter** (`AVS-TKT-*` -> `enzeeeru@proton.me` / GitHub Issue / zero-secret Cloudflare Worker).
-* **Dual-Model Local Pairing:** Tuned out of the box for **NVIDIA Nemotron-3.5-Bolt-E4B** (Tools & Scripts winner, `temp 1.0 / top_p 0.95`) + **Google Gemma 4 E4B / Uncensored** (General Chat & Roleplay), switching cleanly via RAM Warm Standby on 8 GB GPUs.
-* **60-Second MIT Fork & Custom WMW SDK:** Edit **`avs/project_meta.py`** once to re-point your repo, email, and active frontend (`UI_SHELL`), copy **`custom_ui/_template_wmw/`** (`arvos_client.js`) to build your own Windshield without merge conflicts, or register custom branches via `avs.kernel.register_branch()`.
+* **AVS Runtime (`v10.2.1` — Portable Engine Board):** Permanent 3-file bootstrapper (`Launch.bat`, `Launch.sh`, `manager.py`), dotfile-free `manifest.json` web-upload parity, SQLite WAL vaults, AES-256-GCM Strongbox (with pure-Python ISO/IEC 18004 QR fallback), **10 modular FastAPI routers**, and live **4-layer fault isolation** (`GET /api/system/layer_health`).
+* **ArVOS (`v1.0.0` — Agent Kernel & Policy Stage):** ~250-token post-prefix KV-safe OS Dashboard, 7 shallow driver branches (`files`, `cloud`, `search`, `memory`, `manager`, `media`, `system`), on-demand `toolbox.help()`, **Hugging Face Everything Box** (`27` curated LLMs across 6 open-source ecosystems + single-file `.safetensors` / LoRAs + 7 local Music/Audio engines), cascading Master Presets, and deterministic policy/taint enforcement ($S_1 \circ S_2$).
+* **Windshield (`v1.0.0` — Official WMW Browser Cockpit):** Zero-clip **scrollable UEFI / Game HUD (`‹` / `›`)**, Gemini-style collapsible right sidebar (`Ctrl+\`), **Dynamic Theme Engine 2.0** (12 stock skins + Window Shapes + OWASP-sanitized SVG backdrops), streamlined **Ether** welcome stage + 3-button footer + **⋯ Tools** menu, `Ctrl+K` Command Palette, Explorer 2.0 (11 file hosts + S3/WebDAV), World Pulse OSINT map, and mobile iOS/Android touch polish.
+* **SpecPulse (`v2.0.0` — Modular & Standalone Hardware Monitor):** Now unburied into its own 10th modular router (`avs/routers/specpulse_routes.py`) and runnable **100% standalone** with zero LLM or FastAPI runtime via `python -m avs.specpulse_ui --port 8090 --open`.
+* **🛠️ MYOF ("Make Your Own Fork" — [`MYOF/`](MYOF/README.md) & [`MYOF_MANUAL.md`](MYOF_MANUAL.md)):** Browse the unpacked **22-file self-contained Mini-Runtime Starter** (`myof_manager.py`, `myof_runtime.py`, bundled `ArVOS v1.0.0`, `SpecPulse v2.0.0`, and `Hello WMW` 4-layer canary debugger) right inside **`MYOF/`** — works offline out of the box with zero pip packages and supports 1-command `--hydrate-avs` whenever you want the full cockpit.
 
-### 🧭 Developer & Agent Documentation Map
+### 🧭 Developer, Forking & Agent Documentation Map
 
-| Document | Purpose |
+| Document / Folder | Purpose |
 | :--- | :--- |
-| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | 3-layer **AVS · ArVOS · Windshield** system map, 9 FastAPI routers, and dual-model spec |
+| **[`MYOF/`](MYOF/README.md)** | **Self-Contained MYOF Mini-Runtime Starter (`v2.0.0`)** — browse the 22-file standalone fork starter (`myof_manager.py`, `myof_runtime.py`, `ArVOS`, `SpecPulse`, `Hello WMW` 4-layer debugger) |
+| **[`MYOF_MANUAL.md`](MYOF_MANUAL.md)** | **Make Your Own Fork Manual** — all 6 exposed wires, Basic Bootstrapper Guide, embedded Hello World snippets & 4-layer debugging playbook |
+| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | 4-module **AVS · ArVOS · Windshield · SpecPulse** system map, 10 FastAPI routers, 82 RPCs & dual-model spec |
 | **[`AGENTS.md`](AGENTS.md)** | Operating contract for AI coding agents & local LLMs working on this repo |
 | **[`AOCC.md`](AOCC.md)** | *Any Owl Can Code* — native ArVOS plugin SDK, Custom WMW guide, GitHub fork/CI recipes & Deprecated Door appendix |
 | **[`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md)** | Deep technical reference for Python/Polyglot tools, hooks, themes, modes & RPC contracts |
 | **[`SECURITY.md`](SECURITY.md)** | Explicit threat model, deterministic boundaries, VM/container scope & vulnerability reporting |
-| **[`avs/project_meta.py`](avs/project_meta.py)** | 1-file fork identity (`GITHUB_REPO`, `SUPPORT_EMAIL`, `UI_SHELL`, `BUG_REPORT_RELAY_URL`, `OTA_SIGNING_PUBKEY_B64`) |
-
-
+| **[`avs/project_meta.py`](avs/project_meta.py)** | 1-file fork identity & independent module versions (`AVS_RUNTIME_VERSION`, `ARVOS_VERSION`, `WINDSHIELD_VERSION`, `SPECPULSE_VERSION`, `UI_SHELL`, `GITHUB_REPO`, `UPSTREAM_RUNTIME_REPO`) |
 ---
 
 <a id="features"></a>
@@ -154,13 +162,14 @@ Built directly into AetherVault Studio as a **zero-overhead on-demand overlay** 
 * **Living Vector Hardware Rig (`avs/specpulse_ui.py`):** Interactive PCB architecture with realistic SVG hardware — metallic CPU package with dynamic spinning cooler fan, dual counter-spinning axial GPU card with live GDDR VRAM bar, DDR RAM DIMMs, M.2 NVMe stick with activity LED, and animated CPU-to-component data buses (`PCIe x16`, `DDR`, `NVMe`, `GGUF`). Click any component to inspect specs.
 * **Live Vulkan vs. System RAM Diagnostics &amp; 3-Tier VRAM Guard (`avs/vram_guard.py`):** Automatically probes `ggml-vulkan.dll`, sets `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1` on Windows AMD GPUs, defaults **🚀 VRAM-First (`use_mmap=False`)**, steps down partial GPU layers safely on tight 8 GB cards, and offers 1-click **❄️ Unload VRAM** (`llama.close()`) + **📋 Copy Vulkan Fix**.
 * **True 64-Bit GPU VRAM Reader &amp; Benchmark Reactor:** Reads `HardwareInformation.qwMemorySize` from Windows Registry (bypassing the 4 GB WMI cap) and benchmarks Single-Core, Multi-Core, RAM bandwidth, and 128 MB storage R/W inside `.temp_cache`.
+* **Modular Router &amp; Standalone Mode (`SpecPulse v2.0.0`):** Mounted cleanly via `avs/routers/specpulse_routes.py` and runnable completely standalone with zero LLM or FastAPI dependencies via `python -m avs.specpulse_ui --port 8090 --open`.
 
 ---
 
 <a id="quick-start"></a>
 ## 🚀 Quick Start (Windows, macOS &amp; Linux / Unix)
 
-1. Download **`AetherVault_v9.1.0_Compass_Gold_3File_Bootstrapper.zip`** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [Releases Page](https://github.com/EnZeeeRu/AetherVault-Studio/releases) — or grab the full repo archive.
+1. Download the **3-File Bootstrapper** (`Launch.bat`, `Launch.sh`, `manager.py`) from the [**Bootstrapper Release**](https://github.com/EnZeeeRu/AetherVault-Studio/releases/tag/Bootstrapper) — it automatically self-updates and hydrates the latest `main` runtime on launch (or grab the self-contained [**MYOF Mini-Runtime Starter**](https://github.com/EnZeeeRu/AetherVault-Studio/releases/tag/MYOF) / browse [`MYOF/`](MYOF/README.md) to build your own fork).
 2. Extract into any portable folder.
 3. Launch using the command for your operating system:
 
@@ -218,6 +227,25 @@ Want a brand-new AI tool, a custom theme from the 90s/2000s/2010s, or a lifecycl
 
 <a id="changelog"></a>
 ## 📜 Changelog
+
+### ✨ `v10.2.1 — Ether` (Modular `SpecPulse v2.0.0` Router & Standalone Mode, 4-Layer Fault Isolation & Self-Contained MYOF Mini-Runtime)
+* **📊 First-Class Modular `SpecPulse v2.0.0` (`avs/routers/specpulse_routes.py`, `avs/specpulse_ui.py`):** Unburied SpecPulse from hardcoded routes in `assistant_server.py` into a mountable 10th modular router, added a 100% stdlib standalone server (`python -m avs.specpulse_ui --port 8090 --open`), and added `SpecPulse v2.0.0` to independent module versions, boot banners, and 4-layer `GET /api/system/layer_health` (`runtime · arvos · windshield · specpulse`).
+* **🚀 Self-Contained MYOF Mini-Runtime Starter (`MYOF_MiniRuntime_Starter_v2.0.0.zip`):** Replaced the empty-shell example with its own clean `myof_manager.py` + `myof_runtime.py` + bundled `ArVOS v1.0.0` + `SpecPulse v2.0.0` + `Hello WMW` 4-layer debugger — works offline out of the box (even with zero pip packages via stdlib HTTP fallback!) and can optionally hydrate full AVS/Windshield via `--hydrate-avs`.
+
+### ✨ `v10.2.0 — Ether` (Independent Module Versions: `ArVOS v1.0.0` · `Windshield v1.0.0`, `MYOF_MANUAL.md` & Hello-World Fork Kit)
+* **🔢 Independent Module Versioning (`avs/project_meta.py`, `avs/kernel.py`, `manifest.json`, `/status`):** Separated module versions cleanly inside **AVS Runtime `v10.2.0`** — **`ArVOS v1.0.0`** (Agent OS Kernel) and **`Windshield v1.0.0`** (WMW UI Shell) now version independently and surface in `/status` (`module_versions`) and the studio HUD footer.
+* **🛠️ MYOF (Make Your Own Fork) Exposed-Wires Manual & Minimal Hello-World Release (`MYOF_MANUAL.md`, `manager.py`):** Added `MYOF_MANUAL.md` documenting every exposed wire (`avs/project_meta.py`, `custom_ui/`, `arvos_client.js`, `custom_tools/`, `kernel.register_branch()`, `/v1`, `/mcp`), added fork-preserving runtime hydration (`UPSTREAM_RUNTIME_REPO` + `hydrate_myof_from_runtime_zip`) to `manager.py`, and shipped the standalone 10-file **`MYOF_HelloWorld_Example_v1.0.0.zip`** release asset alongside the 3-File Bootstrapper and Example AVS Runtime ZIP.
+* **📜 Clear Dual Licensing (`LICENSE`, `MYOF_MANUAL.md`):** Kept all source code strictly under the **MIT License** (*"AS IS"*, no warranty/liability) and brand artwork + manuals under **CC BY-NC 4.0**.
+
+### ✨ `v10.1.5 — Ether` (Streamlined Self-Explanatory UX & Dotfile-Free GitHub OTA Sync)
+* **✨ Ether Welcome Stage & 3-Step Quick Start (`avs/ui/composer.js`):** Replaced the legacy Lamppost welcome card with an **AetherVault Studio · Ether** onboarding stage featuring a **1 → 2 → 3 Quick Start** bar and 4 clickable 1-click starter prompts (*Check My PC Specs*, *Search Today's News*, *Generate an Image*, *Compose a Lo-Fi Track*).
+* **🧭 Streamlined Navigation & Plain-English Settings (`ui_studio.html`, `avs/ui/studio.css`, `avs/ui/v10_ux.js`):** Collapsed the 8-button left footer into **3 clear buttons** (**⚙️ Settings**, **📊 SpecPulse**, **⋯ Tools** popover) + Safe Shut Down; de-cluttered the right sidebar by tucking raw repo/file inputs into a collapsible manual drawer beneath a prominent **🤗 Open Hugging Face Everything Box →** button; regrouped Settings into **Everyday Setup**, **Keys & Backups**, and **Power Tools**; and replaced internal jargon (`Perch`, `Ruffle`, `Talons`, `Roost`, `Anti-Ouroboros`) with clear plain-English titles.
+* **🔄 Dotfile-Free `manifest.json` Web-Upload Parity (`manifest.json`, `tests/smoke.py`):** Stopped tracking GitHub-only hidden dotfiles (`.gitignore`, `.gitattributes`, `.github/workflows/smoke.yml`) in `manifest.json` so GitHub web drag-and-drop uploads stay 100% hash-consistent with zero missing-file ghost OTA diffs.
+
+### ✨ `v10.1.4 — Ether` (Zero-Clip Scrollable Upper HUD Rail `< / >`, Mobile Z-Index & iOS Polish, Pure-Python QR & Hardening)
+* **🎮 Zero-Clip Scrollable Upper HUD Rail (`ui_studio.html`, `avs/ui/studio.css`, `avs/ui/v10_ux.js`):** Replaced the fixed center HUD group with a flex-safe `#hud-scroll-track` flanked by **`‹` / `›` step scroll buttons** (plus touch swipe & mouse-wheel horizontal scrolling) so every HUD control stays reachable on both PC and phone with zero clipping.
+* **📱 Mobile Layering, Shortcuts & iOS Safari Polish (`avs/ui/studio.css`, `ui_studio.html`, `avs/ui/v10_ux.js`):** Fixed the mobile right drawer stacking above `#mobile-overlay` (`z-index: 55`), dropped `#avs-mobile-bottom-nav` to `z-index: 42` (below drawers/modals), resolved the `Ctrl+K` collision (Command Palette on `Ctrl+K`, New Chat on `Ctrl+Shift+O`, fixed `startNewChat()` target, `Escape` closes palette first), added phone touch-only `Enter` newlines, `16px` mobile inputs (zero iOS auto-zoom), and `100dvh` viewport heights.
+* **🛡️ Offline Resilience, Real-FastAPI Test Parity & Security (`avs/strongbox.py`, `assistant_server.py`, `avs/routers/*.py`, `tests/`):** Added a 100% stdlib ISO/IEC 18004 pure-Python QR SVG fallback when `reportlab` is absent, guarded optional `fitz`/`spotipy`/`fastapi` router imports cleanly, fixed real-FastAPI `APIRoute` list handling in upgrade/integration tests, added path-traversal validation + startup `models/loras` mkdir on `/download_specialist_model`, fixed stereo WAV channel ordering in `generate_music_tool()`, and patched single-quote escaping in JS fallbacks.
 
 ### ✨ `v10.1.3 — Ether` (Hugging Face Everything Box: Multi-Ecosystem LLMs, Universal Image/LoRA Engine & Suno-Class Local Music)
 * **🤗 Hugging Face Everything Box & Ecosystem Catalog (`avs/model_gallery.py`, `avs/ui/v10_hf_gallery.js`):** Expanded curated LLMs to **27 models across 6 ecosystems** (NVIDIA Nemotron 3.5 Bolt E2B/E4B & Lightning 30B-A3B, Google Gemma 4 E2B/E4B/12B/26B-A4B/31B QAT + Uncensored, Alibaba Qwen 3.5 & Coder, DeepSeek R1/Coder, Mistral/Devstral/Small-4, Meta Llama & Community RP) plus live Hugging Face Hub search (`/api/hf/search`, `/api/hf/gallery`, `/api/hf/inspect`) across GGUFs, Diffusers, single-file `.safetensors` checkpoints, LoRAs, and Music/Audio.

@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from fastapi import Body
+try:
+    from fastapi import Body
+except ImportError:  # pragma: no cover
+    def Body(default=None, **_kw):  # type: ignore[misc]
+        return default
 
 from avs import vram_guard as avs_vram_guard
 from avs.routers import make_router

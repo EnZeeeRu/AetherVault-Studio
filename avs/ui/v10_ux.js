@@ -170,7 +170,7 @@
     { id: "v_cloud", label: "☁️ Switch to Explorer 2.0 & File Hosts", keys: "cloud explorer files drop", run: function () { if (window.switchMainView) window.switchMainView("cloud"); } },
     { id: "v_world", label: "🌍 Switch to World Pulse OSINT Map", keys: "world map osint globe quakes", run: function () { if (window.switchMainView) window.switchMainView("world"); } },
     { id: "v_tg", label: "✈️ Switch to Telegram Hub", keys: "telegram bot phone", run: function () { if (window.switchMainView) window.switchMainView("telegram"); } },
-    { id: "act_new", label: "✨ New Chat Session", keys: "new chat session clear", run: function () { if (window.createNewSession) window.createNewSession(); } },
+    { id: "act_new", label: "✨ New Chat Session (Ctrl+Shift+O)", keys: "new chat session clear", run: function () { if (typeof window.startNewChat === "function") window.startNewChat(); } },
     { id: "act_split", label: "⚖️ Split-Chat Side-by-Side Compare", keys: "split diff compare", run: function () { if (window.openSplitChatModal) window.openSplitChatModal(); } },
     { id: "act_xray", label: "🩻 Toggle Live X-Ray Inspector", keys: "xray debug prompt arvos", run: function () { if (window.toggleXrayDrawer) window.toggleXrayDrawer(); } },
     { id: "act_theme", label: "🎨 Open Theme Studio & Window Shapes", keys: "theme studio svg 90s vaporwave aero", run: function () { if (window.openStudioModal) window.openStudioModal("tab-theme"); } },
@@ -300,9 +300,61 @@
     }
   });
 
+
+  /* -------------------------------------------------------------------------
+   * 8. Zero-Clip Scrollable Upper HUD Rail (< / > buttons + Wheel + Touch)
+   * ------------------------------------------------------------------------- */
+  window.scrollUpperHudRail = function (direction) {
+    const track = byId("hud-scroll-track");
+    if (!track) return;
+    const step = Math.max(160, Math.round(track.clientWidth * 0.55));
+    track.scrollBy({ left: direction < 0 ? -step : step, behavior: "smooth" });
+  };
+
+  window.updateUpperHudScrollButtons = function () {
+    const track = byId("hud-scroll-track");
+    const btnL = byId("hud-scroll-left-btn");
+    const btnR = byId("hud-scroll-right-btn");
+    if (!track || !btnL || !btnR) return;
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    const hasOverflow = maxScroll > 4;
+    btnL.style.display = hasOverflow ? "inline-flex" : "none";
+    btnR.style.display = hasOverflow ? "inline-flex" : "none";
+    if (hasOverflow) {
+      const atStart = track.scrollLeft <= 2;
+      const atEnd = track.scrollLeft >= (maxScroll - 2);
+      btnL.disabled = atStart;
+      btnR.disabled = atEnd;
+      btnL.classList.toggle("hud-scroll-dim", atStart);
+      btnR.classList.toggle("hud-scroll-dim", atEnd);
+    }
+  };
+
+  function initUpperHudRail() {
+    const track = byId("hud-scroll-track");
+    if (!track) return;
+    track.addEventListener("scroll", window.updateUpperHudScrollButtons, { passive: true });
+    track.addEventListener("wheel", function (ev) {
+      if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && track.scrollWidth > track.clientWidth + 4) {
+        ev.preventDefault();
+        track.scrollLeft += ev.deltaY;
+      }
+    }, { passive: false });
+    window.addEventListener("resize", window.updateUpperHudScrollButtons, { passive: true });
+    if (typeof ResizeObserver !== "undefined") {
+      try {
+        const ro = new ResizeObserver(window.updateUpperHudScrollButtons);
+        ro.observe(track);
+      } catch (_) {}
+    }
+    setTimeout(window.updateUpperHudScrollButtons, 120);
+    setTimeout(window.updateUpperHudScrollButtons, 900);
+  }
+
   window.addEventListener("DOMContentLoaded", function () {
     initJumpToBottom();
     initMobileBottomNav();
+    initUpperHudRail();
     setTimeout(function () { window.applyThemeEngine20(); }, 250);
   });
 
@@ -315,4 +367,21 @@
     if (cEl && cpuPct != null && !isNaN(Number(cpuPct))) cEl.textContent = "CPU " + Math.round(Number(cpuPct)) + "%";
     if (gEl && gpuPct != null && !isNaN(Number(gpuPct))) gEl.textContent = "GPU " + Math.round(Number(gpuPct)) + "%";
   };
+
+  window.toggleSidebarToolsPopover = function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const pop = byId("avs-sidebar-tools-popover");
+    if (!pop) return;
+    const isOpen = pop.classList.contains("open");
+    pop.classList.toggle("open", !isOpen);
+  };
+
+  document.addEventListener("click", function (ev) {
+    const pop = byId("avs-sidebar-tools-popover");
+    if (!pop || !pop.classList.contains("open")) return;
+    const btn = byId("avs-sidebar-tools-btn");
+    if (!pop.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
+      pop.classList.remove("open");
+    }
+  });
 })();

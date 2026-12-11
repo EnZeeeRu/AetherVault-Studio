@@ -1,11 +1,11 @@
 """
-avs/project_meta.py — Single-File Project & Fork Identity (ArVOS / AetherVault Studio).
+avs/project_meta.py — Single-File Project, Module Versions & Fork Identity (AVS / ArVOS / Windshield).
 100% Python Standard Library.
 
-FORKING UNDER THE MIT LICENSE:
-  Edit the constants below ONCE to re-point support emails, GitHub source-repo OTA
-  hydration, GitHub Issue links, optional bug-report intake relays, and optional
-  Ed25519 OTA signing keys for your own project or fork.
+FORKING UNDER THE MIT LICENSE (MYOF — Make Your Own Fork):
+  Edit the constants below ONCE to rebrand your fork, set your custom UI shell,
+  re-point support emails / GitHub links, and optionally keep pulling the upstream
+  AVS Runtime from EnZeeeRu/AetherVault-Studio while preserving your own files.
 
 Security invariant:
   These values live in hashed source code (never mutable workspace_config.json) so a
@@ -14,8 +14,10 @@ Security invariant:
 """
 from __future__ import annotations
 
+import json
 import os
-from typing import Dict
+from pathlib import Path
+from typing import Any, Dict, Optional
 
 # --- Brand & Product Trio ---
 PROJECT_NAME = "AetherVault Studio"
@@ -24,29 +26,37 @@ OS_NAME = "ArVOS"
 OS_FULL_NAME = "ArVOS (AetherVault OS)"
 UI_NAME = "Windshield"
 UI_FULL_NAME = "Windshield (WMW Visualizer — Where's My Windshield)"
+
+# --- Independent Module Version Numbers (within AVS Runtime) ---
+AVS_RUNTIME_VERSION = "10.2.1"
+AVS_RUNTIME_CODENAME = "Ether"
+ARVOS_VERSION = "1.0.0"
+WINDSHIELD_VERSION = "1.0.0"
+SPECPULSE_VERSION = "2.0.0"
+
 # Active frontend shell served at `/`. Default is `"windshield"` (`ui_studio.html`).
-# Set to a folder name inside `custom_ui/` (e.g. `"my_wmw"`) to serve your own WMW!
+# Set to a folder name inside `custom_ui/` (e.g. `"hello_wmw"`) to serve your own WMW!
 UI_SHELL = "windshield"
 MAINTAINER_HANDLE = "EnZeeeRu"
-LICENSE_NAME = "MIT"
+LICENSE_NAME = "MIT (Code) / CC BY-NC 4.0 (Brand Artwork & Manuals)"
 
-# --- Live Source Code Repo & Support Dispatch (edit here when forking!) ---
+# --- Live Source Code Repo, Upstream Runtime & Support Dispatch (edit here when forking!) ---
 GITHUB_REPO = "EnZeeeRu/AetherVault-Studio"
+UPSTREAM_RUNTIME_REPO = "EnZeeeRu/AetherVault-Studio"
 SUPPORT_EMAIL = "enzeeeru@proton.me"
 
-# Optional write-only HTTPS intake relay (e.g. deploy/bug_report_worker.js on Cloudflare Workers)
-# that forwards explicitly user-submitted, secret-scrubbed bug reports to SUPPORT_EMAIL
-# with ZERO credentials embedded in the public repository.
 BUG_REPORT_RELAY_URL = ""
-
-# Optional base64-encoded 32-byte raw Ed25519 public key for verifying `manifest.sig`
-# during GitHub OTA updates (PEP 458 / TUF style supply-chain verification).
 OTA_SIGNING_PUBKEY_B64 = ""
 
 
 def get_github_repo() -> str:
     env_slug = str(os.environ.get("AVS_GITHUB_REPO") or "").strip().strip("/")
     return env_slug or GITHUB_REPO
+
+
+def get_upstream_runtime_repo() -> str:
+    env_slug = str(os.environ.get("AVS_UPSTREAM_RUNTIME_REPO") or "").strip().strip("/")
+    return env_slug or UPSTREAM_RUNTIME_REPO or GITHUB_REPO
 
 
 def get_support_email() -> str:
@@ -76,16 +86,89 @@ def get_github_issues_url() -> str:
     return f"https://github.com/{slug}/issues/new"
 
 
-def get_public_project_meta() -> Dict[str, str]:
+def get_active_shell_info(base_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """Reads active UI shell metadata (stock Windshield or custom_ui/<UI_SHELL>/wmw.json)."""
+    shell_id = get_ui_shell()
+    root = Path(base_dir).resolve() if base_dir is not None else Path(__file__).resolve().parent.parent
+    if shell_id == "windshield":
+        return {
+            "id": "windshield",
+            "name": UI_NAME,
+            "version": WINDSHIELD_VERSION,
+            "is_custom": False,
+            "manifest_ok": True,
+            "entry_exists": (root / "ui_studio.html").is_file(),
+        }
+    shell_dir = root / "custom_ui" / shell_id
+    wmw_path = shell_dir / "wmw.json"
+    info: Dict[str, Any] = {
+        "id": shell_id,
+        "name": UI_NAME if UI_NAME != "Windshield" else shell_id,
+        "version": "1.0.0",
+        "is_custom": True,
+        "manifest_ok": False,
+        "entry_exists": (shell_dir / "index.html").is_file(),
+    }
+    if wmw_path.is_file():
+        try:
+            obj = json.loads(wmw_path.read_text(encoding="utf-8"))
+            if isinstance(obj, dict):
+                info["name"] = str(obj.get("name") or info["name"]).strip()[:64]
+                info["version"] = str(obj.get("version") or "1.0.0").strip()[:24]
+                entry = str(obj.get("entry") or "index.html").strip().lstrip("/\\")
+                info["entry_exists"] = (shell_dir / entry).is_file()
+                info["manifest_ok"] = True
+        except Exception:
+            info["manifest_ok"] = False
+    return info
+
+
+def format_runtime_banner(base_dir: Optional[Path] = None) -> str:
+    """Formats a crisp single-line multi-module runtime banner for boot logs, CLI & forks."""
+    sh = get_active_shell_info(base_dir)
+    if sh["is_custom"]:
+        ui_part = f"Shell: {sh['name']} v{sh['version']} (Windshield v{WINDSHIELD_VERSION} standby)"
+    else:
+        ui_part = f"UI: {UI_NAME} v{WINDSHIELD_VERSION}"
+    return f"{PROJECT_NAME} | AVS Runtime v{AVS_RUNTIME_VERSION} ({AVS_RUNTIME_CODENAME}) | {OS_NAME} v{ARVOS_VERSION} | {ui_part} | SpecPulse v{SPECPULSE_VERSION}"
+
+
+def get_module_versions(base_dir: Optional[Path] = None) -> Dict[str, Any]:
+    sh = get_active_shell_info(base_dir)
+    return {
+        "project_name": PROJECT_NAME,
+        "avs_runtime": AVS_RUNTIME_VERSION,
+        "codename": AVS_RUNTIME_CODENAME,
+        "arvos": ARVOS_VERSION,
+        "windshield": WINDSHIELD_VERSION,
+        "specpulse": SPECPULSE_VERSION,
+        "active_shell_id": sh["id"],
+        "active_shell_name": sh["name"],
+        "active_shell_version": sh["version"],
+        "is_custom_shell": sh["is_custom"],
+        "banner": format_runtime_banner(base_dir),
+    }
+
+
+def get_public_project_meta(base_dir: Optional[Path] = None) -> Dict[str, str]:
+    sh = get_active_shell_info(base_dir)
     return {
         "project_name": PROJECT_NAME,
         "project_short": PROJECT_SHORT,
         "os_name": OS_NAME,
         "ui_name": UI_NAME,
-        "ui_shell": get_ui_shell(),
+        "ui_shell": sh["id"],
+        "active_shell_name": str(sh["name"]),
+        "active_shell_version": str(sh["version"]),
+        "avs_runtime_version": AVS_RUNTIME_VERSION,
+        "arvos_version": ARVOS_VERSION,
+        "windshield_version": WINDSHIELD_VERSION,
+        "specpulse_version": SPECPULSE_VERSION,
+        "runtime_banner": format_runtime_banner(base_dir),
         "maintainer": MAINTAINER_HANDLE,
         "license": LICENSE_NAME,
         "github_repo": get_github_repo(),
+        "upstream_runtime_repo": get_upstream_runtime_repo(),
         "github_issues_url": get_github_issues_url(),
         "support_email": get_support_email(),
         "relay_configured": "true" if bool(get_bug_report_relay_url()) else "false",
@@ -94,7 +177,10 @@ def get_public_project_meta() -> Dict[str, str]:
 
 def run_self_test() -> str:
     meta = get_public_project_meta()
+    mods = get_module_versions()
     assert meta["os_name"] == "ArVOS" and meta["ui_name"] == "Windshield" and meta["ui_shell"] == "windshield"
+    assert mods["avs_runtime"] == "10.2.1" and mods["arvos"] == "1.0.0" and mods["windshield"] == "1.0.0" and mods["specpulse"] == "2.0.0"
+    assert "ArVOS v1.0.0" in mods["banner"] and "Windshield v1.0.0" in mods["banner"] and "SpecPulse v2.0.0" in mods["banner"]
     assert "/" in meta["github_repo"] and "@" in meta["support_email"]
     assert meta["github_issues_url"].startswith("https://github.com/")
     return "PROJECT_META_SELFTEST_OK"

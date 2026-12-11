@@ -1,0 +1,9 @@
+{
+  "id": "hello_wmw",
+  "name": "Hello MYOF",
+  "tagline": "Self-Contained MYOF Mini-Runtime & 4-Layer Canary Debugger (Runtime · ArVOS · Windshield · SpecPulse)",
+  "author": "YourHandle",
+  "version": "2.0.0",
+  "arvos_api": "1.x",
+  "entry": "index.html"
+}

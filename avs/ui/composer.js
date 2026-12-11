@@ -151,6 +151,15 @@
     await loadAndRenderSkillsMenu();
   };
 
+  window.runQuickStarterPrompt = function (promptText) {
+    const inp = document.getElementById("user-input");
+    if (!inp) return;
+    inp.value = String(promptText || "");
+    inp.focus();
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    if (typeof window.sendMessage === "function") window.sendMessage();
+  };
+
   window.renderWelcomeStageIfEmpty = function () {
     const box = document.getElementById("chat-box");
     if (!box || box.children.length > 1) return;
@@ -163,28 +172,33 @@
         <div style="display:flex;align-items:center;gap:10px;">
           <img src="/logo.svg" style="width:34px;height:34px;" alt="AVS">
           <div>
-            <div style="font-weight:700;font-size:1rem;color:#fff;">Welcome to ${escapeHtml(aiName)} • Lamppost Studio</div>
-            <div style="font-size:0.76rem;color:#9ca3af;">No manual required — click any card below or drop images, PDFs, or code anywhere to begin.</div>
+            <div style="font-weight:700;font-size:1.02rem;color:#fff;">Welcome to ${escapeHtml(aiName)} · AetherVault Studio (Ether)</div>
+            <div style="font-size:0.76rem;color:#9ca3af;">Local LLMs, Image &amp; Music Studio, PC Tools, Explorer &amp; World Pulse — drop any file or tap a starter below.</div>
           </div>
         </div>
         <button class="secondary small-btn" onclick="this.closest('.avs-welcome-stage').remove()">Hide</button>
       </div>
+      <div class="avs-quickstart-strip">
+        <button type="button" class="avs-qs-step" onclick="openStudioModal('tab-models')"><span>1</span> Pick Brain or HF Model</button>
+        <button type="button" class="avs-qs-step" onclick="openStudioModal('tab-theme')"><span>2</span> Pick Theme &amp; Look</button>
+        <button type="button" class="avs-qs-step" onclick="openUserCardInSettings(false)"><span>3</span> Set Persona &amp; Pin</button>
+      </div>
       <div class="avs-starter-grid">
-        <div class="avs-starter-card" onclick="openUserCardInSettings(false)">
-          <div style="font-weight:700;font-size:0.82rem;color:var(--accent-soft);">🧬 Shape Companion &amp; Lore</div>
-          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Set persona, avatar portrait, wallpaper &amp; CORE/LORE files.</div>
+        <div class="avs-starter-card" onclick="runQuickStarterPrompt('Check my PC specs, RAM, and GPU status.')">
+          <div style="font-weight:700;font-size:0.82rem;color:#38bdf8;">📊 Check My PC Specs</div>
+          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Test live ArVOS hardware &amp; system telemetry in one click.</div>
         </div>
-        <div class="avs-starter-card" onclick="switchMainView('cloud')">
-          <div style="font-weight:700;font-size:0.82rem;color:#38bdf8;">☁️ Vault Cloud &amp; Roku DLNA</div>
-          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Browse PC files over Wi-Fi, share QR to phones &amp; stream to Roku/VLC.</div>
+        <div class="avs-starter-card" onclick="runQuickStarterPrompt('Search today\'s top technology news and summarize the highlights.')">
+          <div style="font-weight:700;font-size:0.82rem;color:#34d399;">🌐 Search Today&apos;s News</div>
+          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Runs live web search with grounded inline source chips.</div>
         </div>
-        <div class="avs-starter-card" onclick="openStudioModal('tab-integrations')">
-          <div style="font-weight:700;font-size:0.82rem;color:#34d399;">✈️ Pair Telegram &amp; Stickers</div>
-          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">3-step guided setup with live token test, 1-click Chat ID &amp; sticker packs.</div>
+        <div class="avs-starter-card" onclick="runQuickStarterPrompt('Generate an atmospheric image of a neon rainy cyber cafe at night.')">
+          <div style="font-weight:700;font-size:0.82rem;color:var(--accent-soft);">🎨 Generate an Image</div>
+          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Uses your active local Diffusers / .safetensors + LoRA checkpoint.</div>
         </div>
-        <div class="avs-starter-card" onclick="openStudioModal('tab-smartapi')">
-          <div style="font-weight:700;font-size:0.82rem;color:#fbbf24;">🧠 Local GGUF or Smart APIs</div>
-          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Run Gemma 4 offline or connect free Gemini/Groq keys with auto-failsafe.</div>
+        <div class="avs-starter-card" onclick="runQuickStarterPrompt('Compose a 12-second chill lo-fi synthwave track.')">
+          <div style="font-weight:700;font-size:0.82rem;color:#fbbf24;">🎵 Compose a Lo-Fi Track</div>
+          <div style="font-size:0.73rem;color:#9ca3af;margin-top:3px;">Uses local ACE-Step / MusicGen / Stable Audio or built-in synth.</div>
         </div>
       </div>`;
     box.appendChild(stage);

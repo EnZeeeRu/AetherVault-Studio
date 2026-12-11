@@ -31,7 +31,7 @@ OS_NAME = "ArVOS"
 OS_FULL_NAME = "ArVOS (AetherVault OS)"
 UI_NAME = "Windshield"
 UI_FULL_NAME = "Windshield (WMW Visualizer — Where's My Windshield)"
-OS_VERSION = "10.0.0"
+OS_VERSION = "1.0.0"
 OS_CODENAME = "Ether"
 MAX_DASHBOARD_CHARS = 1080  # ~250-270 tokens hard ceiling
 
@@ -601,7 +601,7 @@ def run_self_test() -> str:
         allowed_branches=["memory", "media"],
     )
     assert len(dash) <= MAX_DASHBOARD_CHARS, f"Dashboard exceeded budget: {len(dash)}"
-    assert "[ArVOS | Ether v10.0.0]" in dash and "Toolbox Branches: memory, media" in dash
+    assert f"[{OS_NAME} | {OS_CODENAME} v{OS_VERSION}]" in dash and "Toolbox Branches: memory, media" in dash
 
     h_root = format_progressive_help()
     h_files = format_progressive_help("files")

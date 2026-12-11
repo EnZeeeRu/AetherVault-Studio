@@ -1,0 +1,2 @@
+# Zero mandatory dependencies! Optional packages for richer hardware telemetry:
+psutil

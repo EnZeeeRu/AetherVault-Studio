@@ -227,6 +227,7 @@ body.studio-drawer-collapsed #control-sidebar { display: none !important; }
   }
   #top-status { padding: 0 8px !important; gap: 5px !important; }
   .hide-on-mobile { display: none !important; }
+  #control-sidebar { width: 340px !important; max-width: 88vw !important; z-index: 55 !important; }
 }
 
 @media (max-width: 540px) {
@@ -1342,7 +1343,7 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 950;
+    z-index: 42;
     background: color-mix(in srgb, var(--sidebar) 92%, transparent);
     backdrop-filter: blur(14px);
     border-top: 1px solid var(--border);
@@ -1378,8 +1379,7 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
   .avs-mbn-ico { font-size: 1.05rem; line-height: 1.1; }
 }
 
-
-/* === v10.1.2 ETHER — ZERO-CLIP GIGABYTE UEFI / GAME HUD + GEMINI COLLAPSIBLE RIGHT SIDEBAR === */
+/* === v10.1.4 ETHER — ZERO-CLIP SCROLLABLE UEFI / GAME HUD RAIL (< / >) + GEMINI RIGHT SIDEBAR + MOBILE POLISH === */
 .avs-view-nav .avs-view-btn {
   padding: 6px 2px !important;
   font-size: 0.65rem !important;
@@ -1389,11 +1389,11 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
 #top-status.avs-uefi-hud {
   height: 48px !important;
   min-height: 48px !important;
-  padding: 0 10px !important;
+  padding: 0 8px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 8px !important;
+  gap: 6px !important;
   overflow: visible !important;
   background: linear-gradient(180deg, color-mix(in srgb, var(--sidebar) 95%, #050811) 0%, color-mix(in srgb, var(--panel) 88%, #02040a) 100%) !important;
   border-top: 2px solid color-mix(in srgb, var(--accent) 75%, transparent) !important;
@@ -1406,24 +1406,65 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
 #top-status.avs-uefi-hud .hud-zone-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
-  min-width: 0;
 }
 
-#top-status.avs-uefi-hud .hud-zone-center {
+/* Scrollable HUD Rail Shell: flex: 1 1 0 + min-width: 0 GUARANTEES zero clipping on ANY viewport! */
+.hud-rail-shell {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  padding: 0 2px;
+}
+
+.hud-scroll-btn {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 28px;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  display: none;
+  align-items: center;
   justify-content: center;
-  gap: 5px;
-  flex: 1 1 auto;
+  font-size: 1.05rem !important;
+  font-weight: 800;
+  line-height: 1;
+  background: color-mix(in srgb, var(--bg) 82%, var(--panel)) !important;
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 45%, var(--border)) !important;
+  color: var(--accent-soft) !important;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+.hud-scroll-btn:hover:not(:disabled) {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+.hud-scroll-btn.hud-scroll-dim {
+  opacity: 0.28;
+  cursor: default;
+}
+
+/* CRITICAL: justify-content: flex-start avoids negative flex-scroll clipping forever! */
+.hud-scroll-track {
+  flex: 1 1 0;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
+  scroll-behavior: smooth;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
   padding: 2px 2px;
 }
-#top-status.avs-uefi-hud .hud-zone-center::-webkit-scrollbar { display: none; }
+.hud-scroll-track::-webkit-scrollbar { display: none; }
+.hud-scroll-track > * { flex-shrink: 0 !important; }
 
 #top-status.avs-uefi-hud .hud-zone-right {
   display: flex;
@@ -1438,7 +1479,7 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
   border-color: color-mix(in srgb, var(--accent-soft) 50%, var(--border)) !important;
   background: color-mix(in srgb, var(--bg) 78%, var(--panel)) !important;
   border-radius: 6px !important;
-  padding: 0 9px !important;
+  padding: 0 8px !important;
   gap: 5px !important;
 }
 .hud-mono {
@@ -1457,18 +1498,18 @@ pre.avs-code-wrap, pre.avs-code-wrap code {
   font-size: 0.7rem !important;
   color: #7dd3fc !important;
   border-color: rgba(56, 189, 248, 0.38) !important;
-  max-width: 175px !important;
+  max-width: 185px !important;
 }
 .hud-brain-pill {
   border-radius: 6px !important;
-  max-width: 165px !important;
+  max-width: 175px !important;
 }
 .hud-select {
   height: 28px !important;
   border-radius: 6px !important;
   font-size: 0.72rem !important;
   padding: 0 7px !important;
-  max-width: 155px !important;
+  max-width: 165px !important;
   background: color-mix(in srgb, var(--bg) 70%, var(--panel)) !important;
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent) !important;
 }
@@ -1514,20 +1555,14 @@ body[data-hud-style="uefi_glass"] .hud-drawer-btn { color: #0f172a !important; }
 body[data-hud-style="uefi_light"] .hud-drawer-btn.hud-drawer-open,
 body[data-hud-style="uefi_glass"] .hud-drawer-btn.hud-drawer-open { color: #ffffff !important; }
 
-/* Responsive Narrow Desktop Protection (never clips Zone 3!) */
-@media (max-width: 1440px) {
-  #top-status.avs-uefi-hud .hide-on-narrow { display: none !important; }
-  .hud-lan-pill { max-width: 138px !important; }
-  .hud-brain-pill { max-width: 130px !important; }
-  .hud-select { max-width: 128px !important; }
-}
-
-/* Gemini-Style Collapsible Right Sidebar + Sticky Header + Edge Handle */
-#control-sidebar {
-  width: 344px !important;
-  flex-shrink: 0;
-  padding-top: 0 !important;
-  z-index: 40;
+/* Desktop-Scoped Collapsible Right Sidebar + Sticky Header + Edge Pull Handle */
+@media (min-width: 961px) {
+  #control-sidebar {
+    width: 344px !important;
+    flex-shrink: 0;
+    padding-top: 0 !important;
+    z-index: 40;
+  }
 }
 .avs-ctrl-sticky-bar {
   position: sticky;
@@ -1544,7 +1579,7 @@ body[data-hud-style="uefi_glass"] .hud-drawer-btn.hud-drawer-open { color: #ffff
   border-bottom: 1px solid color-mix(in srgb, var(--accent-soft) 30%, var(--border));
 }
 
-/* Overlay right sidebar cleanly on mid-width screens so chat & HUD never crush or clip! */
+/* Mid-width Desktop Overlay so Chat & HUD Never Crush */
 @media (min-width: 961px) and (max-width: 1460px) {
   body:not(.studio-drawer-collapsed) #control-sidebar {
     position: fixed !important;
@@ -1552,6 +1587,7 @@ body[data-hud-style="uefi_glass"] .hud-drawer-btn.hud-drawer-open { color: #ffff
     right: 0;
     bottom: 0;
     height: calc(100vh - 48px);
+    height: calc(100dvh - 48px);
     box-shadow: -14px 0 38px rgba(0, 0, 0, 0.58);
     border-left: 1px solid color-mix(in srgb, var(--accent-soft) 45%, var(--border));
   }
@@ -1589,18 +1625,23 @@ body[data-hud-style="uefi_glass"] .hud-drawer-btn.hud-drawer-open { color: #ffff
   color: #ffffff !important;
 }
 
-/* Mobile HUD & Toast Cleanliness (<= 768px) */
+/* Mobile HUD Rail, Touch Tap Targets & iOS Zero-Zoom Polish (<= 768px) */
 @media (max-width: 768px) {
   #top-status.avs-uefi-hud {
     height: 46px !important;
     min-height: 46px !important;
-    padding: 0 8px !important;
+    padding: 0 6px !important;
+    gap: 4px !important;
+  }
+  .hud-scroll-btn {
+    width: 28px;
+    height: 32px;
+    font-size: 1.15rem !important;
   }
   #top-status.avs-uefi-hud .hud-zone-right {
     border-left: none;
     padding-left: 0;
   }
-  .hud-brain-pill { max-width: 120px !important; }
   #telemetry-popover {
     left: 8px !important;
     right: 8px !important;
@@ -1613,4 +1654,92 @@ body[data-hud-style="uefi_glass"] .hud-drawer-btn.hud-drawer-open { color: #ffff
     right: 10px !important;
     max-width: none !important;
   }
+}
+
+@media (max-width: 768px) and (hover: none) {
+  #user-input,
+  .modal-content input,
+  .modal-content textarea,
+  .modal-content select,
+  #control-sidebar input,
+  #control-sidebar textarea,
+  #web-search-input,
+  #mini-browser-url,
+  #wp-events-query {
+    font-size: 16px !important;
+  }
+}
+
+
+/* === v10.1.5 ETHER — QUICK START STRIP & SIDEBAR TOOLS POPOVER === */
+.avs-quickstart-strip {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0 10px 0;
+}
+.avs-qs-step {
+  flex: 1 1 150px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px !important;
+  border-radius: 9px !important;
+  background: color-mix(in srgb, var(--bg) 75%, var(--panel)) !important;
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 35%, var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 0.74rem !important;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.avs-qs-step:hover {
+  border-color: var(--accent-soft) !important;
+  transform: translateY(-1px);
+}
+.avs-qs-step span {
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.avs-sb-tools-pop {
+  display: none;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  z-index: 80;
+  background: color-mix(in srgb, var(--panel) 97%, #050811);
+  border: 1px solid color-mix(in srgb, var(--accent-soft) 50%, var(--border));
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+  flex-direction: column;
+  gap: 3px;
+}
+.avs-sb-tools-pop.open { display: flex; }
+.avs-sb-tool-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 9px !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--text) !important;
+  font-size: 0.74rem !important;
+  font-weight: 600;
+  cursor: pointer;
+}
+.avs-sb-tool-item:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent-soft) 45%, transparent) !important;
 }

@@ -5,12 +5,14 @@ Pauses telemetry automatically when the tab/overlay is hidden (0% background CPU
 """
 from __future__ import annotations
 
+SPECPULSE_VERSION = "2.0.0"
+
 SPECPULSE_V2_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SpecPulse 2.0 :: AetherVault Studio v8.0.0 Aries</title>
+<title>SpecPulse v2.0.0 :: Modular Hardware Telemetry &amp; Vulkan Diagnostics</title>
 <style>
   :root {
     --bg: #050811;
@@ -808,3 +810,100 @@ SPECPULSE_V2_HTML = r"""<!DOCTYPE html>
 </body>
 </html>
 """
+
+
+def run_standalone_specpulse(host: str = "127.0.0.1", port: int = 8090, open_browser: bool = False) -> None:
+    """
+    Runs SpecPulse 2.0 completely standalone using 100% Python Standard Library (`http.server`)!
+    Zero FastAPI, Uvicorn, or LLM runtime required.
+    Usage: python -m avs.specpulse_ui --port 8090
+    """
+    import json
+    import tempfile
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from pathlib import Path
+    from urllib.parse import urlparse
+
+    from avs import hardware_monitor as _hw
+    from avs.routers.specpulse_routes import default_gpu_diag, normalize_telemetry_payload
+
+    bench_tmp = Path(tempfile.gettempdir()) / "specpulse_standalone_bench"
+    bench_tmp.mkdir(parents=True, exist_ok=True)
+
+    class _SpecPulseHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args) -> None:  # noqa: A002
+            return
+
+        def _send_json(self, obj, code: int = 200) -> None:
+            raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _send_html(self, html: str, code: int = 200) -> None:
+            raw = html.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            path = urlparse(self.path).path
+            if path in ("/", "/specpulse"):
+                self._send_html(SPECPULSE_V2_HTML)
+            elif path == "/api/specpulse/specs":
+                self._send_json(_hw.get_cached_static_specs())
+            elif path == "/api/specpulse/telemetry":
+                self._send_json(normalize_telemetry_payload(_hw.get_live_telemetry_payload() or {}))
+            elif path == "/api/specpulse/gpu_diag":
+                self._send_json(default_gpu_diag())
+            elif path == "/api/specpulse/benchmark/status":
+                self._send_json(_hw.get_benchmark_status())
+            elif path == "/health":
+                self._send_json({"ok": True, "module": "SpecPulse", "version": SPECPULSE_VERSION, "mode": "standalone"})
+            else:
+                self._send_json({"ok": False, "error": f"Unknown path: {path}"}, code=404)
+
+        def do_POST(self) -> None:
+            path = urlparse(self.path).path
+            clen = int(self.headers.get("Content-Length") or "0")
+            if clen > 0:
+                _ = self.rfile.read(min(clen, 65536))
+            if path == "/api/specpulse/benchmark/start":
+                self._send_json(_hw.start_benchmark(temp_dir=bench_tmp))
+            else:
+                self._send_json({"ok": False, "error": f"Unknown POST path: {path}"}, code=404)
+
+    srv = ThreadingHTTPServer((host, int(port)), _SpecPulseHandler)
+    url = f"http://{host}:{srv.server_address[1]}/specpulse"
+    print(f"[SPECPULSE v{SPECPULSE_VERSION}] Standalone Hardware Monitor online at {url} (Ctrl+C to stop)", flush=True)
+    if open_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    import argparse
+    _ap = argparse.ArgumentParser(description=f"SpecPulse v{SPECPULSE_VERSION} Standalone Hardware Monitor")
+    _ap.add_argument("--host", default="127.0.0.1")
+    _ap.add_argument("--port", type=int, default=8090)
+    _ap.add_argument("--open", action="store_true", help="Open browser automatically")
+    _ap.add_argument("--self-test", action="store_true", help="Verify standalone SpecPulse module & exit")
+    _ns = _ap.parse_args()
+    if _ns.self_test:
+        assert "<svg" in SPECPULSE_V2_HTML and SPECPULSE_VERSION == "2.0.0"
+        print(f"SPECPULSE_STANDALONE_SELFTEST_OK (v{SPECPULSE_VERSION})")
+    else:
+        run_standalone_specpulse(host=_ns.host, port=_ns.port, open_browser=_ns.open)
